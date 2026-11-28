@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { formatoMultiplicador } from '@/lib/video-refs/multiplicador'
 import { Check, Copy, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -113,7 +114,7 @@ export default function Detalle({
                 </div>
                 {r.multiplicador !== null && r.baseline_cuenta && r.cuenta && (
                   <p className="text-xs text-muted-foreground">
-                    ×{String(Number.isInteger(r.multiplicador) ? r.multiplicador : r.multiplicador.toFixed(1)).replace('.', ',')} sobre la base de {r.cuenta} ({r.baseline_cuenta})
+                    {formatoMultiplicador(r.multiplicador)} sobre la base de {r.cuenta} ({r.baseline_cuenta})
                   </p>
                 )}
                 {(r.vistas !== null || r.likes !== null || r.comentarios !== null) && (

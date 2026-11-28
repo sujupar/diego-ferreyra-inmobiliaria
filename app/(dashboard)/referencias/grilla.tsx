@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { formatoMultiplicador } from '@/lib/video-refs/multiplicador'
 import { AlertTriangle, CheckCircle2, Eye, Heart, MessageCircle, Search } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -70,7 +71,7 @@ export function fechaCorta(iso: string | null): string {
 
 export function MultBadge({ m, className }: { m: number | null; className?: string }) {
   return m !== null && m !== undefined ? (
-    <Badge className={cn('font-semibold', className)}>×{Number.isInteger(m) ? m : m.toFixed(1)}</Badge>
+    <Badge className={cn('font-semibold', className)}>{formatoMultiplicador(m)}</Badge>
   ) : (
     <Badge variant="outline" className={cn('bg-background/90 text-muted-foreground', className)}>sin medición</Badge>
   )

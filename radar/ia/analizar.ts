@@ -151,7 +151,8 @@ export async function analizar(
   const fuentesPorQue = [...comentarios, transcripcion, reel.caption]
   return {
     ...a,
-    comentarios_analisis: verificarCitas(a.comentarios_analisis, comentarios),
+    // El caption es texto real de Instagram (no del modelo): citarlo es legítimo.
+    comentarios_analisis: verificarCitas(a.comentarios_analisis, [...comentarios, reel.caption]),
     por_que: asegurarMultiplicador(verificarCitas(a.por_que, fuentesPorQue), reel.multiplicador, base, perfil.usuario),
     // Nunca la versión del modelo: la de whisper es la única que se guarda.
     transcripcion,

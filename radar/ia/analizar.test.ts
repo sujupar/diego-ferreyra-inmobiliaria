@@ -122,6 +122,13 @@ describe('analizar', () => {
     const r = await analizar({ frames: [], transcripcion: 'a'.repeat(5000) }, reel, 1000, perfil, [], { pedir })
     expect(r.transcripcion.length).toBe(4000)
   })
+  it('comentarios_analisis acepta citas del caption (texto real de Instagram)', async () => {
+    const pedir = vi.fn(async (_: PedidoIA) =>
+      JSON.stringify({ ...valido, comentarios_analisis: 'No hay pedidos de "Baja el impuesto" ni de "frase inventada larga".' }),
+    )
+    const r = await analizar({ frames: [], transcripcion: '' }, reel, 1000, perfil, [], { pedir })
+    expect(r.comentarios_analisis).toBe('No hay pedidos de "Baja el impuesto" ni de [cita no verificada].')
+  })
 })
 
 describe('verificarCitas', () => {
