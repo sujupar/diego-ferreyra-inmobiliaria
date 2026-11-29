@@ -35,7 +35,7 @@ function dueno() {
       })}
       estado="listo"
       rol="dueno"
-      filtros={{ ...FILTROS_DEFECTO, origen: 'referido', q: 'x' }}
+      filtros={{ ...FILTROS_DEFECTO, modo: 'lista', origen: 'referido', q: 'x' }}
       aplicar={nada}
       opcionesVerComo={[{ id: FLORENCIA.id, etiqueta: 'Florencia Ledesma · asesor' }]}
       avisos={[]}
@@ -80,7 +80,7 @@ describe('medidas táctiles de la cartera', () => {
         datos={datosContactosPrueba({ filas: [contactoPrueba(), contactoPrueba({ proceso: null, conProcesoAbierto: false })] })}
         estado="listo"
         propios={false}
-        filtros={FILTROS_DEFECTO}
+        filtros={{ ...FILTROS_DEFECTO, modo: 'lista' }}
         aplicar={nada}
         avisos={[]}
         volver="/contacts"

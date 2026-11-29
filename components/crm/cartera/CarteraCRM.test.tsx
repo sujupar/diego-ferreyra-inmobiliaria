@@ -19,7 +19,9 @@ vi.mock('next/navigation', () => ({
 }))
 
 function irA(busqueda: string) {
-  window.history.replaceState(null, '', `/crm${busqueda ? `?${busqueda}` : ''}`)
+  // crm-tablero-tarjetas: estas pruebas son de la Lista (el CRM abre en el Tablero).
+  const q = ['modo=lista', busqueda].filter(Boolean).join('&')
+  window.history.replaceState(null, '', `/crm?${q}`)
 }
 const direccion = () => new URLSearchParams(window.location.search)
 
@@ -418,7 +420,7 @@ describe('la vuelta desde la ficha', () => {
     irA('etapa=solicitud')
     montar(carteraCoordinacion(), { rol: 'coordinador' })
     const enlace = screen.getAllByRole('link', { name: /^Abrir la ficha de/ })[0]
-    expect(decodeURIComponent(enlace.getAttribute('href') ?? '')).toContain('volver=/crm?etapa=solicitud')
+    expect(decodeURIComponent(enlace.getAttribute('href') ?? '')).toContain('volver=/crm?modo=lista&etapa=solicitud')
   })
 })
 
