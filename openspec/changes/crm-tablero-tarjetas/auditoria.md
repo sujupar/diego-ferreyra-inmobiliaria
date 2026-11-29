@@ -29,3 +29,11 @@
 | 6 | Baja | Texto "Ver N más" distinto del spec | Spec alineado: "Ver 20 más · quedan N" |
 | 7 | Baja | Celular y computadora montados a la vez | Aceptado: uno está oculto con `display:none`; se revisa si el QA muestra lentitud |
 | 8 | Baja | Pestaña elegida queda al cambiar de vista | Aceptado: cae a la primera si no existe |
+
+## QA en la vista previa (4.3, deploy-preview-110, solo lectura)
+
+- Admin, coordinación y asesor (cuenta de QA, sin procesos) a 1280, 1024 y 390 px: sin desborde, 0 errores de consola.
+- Admin: seis columnas; números Sin primer contacto 3 · Sin asesor 113 · Seguimiento sin movimiento 0 · Tasaciones 0 · Trabados 462; pie "En la Lista: Clase gratuita 138 · Comprador 6". Coordinación: tres columnas y sus cuatro números. Asesor sin procesos: el vacío de siempre.
+- Hallazgo: la etiqueta de origen y el asesor se partían en tarjetas angostas ("Embu/do") → no se parten; el pie de la tarjeta baja de renglón.
+- Dato real para el dueño: casi todo Entregada y Seguimiento está trabado (+30 días sin contacto registrado), así que esas columnas muestran solo "Trabados +30 días · N".
+- `?modo=lista`: la Lista de siempre, con "Lo que está trabado" y el filtro de etapa.
