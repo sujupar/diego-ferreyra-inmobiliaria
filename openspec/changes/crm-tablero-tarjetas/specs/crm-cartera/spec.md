@@ -50,12 +50,12 @@ título de la tarea puede mentir ("4 de 3"); vuelve cuando el servidor cuente la
 Cada columna SHALL poner primero lo urgente, con las mismas reglas que los grupos de la Lista
 (sin primer contacto, de la que más espera a la que menos; después lo vencido), y después el
 resto según "Ordenar por" (por defecto los más nuevos primero). SHALL mostrar 20 y ofrecer "Ver
-N más", y SHALL plegar al pie los trabados de más de 30 días sin movimiento con "Trabados +30
+20 más" con cuántas quedan, y SHALL plegar al pie los trabados de más de 30 días sin movimiento con "Trabados +30
 días · N", que despliega de a 20.
 
 #### Scenario: Columna larga
 - **WHEN** Seguimiento tiene 100 procesos abiertos, 5 de ellos trabados
-- **THEN** se ven 20 tarjetas, "Ver 75 más" y "Trabados +30 días · 5"
+- **THEN** se ven 20 tarjetas, "Ver 20 más · quedan 75" y "Trabados +30 días · 5"
 
 #### Scenario: Lo urgente arriba
 - **WHEN** en Solicitud hay una persona que espera hace 2 días sin primer contacto y otra que entró hoy con su Llamada 2 para la tarde

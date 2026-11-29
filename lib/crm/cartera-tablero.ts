@@ -76,12 +76,16 @@ export function armarTablero(
 ): ColumnaTablero[] {
   const vencida = (f: FilaCartera) =>
     proximoVencido(f, ahora) && (vista.tipo !== 'coordinacion' || (f.proximo !== 'error' && f.proximo?.clase === 'tarea'))
+  // Una sola pasada por fila para lo caro (fechas de Argentina): con 3.000 filas, llamar a
+  // `trabadoViejo` en cada filtro y en cada comparación del orden se nota (revisión de código 1).
+  const viejo = new Map<string, number | null>()
+  for (const f of filas) if (f.abierto && columnas.includes(f.etapa)) viejo.set(f.id, trabadoViejo(f, ahora) ? (ultimoMovimiento(f, ahora) ?? 0) : null)
   return columnas.map((etapa) => {
     const deLaEtapa = filas.filter((f) => f.abierto && f.etapa === etapa)
     const trabados = deLaEtapa
-      .filter((f) => trabadoViejo(f, ahora))
-      .sort((a, b) => (ultimoMovimiento(b, ahora) ?? 0) - (ultimoMovimiento(a, ahora) ?? 0) || a.id.localeCompare(b.id))
-    const vivas = deLaEtapa.filter((f) => !trabadoViejo(f, ahora))
+      .filter((f) => viejo.get(f.id) != null)
+      .sort((a, b) => (viejo.get(b.id) ?? 0) - (viejo.get(a.id) ?? 0) || a.id.localeCompare(b.id))
+    const vivas = deLaEtapa.filter((f) => viejo.get(f.id) == null)
     const sinContacto = vivas.filter(sinPrimerContacto).sort((a, b) => ms(a.creadoEn) - ms(b.creadoEn) || a.id.localeCompare(b.id))
     const resto1 = vivas.filter((f) => !sinPrimerContacto(f))
     const vencidas = resto1.filter(vencida).sort(compararProximo)
@@ -118,6 +122,9 @@ type Fuentes = { ultimoContacto: 'ok' | 'error'; tareas: 'ok' | 'error' }
  */
 export function numerosDeArriba(filas: FilaCartera[], vista: Vista, fuentes: Fuentes, ahora: Date): NumeroDeArriba[] {
   const vivas = filas.filter((f) => f.abierto && !f.colega)
+  // Lo vencido y lo pendiente se cuentan como en las columnas: sin los trabados +30 días, que
+  // van plegados aparte (revisión de código 2).
+  const enColumna = (f: FilaCartera) => !trabadoViejo(f, ahora)
   const cuenta = (pred: (f: FilaCartera) => boolean, depende: ('ultimo' | 'tareas')[]): number | 'error' => {
     if (depende.includes('ultimo') && fuentes.ultimoContacto === 'error') return 'error'
     if (depende.includes('tareas') && fuentes.tareas === 'error') return 'error'
@@ -129,10 +136,11 @@ export function numerosDeArriba(filas: FilaCartera[], vista: Vista, fuentes: Fue
   if (vista.tipo === 'coordinacion') {
     // El mismo grupo "Llamada o mensaje vencido" de la Lista: tarea vencida, sin contar a
     // quien ya está en "Sin primer contacto".
-    const venc = (f: FilaCartera) => !sinPrimerContacto(f) && proximoVencido(f, ahora) && f.proximo !== 'error' && f.proximo?.clase === 'tarea'
+    const venc = (f: FilaCartera) => enColumna(f) && !sinPrimerContacto(f) && proximoVencido(f, ahora) && f.proximo !== 'error' && f.proximo?.clase === 'tarea'
     return [
       sinContacto,
-      { clave: 'vencidas', etiqueta: 'Llamada o mensaje vencido', valor: cuenta(venc, ['tareas']), alerta: true },
+      // Depende también del último contacto: sin él, "sin primer contacto" no se sabe y se colaría acá.
+      { clave: 'vencidas', etiqueta: 'Llamada o mensaje vencido', valor: cuenta(venc, ['tareas', 'ultimo']), alerta: true },
       { clave: 'tasaciones', etiqueta: 'Tasaciones hoy y mañana', valor: cuenta((f) => tasacionFutura(f, ahora, [0, 1]), []) },
       viejo,
     ]
@@ -141,8 +149,8 @@ export function numerosDeArriba(filas: FilaCartera[], vista: Vista, fuentes: Fue
     const hoy = (f: FilaCartera) => tasacionFutura(f, ahora, [0])
     return [
       { clave: 'hoy', etiqueta: 'Tasaciones de hoy', valor: cuenta(hoy, []) },
-      { clave: 'vencidas', etiqueta: 'Tareas vencidas', valor: cuenta((f) => !hoy(f) && proximoVencido(f, ahora), ['tareas']), alerta: true },
-      { clave: 'nada', etiqueta: 'Sin nada pendiente', valor: cuenta((f) => !hoy(f) && f.proximo === null, ['tareas']) },
+      { clave: 'vencidas', etiqueta: 'Tareas vencidas', valor: cuenta((f) => enColumna(f) && !hoy(f) && proximoVencido(f, ahora), ['tareas', 'ultimo']), alerta: true },
+      { clave: 'nada', etiqueta: 'Sin nada pendiente', valor: cuenta((f) => enColumna(f) && !hoy(f) && f.proximo === null, ['tareas', 'ultimo']) },
       viejo,
     ]
   }

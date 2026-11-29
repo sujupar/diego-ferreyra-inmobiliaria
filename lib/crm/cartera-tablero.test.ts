@@ -132,10 +132,15 @@ describe('números de arriba', () => {
     expect(r.map((x) => x.etiqueta)).toEqual(['Tasaciones de hoy', 'Tareas vencidas', 'Sin nada pendiente', 'Trabados +30 días'])
     expect(val(r)).toEqual({ hoy: 1, vencidas: 1, nada: 1, viejo: 0 })
   })
+  it('lo vencido no cuenta los trabados (van plegados aparte)', () => {
+    const r = numerosDeArriba([fila({ id: 'tv', creadoEn: ar('2026-09-01', '10:00'), ultimoContacto: { at: ar('2026-09-02', '10:00'), que: 'llamada', resultado: 'no_atendio' }, proximo: tarea('2026-09-03', '10:00') })], COORD, OK, AHORA)
+    expect(val(r)).toMatchObject({ vencidas: 0, viejo: 1 })
+  })
   it('un número que depende de un dato que falló dice error, no 0', () => {
     const r = numerosDeArriba(filas, DUENO, { ultimoContacto: 'error', tareas: 'ok' }, AHORA)
     expect(val(r)).toMatchObject({ 'sin-contacto': 'error', 'sin-movimiento': 'error', viejo: 'error', 'sin-asesor': 2, tasaciones: 1 })
     const c = numerosDeArriba(filas, COORD, { ultimoContacto: 'ok', tareas: 'error' }, AHORA)
     expect(val(c)).toMatchObject({ vencidas: 'error', 'sin-contacto': 1 })
+    expect(val(numerosDeArriba(filas, COORD, { ultimoContacto: 'error', tareas: 'ok' }, AHORA))).toMatchObject({ vencidas: 'error' })
   })
 })

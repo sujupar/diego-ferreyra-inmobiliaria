@@ -18,7 +18,7 @@ vitest acotado, `tsc`, `eslint`. Solo lectura de datos reales en el QA.
 
 ## 4. Verificación
 - [x] 4.1 Suite, `tsc`, `eslint`
-- [ ] 4.2 Revisión de código independiente
+- [x] 4.2 Revisión de código independiente
 - [ ] 4.3 QA en la vista previa como admin, coordinación y asesor a 390, 1024 y 1280 px (capturas)
 
 ## 5. Cierre
