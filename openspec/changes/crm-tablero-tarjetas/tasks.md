@@ -9,7 +9,7 @@ vitest acotado, `tsc`, `eslint`. Solo lectura de datos reales en el QA.
 - [x] 1.3 Auditoría independiente de los artefactos
 
 ## 2. Reglas
-- [ ] 2.1 `modo` y `trabado=viejo` en la dirección (D1) con tests; exportar los predicados de `agrupar`
+- [x] 2.1 `modo` y `trabado=viejo` en la dirección (D1) con tests; exportar los predicados de `agrupar`
 - [ ] 2.2 `lib/crm/cartera-tablero.ts` (D2) con tests
 
 ## 3. Pantalla

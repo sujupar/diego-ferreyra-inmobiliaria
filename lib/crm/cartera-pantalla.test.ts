@@ -29,7 +29,7 @@ const ar = (fecha: string, hora: string) => new Date(`${fecha}T${hora}:00-03:00`
 
 const DEFECTO: FiltrosCartera = {
   seg: 'abiertos', etapa: '', origen: '', asesor: '', entro: '', desde: '', hasta: '', q: '',
-  trabado: '', orden: 'proximo', colegas: '', ver: '',
+  trabado: '', orden: 'proximo', colegas: '', ver: '', modo: 'lista',
 }
 const filtros = (f: Partial<FiltrosCartera>): FiltrosCartera => ({ ...DEFECTO, ...f })
 
