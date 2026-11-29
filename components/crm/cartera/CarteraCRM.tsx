@@ -15,7 +15,7 @@ import {
   type Grupo,
 } from '@/lib/crm/cartera'
 import { calcularTrabado } from '@/lib/crm/cartera-trabado'
-import { armarTablero, columnasDelTablero, fueraDelTablero, mostrarLista, numerosDeArriba } from '@/lib/crm/cartera-tablero'
+import { columnasDelTablero, fueraDelTablero, mostrarLista } from '@/lib/crm/cartera-tablero'
 import { FILTROS_DEFECTO, leerFiltrosCartera } from '@/lib/crm/cartera-url'
 import type { Vista } from '@/lib/crm/cartera-vista'
 import { etapasDeVista, hayFiltros, ORDENES, textoPie } from '@/lib/crm/cartera-pantalla'
@@ -297,9 +297,9 @@ export function VistaCartera(p: PropsVistaCartera) {
   const cerrados = conteo.captada + conteo.descartado
   const filtradas = filtrarFilas(datos.filas, filtros, ahora)
   const vista: Vista = tipo === 'dueno' ? { tipo } : { tipo, personaId: datos.vista.persona?.id ?? '' }
-  const grupos = agrupar(filtradas, vista, ahora, filtros.orden)
+  // En el tablero los grupos no se usan: no se calculan (revisión de código 1).
+  const grupos = enLista ? agrupar(filtradas, vista, ahora, filtros.orden) : []
   const trabado = enLista && esDuenoPropio && filtros.seg === 'abiertos' ? calcularTrabado(datos.filas, ahora) : null
-  const numeros = enLista ? null : numerosDeArriba(datos.filas, vista, datos.fuentes, ahora)
   const colegas = filtrarFilas(datos.filas, { ...filtros, colegas: '1' }, ahora).filter((f) => f.colega).length
   const fuentesOk = datos.fuentes.ultimoContacto === 'ok' && datos.fuentes.tareas === 'ok'
   const nadaUrgente =
@@ -335,12 +335,16 @@ export function VistaCartera(p: PropsVistaCartera) {
           <CampoSelect enLinea etiqueta="Ordenar por" valor={filtros.orden} opciones={ORDENES} alCambiar={(orden) => aplicar({ orden })} className="md:w-auto" />
         </div>
         <TableroCartera
-          columnas={armarTablero(filtradas, columnasDelTablero(tipo, totales), vista, filtros.orden, ahora)}
+          filas={filtradas}
+          etapas={columnasDelTablero(tipo, totales)}
+          vista={vista}
+          orden={filtros.orden}
           fuera={fueraDelTablero(tipo, totales, conteo)}
           ahora={ahora}
           volver={volverA}
           conAsesor={tipo !== 'asesor'}
-          claveLista={claveLista}
+          claveDatos={claveLista}
+          claveFiltros={JSON.stringify({ ...filtros, ver: '' })}
           alVerEnLista={(etapa) => aplicar({ modo: 'lista', etapa })}
         />
       </>
@@ -366,9 +370,13 @@ export function VistaCartera(p: PropsVistaCartera) {
   return (
     <div className="flex flex-col gap-4">
       {cabecera}
-      {numeros && (
+      {!enLista && (
         <NumerosCartera
-          numeros={numeros}
+          filas={datos.filas}
+          vista={vista}
+          fuentes={datos.fuentes}
+          ahora={ahora}
+          clave={`${datos.generadoEn}|${JSON.stringify(vista)}`}
           truncado={datos.truncado}
           alReintentar={p.alReintentar}
           alFiltrar={(k) => aplicar({ modo: 'lista', trabado: k, seg: 'abiertos', etapa: '' })}

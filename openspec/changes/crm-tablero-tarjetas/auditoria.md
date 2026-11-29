@@ -16,3 +16,16 @@
 | 10 | Media | Accesibilidad | Región con foco, `section`+`h2`+`ul`, grupo de botones con `aria-pressed`, 44 px |
 | 11 | Baja | Rendimiento | Memo por `generadoEn` + filtros; trabados paginados de a 20 |
 | 12 | Media | Tests que se rompen | Tarea 3.2; `LoTrabado` sigue en uso (Lista) |
+
+## Revisión de código (4.2)
+
+| # | Sev. | Hallazgo | Qué se hizo |
+|---|---|---|---|
+| 1 | Alta | Sin memoización: tablero, números y grupos en cada render; `trabadoViejo` repetido | `useMemo` por clave (datos+filtros; números solo datos); `agrupar` solo en la Lista; una pasada de `trabadoViejo` en `armarTablero` |
+| 2 | Media | Números de vencidas/pendientes contaban trabados plegados | Excluyen los trabados, con test |
+| 3 | Media-baja | "Llamada o mensaje vencido" inflado si falla el último contacto | Depende también de esa fuente, con test |
+| 4 | Media | `aria-label` de la tarjeta tapaba el próximo paso | Sin `aria-label`: el nombre accesible es toda la tarjeta |
+| 5 | Baja-media | El refresco de 5 min plegaba lo desplegado | La paginación se reinicia solo con los filtros |
+| 6 | Baja | Texto "Ver N más" distinto del spec | Spec alineado: "Ver 20 más · quedan N" |
+| 7 | Baja | Celular y computadora montados a la vez | Aceptado: uno está oculto con `display:none`; se revisa si el QA muestra lentitud |
+| 8 | Baja | Pestaña elegida queda al cambiar de vista | Aceptado: cae a la primera si no existe |

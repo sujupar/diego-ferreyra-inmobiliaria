@@ -5,12 +5,13 @@
 // Desde `md`, una fila de columnas que se recorre con el teclado; debajo de `md`, un grupo
 // de botones (uno por etapa) y una sola columna a lo ancho.
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, CalendarDays, Clock, LayoutGrid, List, RefreshCw } from 'lucide-react'
 import type { FilaCartera, FiltrosCartera } from '@/lib/crm/cartera'
+import type { Vista } from '@/lib/crm/cartera-vista'
 import { datoAsesor, datoProximo, hrefDeFila, iniciales, miles, NOMBRE_ORIGEN, subtituloDeFila } from '@/lib/crm/cartera-pantalla'
-import { TARJETAS_POR_VEZ, tiempoDeLaTarjeta, type ColumnaTablero, type NumeroDeArriba } from '@/lib/crm/cartera-tablero'
+import { armarTablero, numerosDeArriba, TARJETAS_POR_VEZ, tiempoDeLaTarjeta, type ColumnaTablero, type NumeroDeArriba } from '@/lib/crm/cartera-tablero'
 import { NOMBRE_ETAPA, type EtapaCRM } from '@/lib/crm/etapas'
 import { cn } from '@/lib/utils'
 
@@ -55,16 +56,27 @@ export function ModoCartera({ modo, alCambiar }: { modo: 'tablero' | 'lista'; al
 // ── Números de arriba ────────────────────────────────────────────────────────────────────
 
 export function NumerosCartera({
-  numeros,
+  filas,
+  vista,
+  fuentes,
+  ahora,
+  clave,
   truncado,
   alFiltrar,
   alReintentar,
 }: {
-  numeros: NumeroDeArriba[]
+  filas: FilaCartera[]
+  vista: Vista
+  fuentes: { ultimoContacto: 'ok' | 'error'; tareas: 'ok' | 'error' }
+  ahora: Date
+  /** Cambia solo cuando llegan datos nuevos: los números no dependen de los filtros. */
+  clave: string
   truncado: boolean
   alFiltrar: (f: NonNullable<NumeroDeArriba['filtro']>) => void
   alReintentar: () => void
 }) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `clave` resume filas, vista y fuentes
+  const numeros = useMemo(() => numerosDeArriba(filas, vista, fuentes, ahora), [clave])
   return (
     <section aria-label="Números de la cartera" className="flex flex-col gap-2" data-numeros>
       <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-5">
@@ -144,9 +156,10 @@ export function TarjetaProceso({ fila, ahora, volver, conAsesor }: { fila: FilaC
   const asesor = datoAsesor(fila)
   const sub = subtituloDeFila(fila, 'cartera')
   return (
+    // Sin aria-label: el nombre accesible es toda la tarjeta (nombre, próximo paso, vencimiento),
+    // así un lector de pantalla también oye lo vencido (revisión de código 4).
     <Link
       href={hrefDeFila(fila, volver)}
-      aria-label={`Abrir la ficha de ${fila.nombre}`}
       data-tarjeta={fila.id}
       className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 text-inherit no-underline shadow-sm outline-none hover:border-brand/40 hover:shadow-md focus-visible:outline-2 focus-visible:outline-brand"
     >
@@ -251,23 +264,36 @@ function Columna({
 // ── El tablero ───────────────────────────────────────────────────────────────────────────
 
 export function TableroCartera({
-  columnas,
+  filas,
+  etapas,
+  vista,
+  orden,
   fuera,
   ahora,
   volver,
   conAsesor,
-  claveLista,
+  claveDatos,
+  claveFiltros,
   alVerEnLista,
 }: {
-  columnas: ColumnaTablero[]
+  /** Ya filtradas (sin la etapa). */
+  filas: FilaCartera[]
+  etapas: EtapaCRM[]
+  vista: Vista
+  orden: FiltrosCartera['orden']
   fuera: { etapa: EtapaCRM; total: number }[]
   ahora: Date
   volver: string
   conAsesor: boolean
-  /** Cambia con los filtros o los datos: reinicia la paginación de cada columna. */
-  claveLista: string
+  /** Cambia con datos nuevos o filtros: recalcula el tablero (no en cada render). */
+  claveDatos: string
+  /** Cambia solo con los filtros: reinicia la paginación de cada columna. El refresco de los
+   *  datos (cada 5 min) NO la reinicia: plegaría lo que la persona desplegó (revisión 5). */
+  claveFiltros: string
   alVerEnLista: (etapa: FiltrosCartera['etapa']) => void
 }) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `claveDatos` resume filas, etapas, vista y orden
+  const columnas = useMemo(() => armarTablero(filas, etapas, vista, orden, ahora), [claveDatos])
   const [elegida, setElegida] = useState<EtapaCRM | null>(null)
   const movil = columnas.find((c) => c.etapa === elegida) ?? columnas[0]
   return (
@@ -290,13 +316,13 @@ export function TableroCartera({
             </button>
           ))}
         </div>
-        {movil && <Columna key={`${claveLista}|${movil.etapa}`} col={movil} ahora={ahora} volver={volver} conAsesor={conAsesor} idTitulo={`col-m-${movil.etapa}`} ancha />}
+        {movil && <Columna key={`${claveFiltros}|${movil.etapa}`} col={movil} ahora={ahora} volver={volver} conAsesor={conAsesor} idTitulo={`col-m-${movil.etapa}`} ancha />}
       </div>
       {/* Computadora: todas las columnas, con scroll horizontal recorrible con el teclado. */}
       <div role="region" aria-label="Tablero de procesos por etapa" tabIndex={0} className="hidden overflow-x-auto pb-2 outline-none focus-visible:outline-2 focus-visible:outline-brand md:block">
         <div className="flex min-w-max items-start gap-3.5">
           {columnas.map((c) => (
-            <Columna key={`${claveLista}|${c.etapa}`} col={c} ahora={ahora} volver={volver} conAsesor={conAsesor} idTitulo={`col-${c.etapa}`} />
+            <Columna key={`${claveFiltros}|${c.etapa}`} col={c} ahora={ahora} volver={volver} conAsesor={conAsesor} idTitulo={`col-${c.etapa}`} />
           ))}
         </div>
       </div>
