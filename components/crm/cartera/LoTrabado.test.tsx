@@ -17,7 +17,8 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: () => {}, push: () => {} }),
 }))
 
-const irA = (b: string) => window.history.replaceState(null, '', `/crm${b ? `?${b}` : ''}`)
+// crm-tablero-tarjetas: "Lo que está trabado" vive en la Lista (el CRM abre en el Tablero).
+const irA = (b: string) => window.history.replaceState(null, '', `/crm?${['modo=lista', b].filter(Boolean).join('&')}`)
 const direccion = () => new URLSearchParams(window.location.search)
 
 beforeEach(() => {

@@ -23,7 +23,7 @@ const datos = () =>
   })
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/crm')
+  window.history.replaceState(null, '', '/crm?modo=lista') // "Seleccionar" es de la Lista
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })

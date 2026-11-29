@@ -197,6 +197,11 @@ export function hrefDeFila(f: Pick<FilaComun, 'id' | 'contactoId'>, volver: stri
   return `/contacts/${encodeURIComponent(f.contactoId)}?volver=${encodeURIComponent(volver)}`
 }
 
+/** Dos iniciales con letras, sin signos ("[TEST] Inicio QA" → "TI"). Las usan el Inicio y la tarjeta del tablero. */
+export function iniciales(nombre: string): string {
+  return nombre.split(/\s+/).map((p) => p.match(/\p{L}/u)?.[0]).filter(Boolean).slice(0, 2).map((l) => l!.toUpperCase()).join('')
+}
+
 // ── Barra de etapas ──────────────────────────────────────────────────────────────────────
 
 export interface GrupoDeEtapas {

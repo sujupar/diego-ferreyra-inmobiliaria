@@ -13,11 +13,11 @@ vitest acotado, `tsc`, `eslint`. Solo lectura de datos reales en el QA.
 - [x] 2.2 `lib/crm/cartera-tablero.ts` (D2) con tests
 
 ## 3. Pantalla
-- [ ] 3.1 `TarjetaProceso`, `TableroCartera`, `NumerosCartera` y el cambio en `CarteraCRM` (D3) con tests
-- [ ] 3.2 Tests existentes de la Lista (`CarteraCRM.test.tsx`, `cartera-url.test.ts`, sondas) con `modo: 'lista'` explícito
+- [x] 3.1 `TarjetaProceso`, `TableroCartera`, `NumerosCartera` y el cambio en `CarteraCRM` (D3) con tests
+- [x] 3.2 Tests existentes de la Lista (`CarteraCRM.test.tsx`, `cartera-url.test.ts`, sondas) con `modo: 'lista'` explícito
 
 ## 4. Verificación
-- [ ] 4.1 Suite, `tsc`, `eslint`
+- [x] 4.1 Suite, `tsc`, `eslint`
 - [ ] 4.2 Revisión de código independiente
 - [ ] 4.3 QA en la vista previa como admin, coordinación y asesor a 390, 1024 y 1280 px (capturas)
 

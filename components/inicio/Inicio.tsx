@@ -1,4 +1,5 @@
 'use client'
+import { iniciales } from '@/lib/crm/cartera-pantalla'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -23,9 +24,8 @@ const BOTON =
 const ALTO = 'h-11 raton:h-9'
 
 /** Iniciales de las primeras dos palabras con letras ("[TEST] Inicio QA" → "TI", no "[I"). */
-export function iniciales(nombre: string): string {
-  return nombre.split(/\s+/).map((p) => p.match(/\p{L}/u)?.[0]).filter(Boolean).slice(0, 2).map((l) => l!.toUpperCase()).join('')
-}
+// Vive en lib (la usa también la tarjeta del tablero del CRM); se re-exporta para los tests.
+export { iniciales }
 /** "11 6765-3458" también para los guardados con prefijo ("+5491167653458", "5491167653458"). */
 export function telVisible(t: string): string {
   const d = t.replace(/\D/g, '')

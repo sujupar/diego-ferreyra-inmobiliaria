@@ -15,6 +15,7 @@ import {
   type Grupo,
 } from '@/lib/crm/cartera'
 import { calcularTrabado } from '@/lib/crm/cartera-trabado'
+import { armarTablero, columnasDelTablero, fueraDelTablero, mostrarLista, numerosDeArriba } from '@/lib/crm/cartera-tablero'
 import { FILTROS_DEFECTO, leerFiltrosCartera } from '@/lib/crm/cartera-url'
 import type { Vista } from '@/lib/crm/cartera-vista'
 import { etapasDeVista, hayFiltros, ORDENES, textoPie } from '@/lib/crm/cartera-pantalla'
@@ -39,6 +40,7 @@ import { GrupoCartera } from './GrupoCartera'
 import { LoTrabado } from './LoTrabado'
 import { DE_A, PieCartera } from './PieCartera'
 import { SegmentoAbiertos } from './SegmentoAbiertos'
+import { ModoCartera, NumerosCartera, TableroCartera } from './TableroCartera'
 import {
   metaDeGrupo,
   subtituloDe,
@@ -259,11 +261,20 @@ export function VistaCartera(p: PropsVistaCartera) {
     )
   }
 
+  // crm-tablero-tarjetas (D1): Lista con modo lista, en Cerrados o con una etapa puesta.
+  const enLista = mostrarLista(filtros)
   const config: ConfigFiltros = {
     lista: 'crm',
     etapas: etapasDeVista(tipo, filtros.seg, datos ? contarTodas(datos.filas) : TODAS).flatMap((g) => g.etapas),
     asesores: tipo === 'asesor' ? null : (datos?.asesores ?? []),
+    sinEtapa: !enLista,
   }
+  const modo = filtros.seg === 'abiertos' ? (
+    <ModoCartera
+      modo={enLista ? 'lista' : 'tablero'}
+      alCambiar={(m) => aplicar(m === 'tablero' ? { modo: 'tablero', etapa: '' } : { modo: 'lista' })}
+    />
+  ) : null
   const etiquetasSeg: [string, string] = ['Abiertos', 'Cerrados']
 
   if (!datos || p.estado === 'error') {
@@ -287,10 +298,12 @@ export function VistaCartera(p: PropsVistaCartera) {
   const filtradas = filtrarFilas(datos.filas, filtros, ahora)
   const vista: Vista = tipo === 'dueno' ? { tipo } : { tipo, personaId: datos.vista.persona?.id ?? '' }
   const grupos = agrupar(filtradas, vista, ahora, filtros.orden)
-  const trabado = esDuenoPropio && filtros.seg === 'abiertos' ? calcularTrabado(datos.filas, ahora) : null
+  const trabado = enLista && esDuenoPropio && filtros.seg === 'abiertos' ? calcularTrabado(datos.filas, ahora) : null
+  const numeros = enLista ? null : numerosDeArriba(datos.filas, vista, datos.fuentes, ahora)
   const colegas = filtrarFilas(datos.filas, { ...filtros, colegas: '1' }, ahora).filter((f) => f.colega).length
   const fuentesOk = datos.fuentes.ultimoContacto === 'ok' && datos.fuentes.tareas === 'ok'
   const nadaUrgente =
+    enLista &&
     tipo === 'coordinacion' &&
     filtros.seg === 'abiertos' &&
     filtradas.length > 0 &&
@@ -314,6 +327,24 @@ export function VistaCartera(p: PropsVistaCartera) {
     } else {
       lista = <VacioSinNada titulo="No hay procesos abiertos" texto="Cuando entre uno nuevo, aparece acá." />
     }
+  } else if (!enLista) {
+    const totales = contarTodas(datos.filas)
+    lista = (
+      <>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <CampoSelect enLinea etiqueta="Ordenar por" valor={filtros.orden} opciones={ORDENES} alCambiar={(orden) => aplicar({ orden })} className="md:w-auto" />
+        </div>
+        <TableroCartera
+          columnas={armarTablero(filtradas, columnasDelTablero(tipo, totales), vista, filtros.orden, ahora)}
+          fuera={fueraDelTablero(tipo, totales, conteo)}
+          ahora={ahora}
+          volver={volverA}
+          conAsesor={tipo !== 'asesor'}
+          claveLista={claveLista}
+          alVerEnLista={(etapa) => aplicar({ modo: 'lista', etapa })}
+        />
+      </>
+    )
   } else {
     lista = (
       <ListaDeGrupos
@@ -335,6 +366,14 @@ export function VistaCartera(p: PropsVistaCartera) {
   return (
     <div className="flex flex-col gap-4">
       {cabecera}
+      {numeros && (
+        <NumerosCartera
+          numeros={numeros}
+          truncado={datos.truncado}
+          alReintentar={p.alReintentar}
+          alFiltrar={(k) => aplicar({ modo: 'lista', trabado: k, seg: 'abiertos', etapa: '' })}
+        />
+      )}
       {trabado && (
         <LoTrabado
           trabado={trabado}
@@ -357,12 +396,15 @@ export function VistaCartera(p: PropsVistaCartera) {
           alCambiar={(seg) => aplicar({ seg, etapa: '', trabado: '' })}
           nombreGrupo="Qué procesos ver"
         />
-        <BarraEtapas
-          grupos={etapasDeVista(tipo, filtros.seg, contarTodas(datos.filas))}
-          conteo={conteo}
-          elegida={filtros.etapa}
-          alTocar={(e) => aplicar({ etapa: filtros.etapa === e ? '' : e })}
-        />
+        {modo}
+        {enLista && (
+          <BarraEtapas
+            grupos={etapasDeVista(tipo, filtros.seg, contarTodas(datos.filas))}
+            conteo={conteo}
+            elegida={filtros.etapa}
+            alTocar={(e) => aplicar({ etapa: filtros.etapa === e ? '' : e })}
+          />
+        )}
       </div>
       <FiltrosLista config={config} filtros={filtros} aplicar={aplicar} />
       <div ref={refLista} className="flex scroll-mt-4 flex-col gap-4">

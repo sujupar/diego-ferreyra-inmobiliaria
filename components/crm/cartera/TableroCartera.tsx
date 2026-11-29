@@ -1,0 +1,318 @@
+'use client'
+
+// El tablero de tarjetas del CRM (crm-tablero-tarjetas, design.md D3; maqueta aprobada,
+// pantallas 1 y 4). Dibuja lo que arma `lib/crm/cartera-tablero.ts`: no decide nada.
+// Desde `md`, una fila de columnas que se recorre con el teclado; debajo de `md`, un grupo
+// de botones (uno por etapa) y una sola columna a lo ancho.
+
+import { useState } from 'react'
+import Link from 'next/link'
+import { AlertTriangle, CalendarDays, Clock, LayoutGrid, List, RefreshCw } from 'lucide-react'
+import type { FilaCartera, FiltrosCartera } from '@/lib/crm/cartera'
+import { datoAsesor, datoProximo, hrefDeFila, iniciales, miles, NOMBRE_ORIGEN, subtituloDeFila } from '@/lib/crm/cartera-pantalla'
+import { TARJETAS_POR_VEZ, tiempoDeLaTarjeta, type ColumnaTablero, type NumeroDeArriba } from '@/lib/crm/cartera-tablero'
+import { NOMBRE_ETAPA, type EtapaCRM } from '@/lib/crm/etapas'
+import { cn } from '@/lib/utils'
+
+/** El color de la rayita de cada columna (maqueta). Solo decora: el nombre va siempre escrito. */
+const COLOR_ETAPA: Partial<Record<EtapaCRM, string>> = {
+  solicitud: 'bg-[#2342A8]',
+  coordinada: 'bg-[#2F6FD6]',
+  no_realizada: 'bg-[#9AA3B2]',
+  realizada: 'bg-[#3A8F7C]',
+  entregada: 'bg-[#6A5BC7]',
+  seguimiento: 'bg-[#B07A1E]',
+}
+
+const TOCABLE = 'min-h-11 md:raton:min-h-9'
+
+// ── Tablero / Lista ──────────────────────────────────────────────────────────────────────
+
+export function ModoCartera({ modo, alCambiar }: { modo: 'tablero' | 'lista'; alCambiar: (m: 'tablero' | 'lista') => void }) {
+  const boton = (m: 'tablero' | 'lista', texto: string, Icono: typeof List) => (
+    <button
+      type="button"
+      aria-pressed={modo === m}
+      onClick={() => alCambiar(m)}
+      className={cn(
+        'inline-flex items-center gap-1.5 rounded-md px-3 text-[13px] font-medium text-texto-suave',
+        TOCABLE,
+        modo === m && 'bg-card text-foreground shadow-sm',
+      )}
+    >
+      <Icono aria-hidden className="size-4" />
+      {texto}
+    </button>
+  )
+  return (
+    <div role="group" aria-label="Cómo ver los procesos" className="inline-flex gap-0.5 rounded-lg bg-muted p-[3px]" data-modo>
+      {boton('tablero', 'Tablero', LayoutGrid)}
+      {boton('lista', 'Lista', List)}
+    </div>
+  )
+}
+
+// ── Números de arriba ────────────────────────────────────────────────────────────────────
+
+export function NumerosCartera({
+  numeros,
+  truncado,
+  alFiltrar,
+  alReintentar,
+}: {
+  numeros: NumeroDeArriba[]
+  truncado: boolean
+  alFiltrar: (f: NonNullable<NumeroDeArriba['filtro']>) => void
+  alReintentar: () => void
+}) {
+  return (
+    <section aria-label="Números de la cartera" className="flex flex-col gap-2" data-numeros>
+      <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-5">
+        {numeros.map((n) => {
+          const contenido = (
+            <>
+              <span className="text-xs text-texto-suave">{n.etiqueta}</span>
+              {n.valor === 'error' ? (
+                <span className="flex items-center gap-1 text-[13px] font-medium text-texto-suave">
+                  <AlertTriangle aria-hidden className="size-3.5" />
+                  No se pudo contar
+                </span>
+              ) : (
+                <span className={cn('text-xl font-semibold tabular-nums', n.alerta && n.valor > 0 && 'text-destructive-texto')}>{miles(n.valor)}</span>
+              )}
+            </>
+          )
+          const clases = 'flex h-full w-full flex-col items-start gap-0.5 rounded-xl border border-border bg-card px-3.5 py-2.5 text-left'
+          return (
+            <li key={n.clave} data-numero={n.clave}>
+              {n.valor === 'error' ? (
+                <div className={clases}>
+                  {contenido}
+                  <button type="button" onClick={alReintentar} className={cn('inline-flex items-center gap-1 text-xs font-medium text-brand', TOCABLE)}>
+                    <RefreshCw aria-hidden className="size-3" /> Reintentar
+                  </button>
+                </div>
+              ) : n.filtro ? (
+                <button
+                  type="button"
+                  onClick={() => alFiltrar(n.filtro!)}
+                  aria-label={`${n.etiqueta}: ${n.valor}. Ver en la lista`}
+                  className={cn(clases, 'hover:border-brand/40 hover:bg-accent')}
+                >
+                  {contenido}
+                </button>
+              ) : (
+                <div className={clases}>{contenido}</div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {truncado && <p className="text-xs text-texto-suave">La lista llegó al tope: estos números no son totales.</p>}
+    </section>
+  )
+}
+
+// ── La tarjeta ───────────────────────────────────────────────────────────────────────────
+
+function ProximoDeTarjeta({ fila, ahora }: { fila: FilaCartera; ahora: Date }) {
+  const d = datoProximo(fila, ahora)
+  if (d.tipo === 'error') return <span className="text-xs text-texto-suave">Próximo paso: no se pudo cargar</span>
+  if (d.tipo === 'nada' || d.tipo === 'cierre') {
+    return <span className="self-start rounded-md bg-muted px-2 py-1 text-xs italic text-texto-suave">{d.tipo === 'nada' ? 'Sin próximo paso' : d.texto}</span>
+  }
+  const Icono = d.icono === 'alerta' ? AlertTriangle : d.icono === 'reloj' ? Clock : d.icono === 'calendario' ? CalendarDays : null
+  return (
+    <span
+      data-estado={d.estado}
+      className={cn(
+        'flex flex-col gap-0.5 self-stretch rounded-md px-2 py-1.5 text-xs leading-snug',
+        d.estado === 'vencida' ? 'bg-destructive-suave text-destructive-texto' : d.estado === 'hoy' ? 'bg-brand-soft text-brand' : 'bg-muted text-foreground',
+      )}
+    >
+      <span className="font-medium">{d.titulo}</span>
+      <span className="flex items-center gap-1">
+        {Icono && <Icono aria-hidden className="size-3 shrink-0" />}
+        {d.cuando}
+      </span>
+    </span>
+  )
+}
+
+export function TarjetaProceso({ fila, ahora, volver, conAsesor }: { fila: FilaCartera; ahora: Date; volver: string; conAsesor: boolean }) {
+  const tiempo = tiempoDeLaTarjeta(fila, ahora)
+  const asesor = datoAsesor(fila)
+  const sub = subtituloDeFila(fila, 'cartera')
+  return (
+    <Link
+      href={hrefDeFila(fila, volver)}
+      aria-label={`Abrir la ficha de ${fila.nombre}`}
+      data-tarjeta={fila.id}
+      className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 text-inherit no-underline shadow-sm outline-none hover:border-brand/40 hover:shadow-md focus-visible:outline-2 focus-visible:outline-brand"
+    >
+      <span className="flex items-start gap-2.5">
+        <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-semibold text-brand">
+          {iniciales(fila.nombre) || '·'}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold leading-tight">{fila.nombre}</span>
+          {sub && <span className="mt-0.5 block text-xs leading-snug text-texto-suave">{sub}</span>}
+        </span>
+      </span>
+      <ProximoDeTarjeta fila={fila} ahora={ahora} />
+      <span className="flex items-center justify-between gap-2 text-xs text-texto-suave">
+        <span>{tiempo ?? ''}</span>
+        <span className="flex items-center gap-1.5">
+          {fila.origen && NOMBRE_ORIGEN[fila.origen] && (
+            <span className="rounded-full border border-border px-1.5 text-[11px]">{NOMBRE_ORIGEN[fila.origen]}</span>
+          )}
+          {conAsesor && asesor.tipo === 'nombre' && <span className={cn(asesor.baja && 'text-destructive-texto')}>{asesor.texto}</span>}
+          {conAsesor && asesor.tipo === 'sin' && <span className="font-medium text-destructive-texto">Sin asesor</span>}
+        </span>
+      </span>
+    </Link>
+  )
+}
+
+// ── Una columna ──────────────────────────────────────────────────────────────────────────
+
+function Columna({
+  col,
+  ahora,
+  volver,
+  conAsesor,
+  idTitulo,
+  ancha,
+}: {
+  col: ColumnaTablero
+  ahora: Date
+  volver: string
+  conAsesor: boolean
+  idTitulo: string
+  ancha?: boolean
+}) {
+  const [cuantas, setCuantas] = useState(TARJETAS_POR_VEZ)
+  const [cuantosTrabados, setCuantosTrabados] = useState(0)
+  const faltan = col.tarjetas.length - cuantas
+  const faltanTrabados = col.trabados.length - cuantosTrabados
+  return (
+    <section aria-labelledby={idTitulo} className={cn('flex min-w-0 flex-col gap-2', ancha ? 'w-full' : 'w-[268px] shrink-0')} data-columna={col.etapa}>
+      <h2 id={idTitulo} className="flex items-center gap-2 px-1 text-sm font-semibold">
+        {NOMBRE_ETAPA[col.etapa]}
+        <span className="rounded-full bg-muted px-2 text-xs font-normal text-texto-suave">{miles(col.total)}</span>
+      </h2>
+      <span aria-hidden className={cn('h-[3px] rounded-full', COLOR_ETAPA[col.etapa] ?? 'bg-border')} />
+      {col.tarjetas.length === 0 && col.trabados.length === 0 && <p className="px-1 text-xs text-texto-suave">Nada en esta etapa.</p>}
+      <ul className="flex flex-col gap-2">
+        {col.tarjetas.slice(0, cuantas).map((f) => (
+          <li key={f.id}>
+            <TarjetaProceso fila={f} ahora={ahora} volver={volver} conAsesor={conAsesor} />
+          </li>
+        ))}
+      </ul>
+      {faltan > 0 && (
+        <button type="button" onClick={() => setCuantas((c) => c + TARJETAS_POR_VEZ)} className={cn('rounded-lg border border-border bg-card text-[13px] font-medium hover:bg-accent', TOCABLE)}>
+          Ver {miles(Math.min(faltan, TARJETAS_POR_VEZ))} más
+          {faltan > TARJETAS_POR_VEZ && <span className="font-normal text-texto-suave"> · quedan {miles(faltan)}</span>}
+        </button>
+      )}
+      {col.trabados.length > 0 && (
+        <>
+          {cuantosTrabados > 0 && (
+            <ul className="flex flex-col gap-2 opacity-80">
+              {col.trabados.slice(0, cuantosTrabados).map((f) => (
+                <li key={f.id}>
+                  <TarjetaProceso fila={f} ahora={ahora} volver={volver} conAsesor={conAsesor} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {faltanTrabados > 0 ? (
+            <button
+              type="button"
+              aria-expanded={cuantosTrabados > 0}
+              onClick={() => setCuantosTrabados((c) => c + TARJETAS_POR_VEZ)}
+              className={cn('flex items-center justify-between rounded-xl border border-dashed border-border px-3 text-xs text-texto-suave hover:bg-accent', TOCABLE)}
+            >
+              <span>{cuantosTrabados === 0 ? 'Trabados +30 días' : 'Ver más trabados'}</span>
+              <span className="font-semibold">{miles(faltanTrabados)} ▸</span>
+            </button>
+          ) : (
+            <button type="button" aria-expanded onClick={() => setCuantosTrabados(0)} className={cn('rounded-xl border border-dashed border-border px-3 text-xs text-texto-suave hover:bg-accent', TOCABLE)}>
+              Plegar los trabados
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+// ── El tablero ───────────────────────────────────────────────────────────────────────────
+
+export function TableroCartera({
+  columnas,
+  fuera,
+  ahora,
+  volver,
+  conAsesor,
+  claveLista,
+  alVerEnLista,
+}: {
+  columnas: ColumnaTablero[]
+  fuera: { etapa: EtapaCRM; total: number }[]
+  ahora: Date
+  volver: string
+  conAsesor: boolean
+  /** Cambia con los filtros o los datos: reinicia la paginación de cada columna. */
+  claveLista: string
+  alVerEnLista: (etapa: FiltrosCartera['etapa']) => void
+}) {
+  const [elegida, setElegida] = useState<EtapaCRM | null>(null)
+  const movil = columnas.find((c) => c.etapa === elegida) ?? columnas[0]
+  return (
+    <div className="flex flex-col gap-3" data-tablero>
+      {/* Celular: una etapa por vez. */}
+      <div className="flex flex-col gap-3 md:hidden">
+        <div role="group" aria-label="Etapas" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+          {columnas.map((c) => (
+            <button
+              key={c.etapa}
+              type="button"
+              aria-pressed={c.etapa === movil?.etapa}
+              onClick={() => setElegida(c.etapa)}
+              className={cn(
+                'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[13px] font-medium',
+                c.etapa === movil?.etapa && 'border-foreground bg-foreground text-background',
+              )}
+            >
+              {NOMBRE_ETAPA[c.etapa]} <span className="font-semibold">{miles(c.total)}</span>
+            </button>
+          ))}
+        </div>
+        {movil && <Columna key={`${claveLista}|${movil.etapa}`} col={movil} ahora={ahora} volver={volver} conAsesor={conAsesor} idTitulo={`col-m-${movil.etapa}`} ancha />}
+      </div>
+      {/* Computadora: todas las columnas, con scroll horizontal recorrible con el teclado. */}
+      <div role="region" aria-label="Tablero de procesos por etapa" tabIndex={0} className="hidden overflow-x-auto pb-2 outline-none focus-visible:outline-2 focus-visible:outline-brand md:block">
+        <div className="flex min-w-max items-start gap-3.5">
+          {columnas.map((c) => (
+            <Columna key={`${claveLista}|${c.etapa}`} col={c} ahora={ahora} volver={volver} conAsesor={conAsesor} idTitulo={`col-${c.etapa}`} />
+          ))}
+        </div>
+      </div>
+      {fuera.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-texto-suave" data-fuera>
+          En la Lista:
+          {fuera.map((x, i) => (
+            <span key={x.etapa} className="inline-flex items-center gap-2">
+              {i > 0 && <span aria-hidden>·</span>}
+              <button type="button" onClick={() => alVerEnLista(x.etapa)} className={cn('inline-flex items-center font-medium text-brand hover:underline', TOCABLE)}>
+                {NOMBRE_ETAPA[x.etapa]} {miles(x.total)}
+              </button>
+            </span>
+          ))}
+        </p>
+      )}
+    </div>
+  )
+}
