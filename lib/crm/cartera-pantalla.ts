@@ -19,6 +19,7 @@ export const NOMBRE_TRABADO: Record<Exclude<FiltrosCartera['trabado'], ''>, stri
   'sin-contacto': 'Sin primer contacto',
   'sin-asesor': 'Sin asesor',
   'sin-movimiento': 'Seguimiento sin movimiento',
+  viejo: 'Trabados +30 días',
 }
 
 /** Opciones de "Entró al CRM" / "Se registró" (spec "Opciones de los filtros"). */

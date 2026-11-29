@@ -16,6 +16,7 @@ export const FILTROS_DEFECTO: FiltrosCartera = {
   orden: 'nuevos',
   colegas: '',
   ver: '',
+  modo: 'tablero',
 }
 
 // Con qué nombre se avisa "No se aplicó {nombre}: ese valor no es válido." (spec).
@@ -32,12 +33,14 @@ const NOMBRE_FILTRO: Record<keyof FiltrosCartera, string> = {
   orden: 'Ordenar por',
   colegas: 'Colegas',
   ver: 'Ver como',
+  modo: 'Tablero o lista',
 }
 
 const SEGMENTOS = ['abiertos', 'cerrados'] as const
 const ORIGENES = ['embudo', 'referido', 'historico'] as const
 const ENTRO = ['hoy', 'ayer', '7', '15', '30', '90', 'rango'] as const
-const TRABADO = ['sin-contacto', 'sin-asesor', 'sin-movimiento'] as const
+const TRABADO = ['sin-contacto', 'sin-asesor', 'sin-movimiento', 'viejo'] as const
+const MODOS = ['tablero', 'lista'] as const
 const ORDENES = ['proximo', 'ultimo', 'nuevos', 'nombre'] as const
 const MAX_BUSQUEDA = 100
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -104,6 +107,8 @@ export function leerFiltrosCartera(
   if (trabado) f.trabado = deLaLista(trabado, TRABADO) ?? (rechazar('trabado'), '')
   const orden = leer('orden')
   if (orden) f.orden = deLaLista(orden, ORDENES) ?? (rechazar('orden'), f.orden)
+  const modo = leer('modo')
+  if (modo) f.modo = deLaLista(modo, MODOS) ?? (rechazar('modo'), f.modo)
   const colegas = leer('colegas')
   if (colegas) f.colegas = colegas === '1' ? '1' : (rechazar('colegas'), '')
   const ver = leer('ver')

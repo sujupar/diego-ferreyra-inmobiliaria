@@ -80,9 +80,9 @@ const MAR_14 = '2026-11-24T17:00:00.000Z'
 
 // crm-cadencia-paula: la Llamada 1 del martes a la mañana deja la 2 para esa tarde a las
 // 13:30; la 2 deja la 3 para el día hábil siguiente a las 10:00; la 3 pide el WhatsApp ya.
-const LLAMADA_2_MARTES_TARDE = { title: 'Llamada 2 a María López', channel: 'call', due_date: '2026-11-24', due_time: '13:30' }
-const LLAMADA_3_MIERCOLES = { title: 'Llamada 3 a María López', channel: 'call', due_date: '2026-11-25', due_time: '10:00' }
-const whatsappA = (due_date: string, due_time: string) => ({ title: 'Enviar WhatsApp a María López', channel: 'message', due_date, due_time })
+const LLAMADA_2_MARTES_TARDE = { title: 'Llamada 2 a María López', channel: 'call' as const, due_date: '2026-11-24', due_time: '13:30' }
+const LLAMADA_3_MIERCOLES = { title: 'Llamada 3 a María López', channel: 'call' as const, due_date: '2026-11-25', due_time: '10:00' }
+const whatsappA = (due_date: string, due_time: string) => ({ title: 'Enviar WhatsApp a María López', channel: 'message' as const, due_date, due_time })
 
 const SIN_TAREA = (motivo: DecisionCadencia['motivoSinTarea']) => ({ tarea: null, motivoSinTarea: motivo })
 
@@ -157,7 +157,7 @@ describe('decidirCadencia — una llamada no atendida agenda la siguiente', () =
 
   it('racha nueva después de atender: la primera no atendida a la mañana → esa tarde, con el número de llamada', () => {
     expect(decidir([NA('2026-11-23T13:00:00.000Z'), NA('2026-11-23T17:00:00.000Z'), VOLVER('2026-11-23T18:00:00.000Z'), NA('2026-11-24T13:40:00.000Z')]).tarea).toEqual({
-      title: 'Llamada 5 a María López', channel: 'call', due_date: '2026-11-24', due_time: '13:30',
+      title: 'Llamada 5 a María López', channel: 'call' as const, due_date: '2026-11-24', due_time: '13:30',
     })
   })
 

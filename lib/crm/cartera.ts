@@ -566,10 +566,12 @@ export interface FiltrosCartera {
   desde: string
   hasta: string
   q: string
-  trabado: '' | 'sin-contacto' | 'sin-asesor' | 'sin-movimiento'
+  trabado: '' | 'sin-contacto' | 'sin-asesor' | 'sin-movimiento' | 'viejo'
   orden: 'proximo' | 'ultimo' | 'nuevos' | 'nombre'
   colegas: '' | '1'
   ver: string
+  /** crm-tablero-tarjetas, D1: cómo se muestran los abiertos. */
+  modo: 'tablero' | 'lista'
 }
 
 export type ClaveGrupo = 'sin-contacto' | 'vencidas' | 'tasaciones' | 'resto' | 'hoy' | 'proximos' | 'nada' | 'todos' | 'trabados' | 'cerrados'
@@ -620,6 +622,7 @@ function pasaFiltrosComunes(f: FilaComun, filtros: FiltrosCartera, ahora: Date):
   if (filtros.trabado === 'sin-contacto' && !sinPrimerContacto(f)) return false
   if (filtros.trabado === 'sin-asesor' && !sinAsesor(f)) return false
   if (filtros.trabado === 'sin-movimiento' && !sinMovimiento(f, ahora)) return false
+  if (filtros.trabado === 'viejo' && !trabadoViejo(f as FilaCartera, ahora)) return false
   const palabras = textoBusqueda(filtros.q).split(' ').filter(Boolean)
   if (palabras.length > 0) {
     const texto = textoDeLaFila(f)
