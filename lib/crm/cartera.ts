@@ -674,7 +674,7 @@ function rangoProximo(f: FilaComun): number {
   return f.proximo.instante ? 0 : 1
 }
 
-function compararProximo(a: FilaComun, b: FilaComun): number {
+export function compararProximo(a: FilaComun, b: FilaComun): number {
   const ra = rangoProximo(a)
   const rb = rangoProximo(b)
   if (ra !== rb) return ra - rb
@@ -701,11 +701,11 @@ export function ordenarFilas<T extends FilaComun>(f: T[], orden: FiltrosCartera[
   return [...f].sort(COMPARAR[orden] ?? compararProximo)
 }
 
-function proximoVencido(f: FilaCartera, ahora: Date): boolean {
+export function proximoVencido(f: FilaCartera, ahora: Date): boolean {
   return !!f.proximo && f.proximo !== 'error' && vencimientoDeTarea(f.proximo.vence, ahora).vencida
 }
 
-function tasacionFutura(f: FilaCartera, ahora: Date, dias: number[]): boolean {
+export function tasacionFutura(f: FilaCartera, ahora: Date, dias: number[]): boolean {
   if (!f.tasacion) return false
   if (ms(f.tasacion.instante) <= ahora.getTime()) return false
   let d: number
