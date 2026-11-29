@@ -2817,6 +2817,7 @@ Change archivado en `openspec/changes/archive/2026-11-27-crm-inicio/` (auditorí
 - **Reglas en `lib/crm/cartera-tablero.ts`:** columnas = etapas abiertas de la vista que son del embudo; en cada columna lo urgente primero con los MISMOS predicados de `agrupar` (exportados), después el orden elegido; trabados +30 días plegados (filtro nuevo `trabado=viejo`). Números de arriba por vista; un número cuya fuente falló dice "No se pudo contar", nunca 0; lo vencido no cuenta trabados.
 - **"En qué llamada va" NO está en la tarjeta:** leído del título de la tarea mentía ("4 de 3"). Vuelve cuando el servidor cuente la racha con `estadoCadencia`.
 - **Rendimiento:** el tablero y los números se calculan con `useMemo` por clave (datos+filtros); la paginación de cada columna se reinicia solo con los filtros (el refresco de 5 min no pliega nada).
+- **Reintentar un deploy de producción:** un commit VACÍO no sirve con `gh pr merge --rebase` (GitHub lo descarta y main no cambia: pasó con el PR #111). Hace falta un cambio real, aunque sea una línea de documentación.
 - **Riesgo anotado para `crm-mover-tarjetas`:** la tarjeta entera es un `<Link>`; arrastrar necesita distinguir clic de arrastre.
 
 ## Navegador de Claude y usuario de pruebas (2026-09-10)
