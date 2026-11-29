@@ -173,11 +173,12 @@ export function TarjetaProceso({ fila, ahora, volver, conAsesor }: { fila: FilaC
         </span>
       </span>
       <ProximoDeTarjeta fila={fila} ahora={ahora} />
-      <span className="flex items-center justify-between gap-2 text-xs text-texto-suave">
+      {/* Se acomoda en dos renglones si no entra: la etiqueta y el asesor nunca se parten (QA a 1280 px). */}
+      <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-texto-suave">
         <span>{tiempo ?? ''}</span>
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-1.5 whitespace-nowrap">
           {fila.origen && NOMBRE_ORIGEN[fila.origen] && (
-            <span className="rounded-full border border-border px-1.5 text-[11px]">{NOMBRE_ORIGEN[fila.origen]}</span>
+            <span className="shrink-0 rounded-full border border-border px-1.5 text-[11px]">{NOMBRE_ORIGEN[fila.origen]}</span>
           )}
           {conAsesor && asesor.tipo === 'nombre' && <span className={cn(asesor.baja && 'text-destructive-texto')}>{asesor.texto}</span>}
           {conAsesor && asesor.tipo === 'sin' && <span className="font-medium text-destructive-texto">Sin asesor</span>}
