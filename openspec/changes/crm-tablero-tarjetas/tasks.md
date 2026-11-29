@@ -10,7 +10,7 @@ vitest acotado, `tsc`, `eslint`. Solo lectura de datos reales en el QA.
 
 ## 2. Reglas
 - [x] 2.1 `modo` y `trabado=viejo` en la dirección (D1) con tests; exportar los predicados de `agrupar`
-- [ ] 2.2 `lib/crm/cartera-tablero.ts` (D2) con tests
+- [x] 2.2 `lib/crm/cartera-tablero.ts` (D2) con tests
 
 ## 3. Pantalla
 - [ ] 3.1 `TarjetaProceso`, `TableroCartera`, `NumerosCartera` y el cambio en `CarteraCRM` (D3) con tests
