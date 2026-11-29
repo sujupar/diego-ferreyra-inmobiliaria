@@ -22,4 +22,4 @@ vitest acotado, `tsc`, `eslint`. Solo lectura de datos reales en el QA.
 - [x] 4.3 QA en la vista previa como admin, coordinación y asesor a 390, 1024 y 1280 px (capturas)
 
 ## 5. Cierre
-- [ ] 5.1 Merge, humo en producción, `CLAUDE.md`, archivar y avisar al dueño con dónde mirarlo
+- [x] 5.1 Merge, humo en producción, `CLAUDE.md`, archivar y avisar al dueño con dónde mirarlo

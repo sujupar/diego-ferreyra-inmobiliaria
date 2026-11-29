@@ -2810,6 +2810,15 @@ Change archivado en `openspec/changes/archive/2026-11-27-crm-inicio/` (auditorí
 - **Cómo lee Instagram:** las rutas v1 de perfil, feed y búsqueda (`web_profile_info`, `feed/user`, `topsearch`, `fbsearch/web/top_serp`) dan **404 con sesión válida** (verificado 2026-11-28). Perfil, reels y búsqueda se leen **navegando** y capturando las respuestas GraphQL de la propia web (`x-fb-friendly-name`); comentarios, explorar y `media/info` siguen por v1 con `fetch` desde la página. Tabla completa en `radar/README.md`. Si un parser tira "forma inesperada", Instagram cambió la forma: recapturar con `capturar` y ajustar.
 - **Gotchas aprendidos:** (1) `correr-diario.sh` se actualiza a sí mismo con `git merge` mientras bash lo está leyendo → todo va dentro de `main()` y el archivo termina en UNA línea `main "$@"; exit $?`; si después de esa línea hay algo, bash lee bytes del archivo nuevo y ejecuta basura. (2) launchd no hereda el PATH de la terminal: el plist pone uno que incluye `~/.local/bin` (ahí vive `claude`) y Homebrew; un binario nuevo que use el radar hay que sumarlo ahí o llamarlo por ruta absoluta. (3) `git fetch` sin red colgaba la corrida: va con `GIT_TERMINAL_PROMPT=0` y corte por velocidad baja.
 
+## CRM — Tablero de tarjetas (PR #110, 2026-11-28)
+
+- **Maqueta aprobada por el dueño:** https://claude.ai/artifact/1iMRXkkrmFUdnawM7X2d1E (tablero, lista, arrastrar, celular). Se entrega en 3 changes: `crm-tablero-tarjetas` (este, EN PROD), `crm-mover-tarjetas` (arrastrar con confirmación y los datos de cada paso) y `crm-lista-retoque`.
+- **`/crm` abre en el Tablero** (`FiltrosCartera.modo`, por defecto `'tablero'`). Se ve la Lista con `modo=lista`, en Cerrados o con una `etapa` puesta (`mostrarLista`). La **Lista quedó igual** (grupos, "Lo que está trabado", Seleccionar). Las pruebas viejas de la Lista arrancan con `?modo=lista`.
+- **Reglas en `lib/crm/cartera-tablero.ts`:** columnas = etapas abiertas de la vista que son del embudo; en cada columna lo urgente primero con los MISMOS predicados de `agrupar` (exportados), después el orden elegido; trabados +30 días plegados (filtro nuevo `trabado=viejo`). Números de arriba por vista; un número cuya fuente falló dice "No se pudo contar", nunca 0; lo vencido no cuenta trabados.
+- **"En qué llamada va" NO está en la tarjeta:** leído del título de la tarea mentía ("4 de 3"). Vuelve cuando el servidor cuente la racha con `estadoCadencia`.
+- **Rendimiento:** el tablero y los números se calculan con `useMemo` por clave (datos+filtros); la paginación de cada columna se reinicia solo con los filtros (el refresco de 5 min no pliega nada).
+- **Riesgo anotado para `crm-mover-tarjetas`:** la tarjeta entera es un `<Link>`; arrastrar necesita distinguir clic de arrastre.
+
 ## Navegador de Claude y usuario de pruebas (2026-09-10)
 
 - **El protocolo de las seis etapas está ARRIBA de todo en este archivo**; la versión narrativa en `docs/proceso-de-desarrollo.md`. Se aplica a todo pedido, por chico que sea.
