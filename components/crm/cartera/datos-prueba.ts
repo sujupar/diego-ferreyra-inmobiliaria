@@ -36,6 +36,7 @@ export function filaPrueba(p: Partial<FilaCartera> = {}): FilaCartera {
     ultimoContacto: { at: ar('2026-12-01', '12:00'), que: 'llamada', resultado: 'no_atendio' },
     proximo: null,
     tasacion: null,
+    llamadas: { llamadas: 1, sinAtender: 1, whatsapp: false, ultimoResultado: 'no_atendio', anteriorAlRegistro: false },
     ...p,
   }
 }
@@ -68,7 +69,7 @@ export function datosPrueba(p: Partial<DatosCartera> & { filas: FilaCartera[] })
       { id: FLORENCIA.id, etiqueta: `${FLORENCIA.nombre} · asesor` },
       { id: TOMAS.id, etiqueta: `${TOMAS.nombre} · asesor` },
     ],
-    fuentes: { ultimoContacto: 'ok', tareas: 'ok' },
+    fuentes: { ultimoContacto: 'ok', tareas: 'ok', llamadas: 'ok' },
     truncado: false,
     generadoEn: AHORA_PRUEBA.toISOString(),
     ...p,

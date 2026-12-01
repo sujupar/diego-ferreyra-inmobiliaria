@@ -29,7 +29,7 @@ const BRUNO = '00000000-0000-4000-8000-0000000000a3'
 const fila = (o: Partial<FilaCartera>): FilaCartera => ({
   id: 'd1', contactoId: 'c1', nombre: 'Marcela', telefono: '1155550142', email: null, propiedad: 'Depto', direccion: 'Yatay 540',
   etapa: 'solicitud', abierto: true, origen: 'embudo', asesor: null, creadoEn: ar('2026-12-02', '10:12').toISOString(), cerradoEn: null,
-  colega: false, anteriorAlRegistro: false, ultimoContacto: null, proximo: null, tasacion: null, ...o,
+  colega: false, anteriorAlRegistro: false, ultimoContacto: null, proximo: null, tasacion: null, llamadas: { llamadas: 0, sinAtender: 0, whatsapp: false, ultimoResultado: null, anteriorAlRegistro: false }, ...o,
 })
 
 let base: ReturnType<typeof baseSimulada>

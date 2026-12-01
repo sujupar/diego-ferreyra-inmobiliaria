@@ -3,6 +3,8 @@
 // esto y el navegador solo filtra, agrupa y ordena (D4): así la ficha, el CRM, Contactos y
 // (más adelante) el Inicio dicen lo mismo de la misma persona.
 import { direccionReal } from './direccion-real'
+import type { IntentoDeCadencia } from './cadencia'
+import { enQueLlamada, type EnQueLlamada } from './en-que-llamada'
 import { procesoEnVista, type Vista } from './cartera-vista'
 import { estaAbierto, etapaCRM, type EtapaCRM } from './etapas'
 import { diasDeCalendarioEntre, enArgentina, instanteDesdeAR } from './horario-laboral'
@@ -111,6 +113,9 @@ export interface FilaCartera {
   ultimoContacto: ContactoRegistrado | null | 'error'
   proximo: ProximoPaso | null | 'error'
   tasacion: TasacionDeFila | null
+  /** En qué llamada va (crm-en-que-llamada-va D1), de las llamadas y WhatsApp registrados. */
+  /** null: no se leyeron (vista del asesor, Inicio). */
+  llamadas: EnQueLlamada | 'error' | null
 }
 
 /**
@@ -118,7 +123,7 @@ export interface FilaCartera {
  * no tiene etapa). Filtros, orden y las reglas de "trabado" trabajan sobre esto: así las
  * dos listas usan las mismas funciones (design.md D5, "las funciones son genéricas").
  */
-export type FilaComun = Omit<FilaCartera, 'etapa'> & { etapa: EtapaCRM | null }
+export type FilaComun = Omit<FilaCartera, 'etapa' | 'llamadas'> & { etapa: EtapaCRM | null; llamadas?: EnQueLlamada | 'error' | null }
 
 export interface TareaConQuien extends TareaLeida {
   quien: { id: string; nombre: string } | null
@@ -406,6 +411,9 @@ export function armarFilasCartera(e: {
   tareas: TareaLeida[] | 'error'
   tareasCerradas: TareaLeida[]
   ultimos: Map<string, ContactoRegistrado> | 'error'
+  /** Llamadas y WhatsApp no anulados por proceso (`deal_id`); 'error' si no se pudieron leer. */
+  /** null: no se leyeron. */
+  intentos: Map<string, IntentoDeCadencia[]> | 'error' | null
   perfiles: Map<string, PerfilCartera>
   ahora: Date
 }): FilaCartera[] {
@@ -490,6 +498,7 @@ export function armarFilasCartera(e: {
       ultimoContacto,
       proximo,
       tasacion,
+      llamadas: e.intentos === null ? null : e.intentos === 'error' ? 'error' : enQueLlamada(e.intentos.get(p.id) ?? [], anteriorAlRegistro(p.created_at)),
     })
   }
   return filas

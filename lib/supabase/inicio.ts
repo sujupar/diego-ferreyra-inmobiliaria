@@ -129,7 +129,7 @@ export async function leerInicio(
   // la vista completa y las reglas filtran lo de la coordinación. Los datos no salen del
   // servidor: cada bloque devuelve solo lo suyo. El asesor lee su propia vista.
   const verTodo = rol !== 'asesor'
-  const carteraP = cargarCartera({ quien: { id: usuario.id, role: verTodo ? 'dueno' : usuario.role }, verComo: null }, ahora).then((r) => {
+  const carteraP = cargarCartera({ quien: { id: usuario.id, role: verTodo ? 'dueno' : usuario.role }, verComo: null }, ahora, { sinLlamadas: true }).then((r) => {
     if (!r.ok) throw new Error(`cartera: ${r.motivo}`)
     // Un dato que falló no se muestra como vacío (auditoría de artefactos 6).
     if (r.datos.fuentes.ultimoContacto === 'error' || r.datos.fuentes.tareas === 'error' || r.datos.truncado) {

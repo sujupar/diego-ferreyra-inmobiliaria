@@ -360,7 +360,7 @@ describe('errores', () => {
 
   it('falla solo el último contacto: aviso, "No se pudo cargar" y sin "Sin primer contacto"', () => {
     const d = carteraCoordinacion()
-    montar({ ...d, fuentes: { ultimoContacto: 'error', tareas: 'ok' }, filas: d.filas.map((f) => ({ ...f, ultimoContacto: 'error' as const })) }, { rol: 'coordinador' })
+    montar({ ...d, fuentes: { ultimoContacto: 'error', tareas: 'ok', llamadas: 'ok' }, filas: d.filas.map((f) => ({ ...f, ultimoContacto: 'error' as const })) }, { rol: 'coordinador' })
     expect(screen.getByRole('alert')).toHaveTextContent('No se pudo cargar el último contacto de cada persona.')
     expect(grupos()).not.toContain('Sin primer contacto')
     expect(screen.getAllByText('No se pudo cargar').length).toBeGreaterThan(0)
@@ -370,7 +370,7 @@ describe('errores', () => {
   it('fallan solo las tareas: aviso y sin los grupos que dependen de ellas', () => {
     const d = carteraCoordinacion()
     montar(
-      { ...d, fuentes: { ultimoContacto: 'ok', tareas: 'error' }, filas: d.filas.map((f) => (f.id === 'tas-1' ? f : { ...f, proximo: 'error' as const })) },
+      { ...d, fuentes: { ultimoContacto: 'ok', tareas: 'error', llamadas: 'ok' }, filas: d.filas.map((f) => (f.id === 'tas-1' ? f : { ...f, proximo: 'error' as const })) },
       { rol: 'coordinador' },
     )
     expect(screen.getByRole('alert')).toHaveTextContent('No se pudieron cargar las tareas.')

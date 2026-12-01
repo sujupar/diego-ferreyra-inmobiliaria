@@ -7,7 +7,7 @@ import { cuandoEntro, fechaExacta } from '@/lib/crm/formato-fecha'
 import { cn } from '@/lib/utils'
 import { PuntoEtapa } from '../ui/PuntoEtapa'
 import { iniciales } from '../ui/iniciales'
-import { DatoAsesor, DatoProximoPaso, DatoUltimoContacto } from './DatosFila'
+import { DatoAsesor, DatoLlamadas, DatoProximoPaso, DatoUltimoContacto } from './DatosFila'
 
 // La fila de un proceso o de una persona (maqueta `fila()`, `.fp`; spec crm-sistema-diseno
 // "Fila de proceso"). Toda la fila es UN enlace, sin botones adentro; con "Seleccionar"
@@ -23,14 +23,15 @@ import { DatoAsesor, DatoProximoPaso, DatoUltimoContacto } from './DatosFila'
 
 export type ModoFila = 'cartera' | 'contactos'
 
-// Orden (crm-lista-retoque D3, maqueta pantalla 2): persona, etapa, próximo paso, último
-// contacto, [asesor], [entró — solo en el CRM], flecha. Las cuatro grillas van escritas enteras.
+// Orden (crm-lista-retoque D3, maqueta pantalla 2): persona, etapa, próximo paso, [llamadas —
+// CRM con asesor], último contacto, [asesor], [entró — solo en el CRM], flecha. Las cuatro grillas van escritas enteras.
 const COLUMNAS = '@min-[44rem]/lista:grid-cols-[2.25rem_minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.7fr)_minmax(0,1.4fr)_1rem]'
 const COLUMNAS_CON_ASESOR =
   '@min-[44rem]/lista:grid-cols-[2.25rem_minmax(0,2fr)_minmax(0,0.95fr)_minmax(0,1.6fr)_minmax(0,1.3fr)_minmax(0,1.05fr)_1rem]'
 const COLUMNAS_CON_ENTRO = '@min-[44rem]/lista:grid-cols-[2.25rem_minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.7fr)_minmax(0,1.4fr)_5.5rem_1rem]'
+// CRM de coordinación y dueño: con Asesor, Llamadas (crm-en-que-llamada-va D4) y Entró.
 const COLUMNAS_CON_ASESOR_Y_ENTRO =
-  '@min-[44rem]/lista:grid-cols-[2.25rem_minmax(0,2fr)_minmax(0,0.95fr)_minmax(0,1.6fr)_minmax(0,1.3fr)_minmax(0,1.05fr)_5.5rem_1rem]'
+  '@min-[44rem]/lista:grid-cols-[2.25rem_minmax(0,2fr)_minmax(0,0.95fr)_minmax(0,1.6fr)_5.5rem_minmax(0,1.3fr)_minmax(0,1.05fr)_5.5rem_1rem]'
 
 function columnas(conAsesor: boolean, conEntro: boolean): string {
   if (conEntro) return conAsesor ? COLUMNAS_CON_ASESOR_Y_ENTRO : COLUMNAS_CON_ENTRO
@@ -61,6 +62,7 @@ export function CabeceraFilas({ modo, conAsesor, cerrados }: { modo: ModoFila; c
       {/* En Contactos, "Sin proceso abierto" mezcla cerrados (Cierre) y personas sin proceso
           (próximo paso): la cabecera nombra las dos (auditoría B4). La tarjeta rotula por fila. */}
       <span>{cerrados ? (modo === 'contactos' ? 'Cierre / próximo paso' : 'Cierre') : 'Próximo paso'}</span>
+      {conAsesor && modo === 'cartera' && <span>Llamadas</span>}
       <span>Último contacto</span>
       {conAsesor && <span>Asesor</span>}
       {modo === 'cartera' && <span>Entró</span>}
@@ -110,7 +112,7 @@ export function FilaProceso({
           // `grid-row` completo (inicio + extensión) en las dos medidas: con `row-span-1` en la
           // tabla, Tailwind v4 escribía `span 1 / span 1` y pisaba el `row-start-1`; el avatar
           // perdía su lugar y las columnas se corrían una (QA 9.3, 2026-11-27).
-          'col-start-1 [grid-row:1/span_6] inline-flex size-9 items-center justify-center rounded-full bg-brand-soft text-[13px] font-semibold text-brand @min-[44rem]/lista:[grid-row:1/2]',
+          'col-start-1 [grid-row:1/span_7] inline-flex size-9 items-center justify-center rounded-full bg-brand-soft text-[13px] font-semibold text-brand @min-[44rem]/lista:[grid-row:1/2]',
           // Con "Seleccionar" activo, cada fila muestra su casilla (spec "Seleccionar para eliminar").
           seleccion && !seleccion.marcada && 'border-2 border-border bg-card text-transparent',
           seleccion?.marcada && 'bg-brand text-brand-foreground',
@@ -145,6 +147,14 @@ export function FilaProceso({
         <span className={ETIQUETA}>{cerrado ? 'Cierre' : 'Próximo paso'}</span>
         <DatoProximoPaso fila={fila} ahora={ahora} />
       </span>
+
+      {conAsesor && modo === 'cartera' && (
+        // En la tarjeta, fuera de Solicitud ("—") no ocupa un renglón, como el asesor vacío.
+        <span className={cn(CELDA, DATO, fila.etapa !== 'solicitud' && 'hidden @min-[44rem]/lista:flex')}>
+          <span className={ETIQUETA}>Llamadas</span>
+          <DatoLlamadas etapa={fila.etapa} llamadas={fila.llamadas} />
+        </span>
+      )}
 
       <span className={cn(CELDA, DATO)}>
         <span className={ETIQUETA}>Último contacto</span>

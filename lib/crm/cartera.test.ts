@@ -1,5 +1,6 @@
 // crm-cartera-por-rol, tarea 3.5: armarFilasCartera, proximoPaso y las tres reglas de
 // "trabado" (design.md D3 y D5). Fechas: 2026-12-02 es miércoles; 13:40 UTC = 10:40 AR.
+import type { IntentoDeCadencia } from './cadencia'
 import { describe, it, expect } from 'vitest'
 import {
   SIN_MOVIMIENTO_DIAS,
@@ -90,6 +91,7 @@ function armar(e: {
   tareas?: TareaLeida[] | 'error'
   tareasCerradas?: TareaLeida[]
   ultimos?: Map<string, ContactoRegistrado> | 'error'
+  intentos?: Map<string, IntentoDeCadencia[]> | 'error' | null
   ahora?: Date
 }): FilaCartera[] {
   return armarFilasCartera({
@@ -98,6 +100,7 @@ function armar(e: {
     tareas: e.tareas ?? [],
     tareasCerradas: e.tareasCerradas ?? [],
     ultimos: e.ultimos ?? new Map(),
+    intentos: e.intentos === undefined ? new Map() : e.intentos,
     perfiles: PERFILES,
     ahora: e.ahora ?? AHORA,
   })
@@ -756,5 +759,27 @@ describe('sinMovimiento (14 días)', () => {
   it('solo seguimientos: una entregada sin contacto hace 30 días → no', () => {
     const f = una(armar({ procesos: [proceso({ stage: 'appraisal_sent', assigned_to: 'asesor-1' })], ahora: AHORA_LEJOS }))
     expect(sinMovimiento(f, AHORA_LEJOS)).toBe(false)
+  })
+})
+
+describe('en qué llamada va (crm-en-que-llamada-va D1–D2)', () => {
+  const intento = (id: string, deal: string, kind: 'call' | 'whatsapp_sent', minuto: number, call_outcome: IntentoDeCadencia['call_outcome'] = kind === 'call' ? 'no_atendio' : null): IntentoDeCadencia => {
+    const at = new Date(Date.UTC(2026, 11, 1, 13, minuto)).toISOString()
+    return { id, deal_id: deal, kind, call_outcome, occurred_at: at, created_at: at, voided_at: null }
+  }
+  it('cada proceso cuenta solo sus intentos', () => {
+    const a = proceso({ id: 'a' })
+    const b = proceso({ id: 'b' })
+    const intentos = new Map([['a', [intento('1', 'a', 'call', 1), intento('2', 'a', 'call', 2)]]])
+    const filas = armar({ procesos: [a, b], intentos })
+    expect(filas.find((f) => f.id === 'a')!.llamadas).toMatchObject({ llamadas: 2, sinAtender: 2, whatsapp: false, ultimoResultado: 'no_atendio' })
+    expect(filas.find((f) => f.id === 'b')!.llamadas).toMatchObject({ llamadas: 0, sinAtender: 0, whatsapp: false })
+  })
+  it('sin leer (asesor, Inicio) → null', () => {
+    expect(armar({ procesos: [proceso()], intentos: null }).map((f) => f.llamadas)).toEqual([null])
+  })
+  it('lectura fallida → error en todas, nunca "sin llamar"', () => {
+    const filas = armar({ procesos: [proceso(), proceso()], intentos: 'error' })
+    expect(filas.map((f) => f.llamadas)).toEqual(['error', 'error'])
   })
 })

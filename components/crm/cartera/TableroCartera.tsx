@@ -17,6 +17,8 @@ import type { Vista } from '@/lib/crm/cartera-vista'
 import { datoAsesor, datoProximo, hrefDeFila, iniciales, miles, NOMBRE_ORIGEN, subtituloDeFila } from '@/lib/crm/cartera-pantalla'
 import { armarTablero, numerosDeArriba, TARJETAS_POR_VEZ, tiempoDeLaTarjeta, type ColumnaTablero, type NumeroDeArriba } from '@/lib/crm/cartera-tablero'
 import { colorDeEtapa } from '@/lib/crm/color-etapa'
+import { textoLlamadas, type EnQueLlamada } from '@/lib/crm/en-que-llamada'
+import { PuntosLlamadas } from './DatosFila'
 import { NOMBRE_ETAPA, type EtapaCRM } from '@/lib/crm/etapas'
 import { cn } from '@/lib/utils'
 
@@ -219,6 +221,7 @@ function Tarjeta({ fila, ahora, volver, conAsesor, asa, fantasma, sinControles }
       <span id={idPaso} className="flex flex-col">
         <ProximoDeTarjeta fila={fila} ahora={ahora} />
       </span>
+      {fila.etapa === 'solicitud' && fila.llamadas !== null && <LlamadasDeTarjeta fila={fila} llamadas={fila.llamadas} />}
       {/* Se acomoda en dos renglones si no entra: la etiqueta y el asesor nunca se parten (QA a 1280 px). */}
       <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-texto-suave">
         <span>{tiempo ?? ''}</span>
@@ -231,6 +234,18 @@ function Tarjeta({ fila, ahora, volver, conAsesor, asa, fantasma, sinControles }
         </span>
       </span>
     </div>
+  )
+}
+
+/** En qué llamada va, en la columna Solicitud (crm-en-que-llamada-va D4). */
+function LlamadasDeTarjeta({ llamadas }: { fila: FilaCartera; llamadas: EnQueLlamada | 'error' }) {
+  if (llamadas === 'error') return <span className="text-xs text-texto-suave" data-llamadas="error">Llamadas: no se pudo cargar</span>
+  const t = textoLlamadas(llamadas)
+  return (
+    <span className="flex items-center gap-2 text-xs text-texto-suave" data-llamadas={t.corto}>
+      <PuntosLlamadas llamadas={llamadas} />
+      {t.largo}
+    </span>
   )
 }
 
