@@ -244,20 +244,20 @@ function Tarjeta({ fila, ahora, volver, conAsesor, asa, fantasma, sinControles }
 }
 
 function TarjetaArrastrable(p: { fila: FilaCartera; ahora: Date; volver: string; conAsesor: boolean }) {
-  const { setNodeRef, setActivatorNodeRef, listeners, attributes, isDragging } = useDraggable({ id: p.fila.id, data: { fila: p.fila } })
+  const { setNodeRef, setActivatorNodeRef, listeners, isDragging } = useDraggable({ id: p.fila.id, data: { fila: p.fila } })
   const asa = (
-    // Solo puntero: con el teclado se usa "Mover" (D4).
-    <button
-      type="button"
+    // Solo puntero: con el teclado se usa "Mover" (D4). Un <span> sin los atributos de
+    // dnd-kit (role="button", tabIndex): no toma el foco, así `aria-hidden` no esconde un
+    // elemento enfocado (advertencia del QA en la vista previa).
+    <span
       ref={setActivatorNodeRef}
-      {...attributes}
       {...listeners}
       aria-hidden
-      tabIndex={-1}
+      data-asa
       className="relative z-10 hidden size-8 cursor-grab touch-none items-center justify-center rounded-md text-texto-suave hover:bg-accent active:cursor-grabbing md:inline-flex"
     >
       <GripVertical className="size-4" />
-    </button>
+    </span>
   )
   return (
     <div ref={setNodeRef}>
