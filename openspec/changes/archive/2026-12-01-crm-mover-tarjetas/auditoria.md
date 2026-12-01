@@ -30,3 +30,13 @@ Sin bugs críticos; verificado: el cuerpo de coordinar coincide con el formulari
 | 5 | Baja | `desde in NOMBRE_ETAPA` acepta `toString` | `Object.hasOwn` |
 | 6 | Baja | Cualquier error de `getDeal` era 404 | Solo `PGRST116`; el resto, 500 |
 | 7 | Baja | El `DragOverlay` duplicaba link y "Mover" | Sin controles, `aria-hidden` e `inert` |
+
+## QA en la vista previa (4.3, deploy-preview-113)
+
+Dos procesos `[TEST]` (sin email, origin vacío, con "Nota previa del proceso"), como coordinación a 1280 px:
+1. Arrastrar con el mouse Solicitud → Coordinada: abre la ventana; sin email ni datos de la propiedad dice qué falta y "Completar y coordinar" lleva a `/pipeline/new?deal=…`; la etapa no cambia.
+2. "Mover" Coordinada → No realizada: queda `not_visited`, notas intactas.
+3. Descartar con motivo: `lost`, el motivo se agrega debajo; "Deshacer" lo vuelve a `not_visited` y saca la nota.
+4. `desde` viejo → 409 `YA_CAMBIO_DE_ETAPA`, no se mueve. 5. Asesor sobre proceso ajeno → 403.
+Advertencia de consola del asa (`aria-hidden` con foco) → corregida (asa `<span>` sin foco); repetido: 0 errores. Datos borrados: 0 filas.
+Coordinar con todos los datos no se probó en la vista previa a propósito (manda el email de "Tasación agendada" a personas reales): lo cubren los tests, con el mismo cuerpo que el formulario de hoy.

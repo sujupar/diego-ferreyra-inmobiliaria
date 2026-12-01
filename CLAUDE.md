@@ -2820,6 +2820,14 @@ Change archivado en `openspec/changes/archive/2026-11-27-crm-inicio/` (auditorí
 - **Reintentar un deploy de producción:** un commit VACÍO no sirve con `gh pr merge --rebase` (GitHub lo descarta y main no cambia: pasó con el PR #111). Hace falta un cambio real, aunque sea una línea de documentación.
 - **Riesgo anotado para `crm-mover-tarjetas`:** la tarjeta entera es un `<Link>`; arrastrar necesita distinguir clic de arrastre.
 
+## CRM — Mover tarjetas del tablero (PR #113)
+
+- **Arrastrar** (asa a la izquierda de "Mover", solo mouse) o **"Mover"** (menú; teclado y celular) abre `MoverTarjeta`. En la ventana solo los pasos simples: coordinar (si el proceso pasa `faltaParaCoordinar`, que usa `validarDatosCliente` y las reglas de `POST /api/deals`; clase gratuita / sin persona → formulario), No realizada, Entregada (si hay tasación) y Descartar. Visita, reagendar y seguimiento LLEVAN al proceso (tienen su formulario y su tarea). Para atrás / salteando: no.
+- **`POST /api/deals/[id]/advance` cambió:** (1) acceso con `puedeCerrarProceso` (403 a un asesor ajeno y al rol viejo `agent`); (2) `desde` (EtapaCRM) → 409 `YA_CAMBIO_DE_ETAPA` si el proceso ya no está ahí; (3) `nota` se AGREGA a las notas. **`notes` las REEMPLAZA** (lo usa la página del proceso con el texto entero): desde el tablero nunca se manda `notes`.
+- "Deshacer" tras descartar usa `undo-lost` y saca la nota "Descartado desde el tablero: …" si es lo último de las notas.
+- **QA:** coordinar con datos completos NO se prueba en la vista previa: manda el email "Tasación agendada" a personas reales. Los `[TEST]` van sin email (cae en "Falta el email", que es otro caso a probar).
+- Radix: abrir un Dialog desde `onSelect` de un DropdownMenu pelea por el foco → `setTimeout(0)` + `onCloseAutoFocus` con `preventDefault`. dnd-kit: el asa sin `attributes` (role/tabIndex) si es solo de mouse, o `aria-hidden` sobre un elemento enfocado da advertencia.
+
 ## Navegador de Claude y usuario de pruebas (2026-09-10)
 
 - **El protocolo de las seis etapas está ARRIBA de todo en este archivo**; la versión narrativa en `docs/proceso-de-desarrollo.md`. Se aplica a todo pedido, por chico que sea.
