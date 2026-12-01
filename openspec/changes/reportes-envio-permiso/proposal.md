@@ -15,11 +15,15 @@ Meta y una fila en el registro de reportes. Lo encontró la auditoría de
   tienen el botón "Enviar reporte por email" (Métricas → Detalle operativo).
 - Responde JSON: 401 sin sesión, 403 sin permiso, con un mensaje que el botón ya muestra. Nunca
   redirige (un fetch seguiría la redirección y el botón leería HTML).
-- Las fechas opcionales (`dateFrom`, `dateTo`) se validan como `YYYY-MM-DD` y en orden; si no,
-  400 sin enviar nada.
+- Las fechas opcionales (`dateFrom`, `dateTo`) tienen que ser días que existen, en orden, de a
+  lo sumo 400 días, y `dateTo` sin `dateFrom` no vale; si no, 400 sin enviar nada. Un cuerpo
+  que no es un objeto también da 400 (antes, 500).
+- De paso, el botón dice a cuántos destinatarios salió el reporte: hoy decía siempre "0
+  campañas, 0 etapas" (leía campos que la ruta nunca devolvió).
 - El envío automático (pg_cron → `/api/cron/send-report`, con su secreto) no cambia.
 
 ## Impact
 
-`app/api/marketing/reports/route.ts` y su prueba nueva. Spec nueva `reportes-embudo`. Sin
+`app/api/marketing/reports/route.ts` y su prueba nueva, `lib/marketing/fechas-reporte.ts`
+(nuevo, puro), `components/metrics/SendTestReport.tsx`, `lib/supabase/middleware.test.ts`. Spec nueva `reportes-embudo`. Sin
 migraciones.

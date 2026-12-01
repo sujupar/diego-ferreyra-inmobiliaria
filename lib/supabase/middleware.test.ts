@@ -187,6 +187,8 @@ describe('rutas de API sin sesión — no pasan', () => {
         '/api/pipeline',
         '/api/admin/impersonate',
         '/api/marketing/reports/history',
+        // reportes-envio-permiso: el envío manual tampoco pasa sin sesión.
+        '/api/marketing/reports',
         '/api/settings/market-images',
         '/api/whatsapp/send',
         '/api/oauth/mercadolibre/callback',

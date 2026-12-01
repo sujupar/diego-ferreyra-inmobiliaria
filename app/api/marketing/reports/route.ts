@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server'
 import { sendFunnelReport, type FunnelReportType } from '@/lib/marketing/funnel-report'
 import { accesoMetricas } from '@/lib/metrics/panel/permiso'
+import { fechasDelPedido } from '@/lib/marketing/fechas-reporte'
 
 export const maxDuration = 60
 
 const VALID_TYPES: FunnelReportType[] = ['daily', 'weekly', 'biweekly', 'monthly']
-const FECHA = /^\d{4}-\d{2}-\d{2}$/
 
 /**
  * POST /api/marketing/reports
@@ -21,25 +21,28 @@ export async function POST(request: Request): Promise<Response> {
   // Antes bastaba con tener sesión: cualquier rol podía disparar emails en loop. JSON 401/403,
   // nunca una redirección: el botón hace fetch y muestra `error`.
   const acceso = await accesoMetricas()
-  if ('respuesta' in acceso) return acceso.respuesta
+  if ('respuesta' in acceso) {
+    if (acceso.respuesta.status !== 403) return acceso.respuesta
+    return NextResponse.json({ error: 'No tenés permiso para enviar el reporte.' }, { status: 403 })
+  }
   try {
-    const body = await request.json().catch(() => ({}))
+    const crudo: unknown = await request.json().catch(() => ({}))
+    if (!crudo || typeof crudo !== 'object' || Array.isArray(crudo)) {
+      return NextResponse.json({ error: 'Pedido inválido.' }, { status: 400 })
+    }
+    const body = crudo as { type?: FunnelReportType; dateFrom?: unknown; dateTo?: unknown }
     const type: FunnelReportType = body.type || 'daily'
 
     if (!VALID_TYPES.includes(type)) {
       return NextResponse.json({ error: 'Invalid report type' }, { status: 400 })
     }
 
-    // Rango opcional: si viene solo dateFrom, se usa como día único (daily).
-    const from: string | undefined = body.dateFrom
-    const to: string | undefined = body.dateTo ?? body.dateFrom
-    // Llegan a la consulta a Meta y al asunto del email: solo AAAA-MM-DD y en orden (D2).
-    const malas = (from !== undefined && (typeof from !== 'string' || !FECHA.test(from)))
-      || (to !== undefined && (typeof to !== 'string' || !FECHA.test(to)))
-      || (from !== undefined && to !== undefined && from > to)
-    if (malas) return NextResponse.json({ error: 'Fechas inválidas.' }, { status: 400 })
+    // Rango opcional: si viene solo dateFrom, se usa como día único (daily). Llegan a la
+    // consulta a Meta y al asunto del email: se validan (D2).
+    const fechas = fechasDelPedido(body.dateFrom, body.dateTo)
+    if (!fechas) return NextResponse.json({ error: 'Fechas inválidas.' }, { status: 400 })
 
-    const result = await sendFunnelReport(type, from && to ? { from, to } : {})
+    const result = await sendFunnelReport(type, fechas)
 
     return NextResponse.json({
       success: result.success,

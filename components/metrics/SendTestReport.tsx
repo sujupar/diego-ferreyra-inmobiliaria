@@ -60,11 +60,14 @@ export function SendTestReport() {
       const data = await res.json()
 
       if (data.success) {
-        const errCount = data.report?.errors ? Object.keys(data.report.errors).length : 0
+        // La ruta devuelve destinatarios y período (las "campañas/etapas" que se leían acá nunca
+        // existieron: siempre decía "0 campañas, 0 etapas"; reportes-envio-permiso).
+        const n = data.report?.recipients?.length ?? 0
         setResult({
           success: true,
-          message: `Reporte ${type} enviado · ${data.report?.meta_campaigns ?? 0} campañas, ${data.report?.pipeline_stages ?? 0} etapas${errCount > 0 ? ` · ${errCount} fuente(s) con error` : ''}`,
-          errors: data.report?.errors,
+          message: data.skipped
+            ? `Reporte ${type} no enviado: ${data.error ?? 'ya se había enviado o está desactivado'}`
+            : `Reporte ${type} enviado a ${n} ${n === 1 ? 'destinatario' : 'destinatarios'} · ${data.report?.date_from ?? ''} a ${data.report?.date_to ?? ''}`,
         })
       } else {
         setResult({ success: false, message: data.error || 'Error desconocido' })
