@@ -77,3 +77,18 @@ describe('SeccionLlamadas', () => {
     expect(reintentar).toHaveBeenCalledOnce()
   })
 })
+
+describe('número de franja (crm-llamadas-coordinacion)', () => {
+  it('en el Tablero lleva el 5; en la pantalla de la coordinación, ninguno', () => {
+    const datos = metricasLlamadas([sol('a')], [])
+    const { unmount } = render(<SeccionLlamadas n={5} s={ok(datos)} onReintentar={() => {}} />)
+    expect(screen.getByRole('heading', { name: /Llamadas a las solicitudes/ }).textContent?.startsWith('5')).toBe(true)
+    unmount()
+    render(<SeccionLlamadas s={ok(datos)} onReintentar={() => {}} />)
+    expect(screen.getByRole('heading', { name: /Llamadas a las solicitudes/ }).textContent?.startsWith('5')).toBe(false)
+  })
+  it('el Tablero le pasa el 5', async () => {
+    const fuente = await import('node:fs').then((fs) => fs.readFileSync('components/metrics/tablero/Tablero.tsx', 'utf8'))
+    expect(fuente).toContain('<SeccionLlamadas n={5}')
+  })
+})
