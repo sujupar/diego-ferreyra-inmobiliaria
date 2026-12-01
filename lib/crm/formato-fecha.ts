@@ -66,6 +66,44 @@ export function cuandoEs(fecha: string, hora: string, ahora: Date): string {
   }
 }
 
+/**
+ * Para cuándo quedó una tarea recién agendada: "ahora" si ya venció o vence en este minuto
+ * (el WhatsApp de la cadencia que "se manda ya", o un reintento tardío), y si no "hoy 13:30",
+ * "mañana 10:00"... Nunca "recién" ni "hace 1 min" (crm-cadencia-paula, auditoría 1).
+ */
+export function paraCuando(fecha: string, hora: string, ahora: Date): string {
+  try {
+    // 60 s de margen: el reloj del navegador puede ir unos segundos atrás del servidor.
+    if (instanteDesdeAR(fecha, hora.slice(0, 5)).getTime() <= ahora.getTime() + 60_000) return 'ahora'
+  } catch {
+    // lo resuelve cuandoEs con su texto de respaldo
+  }
+  return cuandoEs(fecha, hora, ahora)
+}
+
+/**
+ * "Tarea creada sola · …" en la línea de tiempo, que se lee días después: futura → "mañana
+ * 10:00"; ya pasada → el día y la hora exactos ("mié 25 nov, 10:20"), nunca "ahora" ni "hace
+ * N" (crm-cadencia-paula, revisión de código 1). Sin hora: "mañana, todo el día" o "mar 24
+ * nov, todo el día", nunca una hora inventada (crm-recordatorios-diez, auditoría 1.2).
+ */
+export function vencimientoEnHistorial(fecha: string, hora: string | null, ahora: Date): string {
+  if (!hora) {
+    const hoy = enArgentina(ahora).fecha
+    if (fecha === hoy) return 'hoy, todo el día'
+    const manana = enArgentina(new Date(instanteDesdeAR(hoy, '12:00').getTime() + 86_400_000)).fecha
+    if (fecha === manana) return 'mañana, todo el día'
+    return /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? `${diaCorto(fecha)}, todo el día` : fecha
+  }
+  const h = hora.slice(0, 5)
+  try {
+    if (instanteDesdeAR(fecha, h).getTime() > ahora.getTime()) return cuandoEs(fecha, h, ahora)
+  } catch {
+    return `${fecha} ${h}`
+  }
+  return `${diaCorto(fecha)}, ${horaCorta(h)}`
+}
+
 export type EstadoVencimiento = 'vencida' | 'hoy' | 'proxima' | 'sinfecha'
 
 /**
@@ -140,6 +178,24 @@ export function haceCuanto(at: string, ahora: Date): string {
   const dias = diasDeCalendarioEntre(d, ahora)
   if (dias < 7) return fechaRelativa(d, ahora)
   return `hace ${dias} días`
+}
+
+/**
+ * Cuándo entró un proceso (crm-lista-retoque, design.md D2), en hora argentina: "hoy 10:12",
+ * "ayer 18:40", "hace 3 días" hasta los 6 días, y desde los 7 la fecha ("24 nov"; con el año
+ * si no es el actual: "3 mar 2025"). Un instante futuro (relojes desfasados) es "recién".
+ */
+export function cuandoEntro(instante: string, ahora: Date): string {
+  const d = aInstante(instante)
+  if (!d) return ''
+  if (d.getTime() > ahora.getTime()) return 'recién'
+  const ar = enArgentina(d)
+  const dias = diasDeCalendarioEntre(d, ahora)
+  if (dias === 0) return `hoy ${horaCorta(ar.hora)}`
+  if (dias === 1) return `ayer ${horaCorta(ar.hora)}`
+  if (dias < 7) return `hace ${dias} días`
+  const fecha = `${Number(ar.fecha.slice(8, 10))} ${MESES[Number(ar.fecha.slice(5, 7)) - 1]}`
+  return ar.fecha.slice(0, 4) === enArgentina(ahora).fecha.slice(0, 4) ? fecha : `${fecha} ${ar.fecha.slice(0, 4)}`
 }
 
 /** '28 min' | '16 h 20 min' | '2 días 18 h' (con días, sin minutos). Negativo → '0 min'. */

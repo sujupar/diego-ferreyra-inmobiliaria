@@ -67,7 +67,7 @@ El detalle de la cadencia vive en la spec del change `crm-ficha-y-llamadas`.
 
 #### Scenario: Volver a llamar
 - **WHEN** se elige "Atendió · volver a llamar"
-- **THEN** se piden día y hora futuros, con tres atajos ("Hoy 16:00", "Mañana 10:00", "Mañana 16:00"), y sin ellos no se puede guardar
+- **THEN** se piden día y hora futuros, con tres atajos ("Hoy 13:30", "Mañana 10:00", "Mañana 13:00", dentro del horario de la coordinación), y sin ellos no se puede guardar
 
 #### Scenario: Marcar WhatsApp enviado
 - **WHEN** se toca "Marcar WhatsApp enviado"
@@ -148,9 +148,9 @@ más. Con mouse, desde 768 px los controles pueden medir 36 px y los campos usar
 ### Requirement: Identidad visual existente
 Las pantallas SHALL usar únicamente los colores, tipografía, radios e íconos que la
 plataforma ya define, y ningún significado SHALL depender solo del color. En una lista, la
-etapa de un proceso SHALL mostrarse como dato neutro (punto gris y texto, sin fondo de
-color): el color en una fila queda para lo vencido (rojo) y lo de hoy (color de la marca),
-siempre acompañado de texto e ícono.
+etapa SHALL mostrarse como punto del color de su columna del tablero (gris si no es columna) y
+su nombre, sin fondo; el resto del color de una fila queda para lo vencido (rojo) y lo de hoy
+(color de la marca), con texto e ícono.
 
 #### Scenario: Resultado de llamada
 - **WHEN** se muestra una llamada en la línea de tiempo
@@ -165,12 +165,12 @@ siempre acompañado de texto e ícono.
 - **THEN** dice "Espera hace 28 min" con ícono de reloj, contando desde que se registró, y figura en el grupo Vencidas
 
 #### Scenario: Primera llamada de un lead que entró fuera de horario
-- **WHEN** la persona se registró fuera de horario, su primera llamada quedó para las 9:00 del día hábil siguiente y esa hora ya pasó
-- **THEN** dice "Vencida hace 1 h", contando desde las 9:00 y no desde que se registró, y figura en el grupo Vencidas
+- **WHEN** la persona se registró fuera de horario, su primera llamada quedó para las 10:00 del día hábil siguiente y esa hora ya pasó
+- **THEN** dice "Vencida hace 1 h", contando desde las 10:00 y no desde que se registró, y figura en el grupo Vencidas
 
 #### Scenario: Etapa en una lista
 - **WHEN** se muestra un proceso en Coordinada en una fila del CRM o de Contactos
-- **THEN** la etapa se ve con un punto gris y el texto "Coordinada", sin fondo azul
+- **THEN** la etapa se ve con un punto del color de la columna Coordinada del tablero y el texto "Coordinada", sin fondo
 
 #### Scenario: Seguimiento sin movimiento en una fila
 - **WHEN** una fila muestra un seguimiento sin movimiento
@@ -214,7 +214,7 @@ de quien mira, agrupadas en "Vencidas" y "Ahora". Las tareas sin fecha nunca avi
 
 #### Scenario: Posponer desde la campanita
 - **WHEN** se toca "Posponer" en un aviso
-- **THEN** se ofrecen "En 1 hora", "Mañana a las 9:00" y "Elegir día y hora", y al elegir una la tarea deja de contar hasta ese momento
+- **THEN** se ofrecen "En 1 hora", "Mañana a las 10:00" y "Elegir día y hora", y al elegir una la tarea deja de contar hasta ese momento
 
 ### Requirement: Página de pendientes
 La página de tareas SHALL llamarse "Pendientes" y agrupar las tareas en Vencidas, Hoy,
@@ -310,16 +310,15 @@ nombra. El detalle de cada una vive en las specs de `crm-ficha-y-llamadas`,
 - **THEN** la columna derecha de la ficha muestra el bloque "Tasaciones agendadas"; si no tiene ninguna, el bloque no aparece
 
 ### Requirement: Fila de proceso
-Toda lista de procesos o de personas del módulo CRM SHALL usar la misma fila: avatar con
-iniciales, nombre con un renglón secundario, un tercer renglón opcional con ícono para la
-tasación cercana, y las columnas etapa, último contacto, próximo paso y, si la vista lo pide,
-asesor. Toda la fila SHALL ser un único enlace, sin botones adentro (con el modo de
-selección activo pasa a ser un único botón que la marca), y leerse como tabla cuando entran
-las columnas y como tarjeta cuando no.
+Toda lista de procesos o de personas del CRM SHALL usar la misma fila: avatar con iniciales,
+nombre con un renglón secundario, un tercer renglón opcional para la tasación cercana, y las
+columnas etapa, próximo paso, llamadas, último contacto, asesor y entró (cada vista usa las
+suyas). Toda la fila SHALL ser un único enlace, sin botones adentro (con selección activa, un
+único botón que la marca), y leerse como tabla cuando entran las columnas y como tarjeta si no.
 
 #### Scenario: Una sola forma de fila
 - **WHEN** se comparan las filas del CRM de la coordinación, del asesor, del dueño y de Contactos
-- **THEN** usan la misma pieza, con el mismo orden de datos: persona, etapa (o proceso), último contacto, próximo paso y asesor
+- **THEN** usan la misma pieza, con el mismo orden de datos: persona, etapa (o proceso), próximo paso, llamadas (CRM de coordinación y dueño), último contacto, asesor y, en el CRM, cuándo entró
 
 #### Scenario: Datos de la fila
 - **WHEN** se mira una fila
@@ -327,13 +326,14 @@ las columnas y como tarjeta cuando no.
 
 #### Scenario: Fila en el celular
 - **WHEN** se mira una fila a 390 px
-- **THEN** se ve como tarjeta, con "Último contacto", "Próximo paso" y "Asesor" escritos a la izquierda de cada dato, sin texto cortado
+- **THEN** se ve como tarjeta, con "Próximo paso", "Llamadas" (si corresponde), "Último contacto", "Asesor" y, en el CRM, "Entró" escritos a la izquierda de cada dato, sin texto cortado
 
 ### Requirement: Barra de etapas
 La cantidad de procesos por etapa SHALL mostrarse como una barra chica y secundaria: botones
 de texto con el nombre de la etapa y su número, sin fondos de color ni tarjetas, agrupados
 bajo una base escrita ("Por etapa", "Embudo de tasación", "Fuera del embudo"). La etapa
-elegida SHALL marcarse con un borde y `aria-pressed`, no solo con color.
+elegida SHALL marcarse con un borde y `aria-pressed`, no solo con color. En el modo Tablero del
+CRM la barra no se muestra: cada columna lleva su nombre y su número (crm-tablero-tarjetas).
 
 #### Scenario: Ninguna etapa pesa más que otra
 - **WHEN** se mira la barra con "Descartado 472" y "Coordinada 15"

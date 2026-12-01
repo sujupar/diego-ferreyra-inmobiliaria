@@ -19,7 +19,9 @@ vi.mock('next/navigation', () => ({
 }))
 
 function irA(busqueda: string) {
-  window.history.replaceState(null, '', `/crm${busqueda ? `?${busqueda}` : ''}`)
+  // crm-tablero-tarjetas: estas pruebas son de la Lista (el CRM abre en el Tablero).
+  const q = ['modo=lista', busqueda].filter(Boolean).join('&')
+  window.history.replaceState(null, '', `/crm?${q}`)
 }
 const direccion = () => new URLSearchParams(window.location.search)
 
@@ -102,7 +104,7 @@ describe('grupos de cada vista', () => {
       'Nadie las llamó todavía. Primero la que más espera.',
       'Tenían una tarea para antes de ahora.',
       'Para confirmar el horario con la persona y con el asesor.',
-      'Ordenadas por el próximo paso. Al final, las que no tienen nada agendado.',
+      'En el orden elegido arriba.',
     ])
       expect(screen.getByText(t)).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: /^Abrir la ficha de/ })).toHaveLength(4)
@@ -118,7 +120,7 @@ describe('grupos de cada vista', () => {
     montar(carteraAsesor(), { rol: 'asesor' })
     expect(screen.getByText('Tus procesos, ordenados por el próximo paso.')).toBeInTheDocument()
     expect(grupos()).toEqual(['Tasaciones de hoy', 'Tareas vencidas', 'Con próximo paso', 'Sin nada pendiente'])
-    for (const t of ['Las que tenés hoy, por hora.', 'Tenían que estar hechas antes de ahora.', 'Ordenados por fecha.', 'No tienen ninguna tarea ni visita. Poneles un próximo paso o cerrá el proceso.'])
+    for (const t of ['Las que tenés hoy, por hora.', 'Tenían que estar hechas antes de ahora.', 'En el orden elegido arriba.', 'No tienen ninguna tarea ni visita. Poneles un próximo paso o cerrá el proceso.'])
       expect(screen.getByText(t)).toBeInTheDocument()
     const hoy = screen.getByRole('region', { name: 'Tasaciones de hoy' })
     expect(within(hoy).getAllByRole('link').map((a) => a.getAttribute('data-fila'))).toEqual(['hoy-1230', 'hoy-1530'])
@@ -358,7 +360,7 @@ describe('errores', () => {
 
   it('falla solo el último contacto: aviso, "No se pudo cargar" y sin "Sin primer contacto"', () => {
     const d = carteraCoordinacion()
-    montar({ ...d, fuentes: { ultimoContacto: 'error', tareas: 'ok' }, filas: d.filas.map((f) => ({ ...f, ultimoContacto: 'error' as const })) }, { rol: 'coordinador' })
+    montar({ ...d, fuentes: { ultimoContacto: 'error', tareas: 'ok', llamadas: 'ok' }, filas: d.filas.map((f) => ({ ...f, ultimoContacto: 'error' as const })) }, { rol: 'coordinador' })
     expect(screen.getByRole('alert')).toHaveTextContent('No se pudo cargar el último contacto de cada persona.')
     expect(grupos()).not.toContain('Sin primer contacto')
     expect(screen.getAllByText('No se pudo cargar').length).toBeGreaterThan(0)
@@ -368,7 +370,7 @@ describe('errores', () => {
   it('fallan solo las tareas: aviso y sin los grupos que dependen de ellas', () => {
     const d = carteraCoordinacion()
     montar(
-      { ...d, fuentes: { ultimoContacto: 'ok', tareas: 'error' }, filas: d.filas.map((f) => (f.id === 'tas-1' ? f : { ...f, proximo: 'error' as const })) },
+      { ...d, fuentes: { ultimoContacto: 'ok', tareas: 'error', llamadas: 'ok' }, filas: d.filas.map((f) => (f.id === 'tas-1' ? f : { ...f, proximo: 'error' as const })) },
       { rol: 'coordinador' },
     )
     expect(screen.getByRole('alert')).toHaveTextContent('No se pudieron cargar las tareas.')
@@ -418,7 +420,7 @@ describe('la vuelta desde la ficha', () => {
     irA('etapa=solicitud')
     montar(carteraCoordinacion(), { rol: 'coordinador' })
     const enlace = screen.getAllByRole('link', { name: /^Abrir la ficha de/ })[0]
-    expect(decodeURIComponent(enlace.getAttribute('href') ?? '')).toContain('volver=/crm?etapa=solicitud')
+    expect(decodeURIComponent(enlace.getAttribute('href') ?? '')).toContain('volver=/crm?modo=lista&etapa=solicitud')
   })
 })
 

@@ -3,6 +3,9 @@
 // esto y el navegador solo filtra, agrupa y ordena (D4): así la ficha, el CRM, Contactos y
 // (más adelante) el Inicio dicen lo mismo de la misma persona.
 import type { MarcaVideo } from '@/lib/video-bienvenida/marca'
+import { direccionReal } from './direccion-real'
+import type { IntentoDeCadencia } from './cadencia'
+import { enQueLlamada, type EnQueLlamada } from './en-que-llamada'
 import { procesoEnVista, type Vista } from './cartera-vista'
 import { estaAbierto, etapaCRM, type EtapaCRM } from './etapas'
 import { diasDeCalendarioEntre, enArgentina, instanteDesdeAR } from './horario-laboral'
@@ -20,6 +23,8 @@ export const TIPOS_TAREA_DE_PROCESO = ['update_contact', 'follow_up', 'new_assig
 
 /** Respuesta 2 del dueño (2026-11-26). */
 export const SIN_MOVIMIENTO_DIAS = 14
+/** Más de estos días sin movimiento: el proceso va al grupo "Trabados" (crm-lista-nuevos-primero). */
+export const TRABADO_DIAS = 30
 
 /** `createTaskForRole` inserta las copias una tras otra: entre hermanas hay milisegundos. */
 const COPIAS_MS = 60_000
@@ -109,6 +114,8 @@ export interface FilaCartera {
   ultimoContacto: ContactoRegistrado | null | 'error'
   proximo: ProximoPaso | null | 'error'
   tasacion: TasacionDeFila | null
+  /** En qué llamada va (crm-en-que-llamada-va D1), de las llamadas y WhatsApp registrados; null: no se leyeron (vista del asesor, Inicio). */
+  llamadas: EnQueLlamada | 'error' | null
   /** Video de bienvenida (tasacion-video-bienvenida, D6): solo en solicitudes; ausente = sin marca. */
   video?: MarcaVideo | null
 }
@@ -118,7 +125,7 @@ export interface FilaCartera {
  * no tiene etapa). Filtros, orden y las reglas de "trabado" trabajan sobre esto: así las
  * dos listas usan las mismas funciones (design.md D5, "las funciones son genéricas").
  */
-export type FilaComun = Omit<FilaCartera, 'etapa'> & { etapa: EtapaCRM | null }
+export type FilaComun = Omit<FilaCartera, 'etapa' | 'llamadas'> & { etapa: EtapaCRM | null; llamadas?: EnQueLlamada | 'error' | null }
 
 export interface TareaConQuien extends TareaLeida {
   quien: { id: string; nombre: string } | null
@@ -192,7 +199,7 @@ function cierreDe(p: ProcesoLeido, etapa: EtapaCRM): string | null {
 /**
  * Vencimiento de la tarea de entrada sin fecha de un lead nuevo (D3): si entró en horario
  * laboral, vence en el momento del registro y se dice "Espera hace …"; si entró fuera,
- * vence a las 9:00 del día hábil siguiente (o del mismo día si entró de madrugada). Sin
+ * vence a las 10:00 del día hábil siguiente (o del mismo día si entró antes de las 10). Sin
  * esto, toda solicitud nueva diría "Sin fecha" y quedaría al final, al revés de la urgencia.
  */
 /**
@@ -406,6 +413,9 @@ export function armarFilasCartera(e: {
   tareas: TareaLeida[] | 'error'
   tareasCerradas: TareaLeida[]
   ultimos: Map<string, ContactoRegistrado> | 'error'
+  /** Llamadas y WhatsApp no anulados por proceso (`deal_id`); 'error' si no se pudieron leer. */
+  /** null: no se leyeron. */
+  intentos: Map<string, IntentoDeCadencia[]> | 'error' | null
   perfiles: Map<string, PerfilCartera>
   ahora: Date
 }): FilaCartera[] {
@@ -490,6 +500,7 @@ export function armarFilasCartera(e: {
       ultimoContacto,
       proximo,
       tasacion,
+      llamadas: e.intentos === null ? null : e.intentos === 'error' ? 'error' : enQueLlamada(e.intentos.get(p.id) ?? [], anteriorAlRegistro(p.created_at)),
     })
   }
   return filas
@@ -531,6 +542,30 @@ export function diasSinMovimiento(f: Pick<FilaComun, 'ultimoContacto'>, ahora: D
   return diasDeCalendarioEntre(desde, ahora)
 }
 
+/**
+ * El último movimiento conocido de un proceso: cuándo entró, su último contacto y su
+ * tasación si ya pasó. `null` si el último contacto falló (no se afirma nada). Una tasación
+ * agendada a futuro cuenta como movimiento (crm-lista-nuevos-primero).
+ */
+export function ultimoMovimiento(f: Pick<FilaCartera, 'creadoEn' | 'ultimoContacto' | 'tasacion'>, ahora: Date): number | null {
+  if (f.ultimoContacto === 'error') return null
+  const xs = [Date.parse(f.creadoEn)]
+  if (f.ultimoContacto) xs.push(Date.parse(f.ultimoContacto.at))
+  if (f.tasacion) {
+    const t = Date.parse(f.tasacion.instante)
+    xs.push(t > ahora.getTime() ? ahora.getTime() : t)
+  }
+  const v = Math.max(...xs.filter((x) => !Number.isNaN(x)))
+  return Number.isFinite(v) ? v : null
+}
+
+/** Abierto y con más de `TRABADO_DIAS` días de Argentina sin ningún movimiento. */
+export function trabadoViejo(f: FilaCartera, ahora: Date): boolean {
+  if (!f.abierto) return false
+  const u = ultimoMovimiento(f, ahora)
+  return u !== null && diasDeCalendarioEntre(new Date(u), ahora) > TRABADO_DIAS
+}
+
 // ── La lista en memoria: filtros, orden y grupos (D4: el navegador no vuelve a pedir) ────
 
 /** Todo texto: `useFiltrosUrl` exige `Record<string, string>`. */
@@ -543,13 +578,15 @@ export interface FiltrosCartera {
   desde: string
   hasta: string
   q: string
-  trabado: '' | 'sin-contacto' | 'sin-asesor' | 'sin-movimiento'
+  trabado: '' | 'sin-contacto' | 'sin-asesor' | 'sin-movimiento' | 'viejo'
   orden: 'proximo' | 'ultimo' | 'nuevos' | 'nombre'
   colegas: '' | '1'
   ver: string
+  /** crm-tablero-tarjetas, D1: cómo se muestran los abiertos. */
+  modo: 'tablero' | 'lista'
 }
 
-export type ClaveGrupo = 'sin-contacto' | 'vencidas' | 'tasaciones' | 'resto' | 'hoy' | 'proximos' | 'nada' | 'todos' | 'cerrados'
+export type ClaveGrupo = 'sin-contacto' | 'vencidas' | 'tasaciones' | 'resto' | 'hoy' | 'proximos' | 'nada' | 'todos' | 'trabados' | 'cerrados'
 
 export interface Grupo {
   clave: ClaveGrupo
@@ -564,7 +601,7 @@ export function textoBusqueda(s: string): string {
 
 function textoDeLaFila(f: FilaComun): string {
   const digitos = (f.telefono ?? '').replace(/\D/g, '')
-  return textoBusqueda([f.nombre, f.telefono, digitos, f.email, f.direccion, f.propiedad].filter(Boolean).join(' '))
+  return textoBusqueda([f.nombre, f.telefono, digitos, f.email, direccionReal(f.direccion), f.propiedad].filter(Boolean).join(' '))
 }
 
 function entroEnElRango(f: FilaComun, filtros: FiltrosCartera, ahora: Date): boolean {
@@ -597,6 +634,7 @@ function pasaFiltrosComunes(f: FilaComun, filtros: FiltrosCartera, ahora: Date):
   if (filtros.trabado === 'sin-contacto' && !sinPrimerContacto(f)) return false
   if (filtros.trabado === 'sin-asesor' && !sinAsesor(f)) return false
   if (filtros.trabado === 'sin-movimiento' && !sinMovimiento(f, ahora)) return false
+  if (filtros.trabado === 'viejo' && !trabadoViejo(f as FilaCartera, ahora)) return false
   const palabras = textoBusqueda(filtros.q).split(' ').filter(Boolean)
   if (palabras.length > 0) {
     const texto = textoDeLaFila(f)
@@ -648,7 +686,7 @@ function rangoProximo(f: FilaComun): number {
   return f.proximo.instante ? 0 : 1
 }
 
-function compararProximo(a: FilaComun, b: FilaComun): number {
+export function compararProximo(a: FilaComun, b: FilaComun): number {
   const ra = rangoProximo(a)
   const rb = rangoProximo(b)
   if (ra !== rb) return ra - rb
@@ -675,11 +713,11 @@ export function ordenarFilas<T extends FilaComun>(f: T[], orden: FiltrosCartera[
   return [...f].sort(COMPARAR[orden] ?? compararProximo)
 }
 
-function proximoVencido(f: FilaCartera, ahora: Date): boolean {
+export function proximoVencido(f: FilaCartera, ahora: Date): boolean {
   return !!f.proximo && f.proximo !== 'error' && vencimientoDeTarea(f.proximo.vence, ahora).vencida
 }
 
-function tasacionFutura(f: FilaCartera, ahora: Date, dias: number[]): boolean {
+export function tasacionFutura(f: FilaCartera, ahora: Date, dias: number[]): boolean {
   if (!f.tasacion) return false
   if (ms(f.tasacion.instante) <= ahora.getTime()) return false
   let d: number
@@ -702,10 +740,14 @@ const porTasacion = (a: FilaCartera, b: FilaCartera) => ms(a.tasacion?.instante)
  * sí, salen del proceso), y en la vista del asesor el resto queda en una lista neutra
  * ("todos"): "Sin nada pendiente" afirmaría algo que no se sabe.
  */
-export function agrupar(f: FilaCartera[], v: Vista, ahora: Date): Grupo[] {
-  const abiertos = f.filter((x) => x.abierto)
+export function agrupar(f: FilaCartera[], v: Vista, ahora: Date, orden: FiltrosCartera['orden'] = 'proximo'): Grupo[] {
+  // Los trabados salen primero de todo y se muestran al final (antes de los cerrados): un
+  // proceso parado hace meses no compite con lo nuevo (crm-lista-nuevos-primero).
+  const trabados = f.filter((x) => trabadoViejo(x, ahora))
+  const abiertos = f.filter((x) => x.abierto && !trabadoViejo(x, ahora))
   const cerrados = f.filter((x) => !x.abierto)
   const grupos: Grupo[] = []
+  const general = COMPARAR[orden] ?? compararProximo
   let quedan = abiertos
   const tomar = (clave: ClaveGrupo, cumple: (x: FilaCartera) => boolean, orden: (a: FilaCartera, b: FilaCartera) => number, urgente = false) => {
     const filas = quedan.filter(cumple).sort(orden)
@@ -718,15 +760,20 @@ export function agrupar(f: FilaCartera[], v: Vista, ahora: Date): Grupo[] {
     // La tasación pasada es tarea del asesor: no cuenta como llamada vencida de la coordinación.
     tomar('vencidas', (x) => proximoVencido(x, ahora) && x.proximo !== 'error' && x.proximo?.clase === 'tarea', compararProximo, true)
     tomar('tasaciones', (x) => tasacionFutura(x, ahora, [0, 1]), porTasacion)
-    tomar('resto', () => true, compararProximo)
+    tomar('resto', () => true, general)
   } else if (v.tipo === 'asesor') {
     tomar('hoy', (x) => tasacionFutura(x, ahora, [0]), porTasacion)
     tomar('vencidas', (x) => proximoVencido(x, ahora), compararProximo, true)
-    tomar('proximos', (x) => !!x.proximo && x.proximo !== 'error', compararProximo)
-    tomar('nada', (x) => x.proximo === null, compararProximo)
-    tomar('todos', () => true, compararProximo)
+    tomar('proximos', (x) => !!x.proximo && x.proximo !== 'error', general)
+    tomar('nada', (x) => x.proximo === null, general)
+    tomar('todos', () => true, general)
   } else {
-    tomar('todos', () => true, compararProximo)
+    tomar('todos', () => true, general)
+  }
+
+  if (trabados.length > 0) {
+    const mov = (x: FilaCartera) => ultimoMovimiento(x, ahora) ?? 0
+    grupos.push({ clave: 'trabados', filas: [...trabados].sort((a, b) => mov(b) - mov(a) || a.id.localeCompare(b.id)), urgente: false })
   }
 
   if (cerrados.length > 0) {

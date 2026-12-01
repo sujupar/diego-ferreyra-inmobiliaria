@@ -18,17 +18,21 @@ describe('leerFiltrosCartera', () => {
   })
   it('los filtros por defecto son todos texto', () => {
     for (const v of Object.values(FILTROS_DEFECTO)) expect(typeof v).toBe('string')
-    expect(FILTROS_DEFECTO).toMatchObject({ seg: 'abiertos', orden: 'proximo' })
+    expect(FILTROS_DEFECTO).toMatchObject({ seg: 'abiertos', orden: 'nuevos', modo: 'tablero' })
   })
   it('lee cada clave válida', () => {
     const { filtros, rechazados } = leer(
-      `seg=cerrados&etapa=descartado&origen=referido&asesor=${ASESOR_A}&entro=rango&desde=2026-11-01&hasta=2026-11-25&q=pinto&trabado=sin-asesor&orden=nombre&colegas=1&ver=${ASESOR_B}`,
+      `seg=cerrados&etapa=descartado&origen=referido&asesor=${ASESOR_A}&entro=rango&desde=2026-11-01&hasta=2026-11-25&q=pinto&trabado=sin-asesor&orden=nombre&colegas=1&ver=${ASESOR_B}&modo=lista`,
     )
     expect(rechazados).toEqual([])
     expect(filtros).toEqual({
       seg: 'cerrados', etapa: 'descartado', origen: 'referido', asesor: ASESOR_A, entro: 'rango',
-      desde: '2026-11-01', hasta: '2026-11-25', q: 'pinto', trabado: 'sin-asesor', orden: 'nombre', colegas: '1', ver: ASESOR_B,
+      desde: '2026-11-01', hasta: '2026-11-25', q: 'pinto', trabado: 'sin-asesor', orden: 'nombre', colegas: '1', ver: ASESOR_B, modo: 'lista',
     })
+  })
+  it('crm-tablero-tarjetas: modo inválido se rechaza; trabado=viejo vale', () => {
+    expect(leer('modo=kanban')).toMatchObject({ filtros: { modo: 'tablero' }, rechazados: ['Tablero o lista'] })
+    expect(leer('trabado=viejo').filtros.trabado).toBe('viejo')
   })
   it('asesor "sin"', () => {
     expect(leer('asesor=sin').filtros.asesor).toBe('sin')

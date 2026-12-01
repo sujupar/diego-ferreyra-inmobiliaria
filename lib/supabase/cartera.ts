@@ -36,6 +36,7 @@ import { alcanceContactos } from '@/lib/auth/contact-access'
 import { etapaCRM } from '@/lib/crm/etapas'
 import { esUuid } from '@/lib/crm/id-valido'
 import { contactoRegistrado, type ContactoRegistrado } from '@/lib/crm/ultimo-contacto'
+import type { IntentoDeCadencia } from '@/lib/crm/cadencia'
 
 /**
  * UN solo plazo para todo el servicio (las dos tandas y todas sus páginas). Con un techo
@@ -119,7 +120,8 @@ export interface DatosCartera {
   asesores: AsesorDeLista[] | null
   /** Solo para admin y dueño en su propia vista. */
   opcionesVerComo: { id: string; etiqueta: string }[] | null
-  fuentes: { ultimoContacto: EstadoFuente; tareas: EstadoFuente }
+  /** `llamadas`: 'ok' también cuando no se leyeron (vista del asesor, Inicio). */
+  fuentes: { ultimoContacto: EstadoFuente; tareas: EstadoFuente; llamadas: EstadoFuente }
   truncado: boolean
   generadoEn: string
 }
@@ -144,6 +146,8 @@ export interface Medicion {
 
 interface Opciones {
   alMedir?: (m: Medicion) => void
+  /** No leer las llamadas (el Inicio tiene su propia lectura): la fila lleva `llamadas: null`. */
+  sinLlamadas?: boolean
 }
 
 // ── Utilidades ───────────────────────────────────────────────────────────────────────────
@@ -346,6 +350,65 @@ async function leerVideosBienvenida(cliente: SupabaseClient, contactos: string[]
   return marcas
 }
 
+/**
+ * Llamadas y WhatsApp no anulados de las Solicitudes de la vista, por proceso (`deal_id`, como
+ * `intentosNoAnulados` de la cadencia), en tandas de 100 ids en paralelo (crm-en-que-llamada-va
+ * D2: solo las Solicitudes, así la lectura no crece con el historial). Al navegador viaja solo la
+ * cuenta de cada fila. Falla o tope → 'error' ("No se pudo cargar" y el aviso, nunca "Sin llamar").
+ */
+const IDS_POR_TANDA = 100
+async function leerIntentos(cliente: SupabaseClient, procesos: string[], senal: AbortSignal): Promise<Map<string, IntentoDeCadencia[]> | 'error'> {
+  const porProceso = new Map<string, IntentoDeCadencia[]>()
+  if (procesos.length === 0) return porProceso
+  try {
+    const tandas: string[][] = []
+    for (let k = 0; k < procesos.length; k += IDS_POR_TANDA) tandas.push(procesos.slice(k, k + IDS_POR_TANDA))
+    const leidas = await Promise.all(
+      tandas.map((ids) =>
+        paginar(
+          'intentos',
+          (a, b) =>
+            cliente
+              .from('contact_activities')
+              .select('id, deal_id, kind, call_outcome, occurred_at, created_at, voided_at')
+              .in('deal_id', ids)
+              .in('kind', ['call', 'whatsapp_sent'])
+              .is('voided_at', null)
+              .order('id')
+              .range(a, b)
+              .abortSignal(senal),
+          senal,
+        ),
+      ),
+    )
+    if (leidas.some((r) => r.truncado)) {
+      console.warn(`[crm] tope de ${TOPE_FILAS} filas en las llamadas: se muestra como error`)
+      return 'error'
+    }
+    for (const f of leidas.flatMap((r) => r.filas)) {
+      const kind = texto(f, 'kind', 'intento')
+      if (kind !== 'call' && kind !== 'whatsapp_sent') continue
+      const dealId = texto(f, 'deal_id', 'intento')
+      porProceso.set(dealId, [
+        ...(porProceso.get(dealId) ?? []),
+        {
+          id: texto(f, 'id', 'intento'),
+          deal_id: dealId,
+          kind,
+          call_outcome: textoONulo(f, 'call_outcome') as IntentoDeCadencia['call_outcome'],
+          occurred_at: texto(f, 'occurred_at', 'intento'),
+          created_at: texto(f, 'created_at', 'intento'),
+          voided_at: textoONulo(f, 'voided_at'),
+        },
+      ])
+    }
+    return porProceso
+  } catch (e) {
+    console.error('[crm] llamadas de la cartera:', e)
+    return 'error'
+  }
+}
+
 /** Último contacto por persona, por la RPC paginada (los ids van en el cuerpo, no en la URL). */
 async function leerUltimos(
   cliente: SupabaseClient,
@@ -524,7 +587,7 @@ export async function cargarCartera(
     const t2 = Date.now()
     const idsContactos = [...new Set(procesos.flatMap((p) => (p.contacto ? [p.contacto.id] : [])))]
     const idsSolicitudes = [...new Set(procesos.flatMap((p) => (p.contacto && etapaCRM(p) === 'solicitud' ? [p.contacto.id] : [])))]
-    const [ultimos, cerradas, videos] = await Promise.all([
+    const [ultimos, cerradas, intentos, videos] = await Promise.all([
       leerUltimos(cliente, idsContactos, senal),
       // (d) solo sirve para juntar copias de distintas coordinadoras, y eso pasa solo en la
       // vista del dueño (`deCualquiera`); en las demás cada una ve las suyas (auditoría, B1).
@@ -534,6 +597,11 @@ export async function cargarCartera(
             console.error('[crm] tareas cerradas de la coordinación:', e)
             return 'error' as const
           }),
+      // Solo donde hay columna Llamadas (coordinación y dueño) y no para el Inicio, que lee las
+      // suyas (auditoría de artefactos 6).
+      vista.tipo === 'asesor' || opciones.sinLlamadas
+        ? Promise.resolve(null)
+        : leerIntentos(cliente, procesos.filter((p) => etapaCRM(p) === 'solicitud').map((p) => p.id), senal),
       leerVideosBienvenida(cliente, idsSolicitudes, senal),
     ])
     const tanda2Ms = Date.now() - t2
@@ -545,7 +613,7 @@ export async function cargarCartera(
     const tareasCerradas = cerradas && cerradas !== 'error' ? cerradas.cerradas : []
     const ultimosOError = ultimoContactoOError(ultimos)
 
-    const filas = armarFilasCartera({ vista, procesos, tareas, tareasCerradas, ultimos: ultimosOError, perfiles, ahora })
+    const filas = armarFilasCartera({ vista, procesos, tareas, tareasCerradas, ultimos: ultimosOError, intentos, perfiles, ahora })
     for (const f of filas) {
       if (f.abierto && f.etapa === 'solicitud' && f.contactoId && videos.has(f.contactoId)) f.video = videos.get(f.contactoId)
     }
@@ -572,7 +640,11 @@ export async function cargarCartera(
       filas,
       asesores: vista.tipo === 'asesor' ? null : asesoresDe(filas),
       opcionesVerComo,
-      fuentes: { ultimoContacto: ultimosOError === 'error' ? 'error' : 'ok', tareas: tareas === 'error' ? 'error' : 'ok' },
+      fuentes: {
+        ultimoContacto: ultimosOError === 'error' ? 'error' : 'ok',
+        tareas: tareas === 'error' ? 'error' : 'ok',
+        llamadas: intentos === 'error' ? 'error' : 'ok',
+      },
       // Solo el corte de PROCESOS es "hay más de los que se pueden traer" (TEXTO_TOPE); los
       // demás cortes ya salen como error de su dato.
       truncado: procesosLeidos.truncado || perfilesLeidos.truncado,

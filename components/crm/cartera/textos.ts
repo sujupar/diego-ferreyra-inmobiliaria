@@ -44,18 +44,25 @@ export function metaDeGrupo(clave: ClaveGrupo, tipo: TipoVista): MetaGrupo {
     case 'resto':
       return {
         titulo: 'El resto de las solicitudes y coordinadas',
-        texto: 'Ordenadas por el próximo paso. Al final, las que no tienen nada agendado.',
+        texto: 'En el orden elegido arriba.',
         numero: null,
         conTasacion: false,
       }
     case 'hoy':
       return { titulo: 'Tasaciones de hoy', texto: 'Las que tenés hoy, por hora.', numero: 'neutro', conTasacion: true }
     case 'proximos':
-      return { titulo: 'Con próximo paso', texto: 'Ordenados por fecha.', numero: 'neutro', conTasacion: false }
+      return { titulo: 'Con próximo paso', texto: 'En el orden elegido arriba.', numero: 'neutro', conTasacion: false }
     case 'nada':
       return {
         titulo: 'Sin nada pendiente',
         texto: 'No tienen ninguna tarea ni visita. Poneles un próximo paso o cerrá el proceso.',
+        numero: null,
+        conTasacion: false,
+      }
+    case 'trabados':
+      return {
+        titulo: 'Trabados · más de 30 días sin movimiento',
+        texto: 'Nadie los movió en más de un mes (ni contacto ni tasación). Retomalos o cerralos. Primero el que se movió más recientemente.',
         numero: null,
         conTasacion: false,
       }
@@ -70,6 +77,7 @@ export function metaDeGrupo(clave: ClaveGrupo, tipo: TipoVista): MetaGrupo {
 
 export const TEXTO_ERROR_ULTIMO = 'No se pudo cargar el último contacto de cada persona.'
 export const TEXTO_ERROR_TAREAS = 'No se pudieron cargar las tareas.'
+export const TEXTO_ERROR_LLAMADAS = 'No se pudieron cargar las llamadas: la columna Llamadas no dice en qué llamada va cada persona.'
 export const TEXTO_TOPE = 'Se muestran los 3.000 más recientes: hay más procesos de los que esta pantalla puede traer.'
 // En Contactos el corte puede ser de personas, de procesos o de tasaciones: el texto no afirma cuál (H6, A3-5).
 export const TEXTO_TOPE_CONTACTOS = 'Esta lista quedó incompleta: hay más datos de los que esta pantalla puede traer.'

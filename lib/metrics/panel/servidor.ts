@@ -44,7 +44,7 @@ export async function cargarBlue(): Promise<Blue> {
   return blue
 }
 
-async function cargarPersonas(sb: SupabaseClient) {
+export async function cargarPersonas(sb: SupabaseClient) {
   const [deals, contactos, historia, informes, envios] = await Promise.all([
     todas<DealRow>((a, b) => sb.from('deals').select('id, contact_id, origin, stage, created_at, notes, appraisal_id, landing_variant, scheduled_at, visited_at, visit_completed_at, delivered_at, captured_at').order('id').range(a, b)),
     todas<ContactoRow>((a, b) => sb.from('contacts').select('id, full_name, email, phone').order('id').range(a, b)),

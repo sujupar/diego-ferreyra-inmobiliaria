@@ -90,6 +90,10 @@ Argentina. Coordinación, admin y dueño pueden asignarla a otro; los demás, so
 - **WHEN** un asesor intenta por la API de la plataforma crear una tarea para otra persona
 - **THEN** recibe 403 y no se crea nada
 
+#### Scenario: Todo el día
+- **WHEN** se elige un día sin hora
+- **THEN** el formulario dice "Avisa en la campanita el jue 26 nov desde las 10:00."
+
 ### Requirement: Completar y deshacer
 Completar una tarea SHALL ofrecer "Deshacer" en el aviso, que la vuelve a dejar pendiente con
 su fecha. Solo puede completar o reabrir quien la tiene asignada, o coordinación, admin o
@@ -116,7 +120,7 @@ dueño. "Descartar" MUST NOT ofrecerse en la pantalla.
 - **THEN** la copia de la otra coordinadora también queda completada
 
 ### Requirement: Posponer y poner fecha
-Posponer SHALL ofrecer "En 1 hora", "Mañana a las 9:00" (el día siguiente de calendario) y
+Posponer SHALL ofrecer "En 1 hora", "Mañana a las 10:00" (el día siguiente de calendario) y
 "Elegir día y hora"; a una tarea sin fecha se le ofrece lo mismo como "Poner fecha". La
 tarea queda con día y hora y deja de ser de todo el día. MUST rechazarse un momento ya
 pasado. El aviso ofrece "Deshacer", que vuelve a la fecha anterior.
@@ -126,8 +130,8 @@ pasado. El aviso ofrece "Deshacer", que vuelve a la fecha anterior.
 - **THEN** queda para hoy 11:45 (la hora redondeada hacia arriba de a 5 minutos), en "Hoy", y el aviso dice "Pospuesta para hoy 11:45" con "Deshacer"
 
 #### Scenario: Poner fecha a una sin fecha
-- **WHEN** se elige "Mañana a las 9:00" en una tarea sin fecha
-- **THEN** pasa a "Próximas" y el aviso dice "Queda para mañana 9:00"
+- **WHEN** se elige "Mañana a las 10:00" en una tarea sin fecha
+- **THEN** pasa a "Próximas" y el aviso dice "Queda para mañana 10:00"
 
 #### Scenario: Momento pasado
 - **WHEN** se elige hoy a una hora que ya pasó
@@ -137,23 +141,31 @@ pasado. El aviso ofrece "Deshacer", que vuelve a la fecha anterior.
 - **WHEN** se pospone una tarea, otra persona la cambia y después se toca "Deshacer"
 - **THEN** se lee "Esa tarea cambió mientras tanto: no se pudo deshacer." y queda el cambio de la otra persona
 
+#### Scenario: Elegir día y hora
+- **WHEN** se abre "Elegir día y hora"
+- **THEN** la hora propuesta es 10:00, y se puede cambiar
+
 ### Requirement: La tarea de entrada de un lead tiene fecha
 La tarea de entrada de una solicitud de tasación SHALL nacer con día y hora: el registro si entró en horario
-hábil (lunes a viernes, 9:00 a 17:59 de Argentina, sin feriados), ese día a las 9:00 si fue de
-madrugada, y si no, el día hábil siguiente a las 9:00. MUST completarse sola cuando el proceso
+hábil (lunes a viernes, 10:00 a 13:59 de Argentina, el horario de la coordinación, sin
+feriados), ese día a las 10:00 si fue antes, y si no, el día hábil siguiente a las 10:00. MUST completarse sola cuando el proceso
 sale de "Solicitud", con el autor de ese cambio.
 
 #### Scenario: En horario
-- **WHEN** un lead se registra un martes a las 15:10
-- **THEN** su tarea de entrada vence ese martes a las 15:10 y figura "Espera hace N min" en "Vencidas"
+- **WHEN** un lead se registra un martes a las 11:10
+- **THEN** su tarea de entrada vence ese martes a las 11:10 y figura "Espera hace N min" en "Vencidas"
 
 #### Scenario: Fuera de horario
 - **WHEN** un lead se registra un viernes a las 21:00
-- **THEN** su tarea de entrada vence el lunes a las 9:00 y el fin de semana está en "Próximas"
+- **THEN** su tarea de entrada vence el lunes a las 10:00 y el fin de semana está en "Próximas"
 
 #### Scenario: Madrugada de un día hábil
 - **WHEN** un lead se registra un martes a las 7:30
-- **THEN** su tarea de entrada vence ese martes a las 9:00
+- **THEN** su tarea de entrada vence ese martes a las 10:00
+
+#### Scenario: Después del horario de la coordinación
+- **WHEN** un lead se registra un martes a las 15:10
+- **THEN** su tarea de entrada vence el miércoles a las 10:00
 
 #### Scenario: Se coordina o se descarta
 - **WHEN** la coordinadora coordina o descarta el proceso de un lead

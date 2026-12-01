@@ -120,7 +120,7 @@ describe('cargarCartera — marca del video de bienvenida', () => {
     const d = await cargar({ id: DUENO, role: 'dueno' })
     expect(d.filas).toHaveLength(1)
     expect(d.filas[0].video ?? null).toBeNull()
-    expect(d.fuentes).toEqual({ ultimoContacto: 'ok', tareas: 'ok' })
+    expect(d.fuentes).toEqual({ ultimoContacto: 'ok', tareas: 'ok', llamadas: 'ok' })
   })
 
   it('sin enlace, la fila no lleva marca', async () => {
@@ -401,15 +401,48 @@ describe('cargarCartera — fallas', () => {
     const c = contacto('Sofía')
     usar({ contacts: [c], deals: [proceso({ contact_id: c.id })] }, { fallar: ['tasks'] })
     const d = await cargar({ id: DUENO, role: 'dueno' })
-    expect(d.fuentes).toEqual({ ultimoContacto: 'ok', tareas: 'error' })
+    expect(d.fuentes).toEqual({ ultimoContacto: 'ok', tareas: 'error', llamadas: 'ok' })
     expect(d.filas[0].proximo).toBe('error')
+  })
+
+  it('fallan las llamadas → fuentes.llamadas "error" y las filas lo dicen; el resto sale', async () => {
+    const c = contacto('Sofía')
+    usar({ contacts: [c], deals: [proceso({ contact_id: c.id })] }, { fallar: ['contact_activities'] })
+    const d = await cargar({ id: DUENO, role: 'dueno' })
+    expect(d.fuentes.llamadas).toBe('error')
+    expect(d.filas[0].llamadas).toBe('error')
+    expect(d.fuentes.tareas).toBe('ok')
+  })
+
+  it('cuenta las llamadas de las Solicitudes, y solo de esas', async () => {
+    const c = contacto('Sofía')
+    const sol = proceso({ contact_id: c.id })
+    const at = '2026-12-01T13:00:00Z'
+    usar({
+      contacts: [c],
+      deals: [sol],
+      contact_activities: [
+        { id: 'x1', deal_id: sol.id, contact_id: c.id, kind: 'call', call_outcome: 'no_atendio', occurred_at: at, created_at: at, voided_at: null },
+        { id: 'x2', deal_id: 'otro', contact_id: c.id, kind: 'call', call_outcome: 'no_atendio', occurred_at: at, created_at: at, voided_at: null },
+      ],
+    })
+    const d = await cargar({ id: DUENO, role: 'dueno' })
+    expect(d.filas[0].llamadas).toMatchObject({ llamadas: 1, sinAtender: 1 })
+  })
+
+  it('la vista del asesor no lee llamadas', async () => {
+    const c = contacto('Sofía')
+    usar({ contacts: [c], deals: [proceso({ contact_id: c.id, stage: 'scheduled', assigned_to: ASESOR_A })] })
+    const d = await cargar({ id: ASESOR_A, role: 'asesor' })
+    expect(de('contact_activities')).toHaveLength(0)
+    expect(d.filas.every((f) => f.llamadas === null)).toBe(true)
   })
 
   it('falla la RPC → último contacto "error" y fuentes lo dice; el resto sale', async () => {
     const c = contacto('Sofía')
     usar({ contacts: [c], deals: [proceso({ contact_id: c.id })] }, { fallar: ['rpc:crm_ultimos_contactos'] })
     const d = await cargar({ id: DUENO, role: 'dueno' })
-    expect(d.fuentes).toEqual({ ultimoContacto: 'error', tareas: 'ok' })
+    expect(d.fuentes).toEqual({ ultimoContacto: 'error', tareas: 'ok', llamadas: 'ok' })
     expect(d.filas[0].ultimoContacto).toBe('error')
   })
 

@@ -46,6 +46,22 @@ describe('armarAviso: tarea agendada', () => {
     expect(acciones(a)).toEqual(['ver_tareas'])
     expect(a.toast).toBe('Llamada 1 guardada. Se agendó Llamada 2 para mañana 9:00.')
   })
+  it('crm-cadencia-paula: la Llamada 2 de esa misma tarde dice "para hoy 13:30"', () => {
+    const a = armarAviso(
+      llamada({ cadencia: cad({ tareaCreada: { id: 't', title: 'Llamada 2 a María López', due_date: '2026-11-25', due_time: '13:30:00', channel: 'call' } }) }),
+    )
+    expect(textos(a)).toEqual(['Se agendó Llamada 2 para hoy 13:30.'])
+  })
+
+  it('crm-cadencia-paula: el WhatsApp que vence ya dice "para ahora", no "recién" ni "hace 1 min"', () => {
+    for (const hora of ['10:00:00', '09:59:00', '09:40:00']) {
+      const a = armarAviso(
+        llamada({ cadencia: cad({ tareaCreada: { id: 't', title: 'Enviar WhatsApp a María López', due_date: '2026-11-25', due_time: hora, channel: 'message' } }) }),
+      )
+      expect(textos(a)).toEqual(['Se agendó Enviar WhatsApp para ahora.'])
+    }
+  })
+
   it('un viernes dice "lun 30 nov, 9:00"', () => {
     const a = armarAviso(
       llamada({
@@ -205,5 +221,21 @@ describe('textoToastPerdido', () => {
   it('con y sin tasación agendada', () => {
     expect(textoToastPerdido(false)).toBe('Proceso marcado como perdido.')
     expect(textoToastPerdido(true)).toBe('Proceso marcado como perdido. Se quitó la tasación agendada.')
+  })
+})
+
+describe('vencimientoEnHistorial (crm-cadencia-paula)', () => {
+  it('futura: relativa; pasada: día y hora exactos; sin hora: todo el día', async () => {
+    const { vencimientoEnHistorial } = await import('./formato-fecha')
+    expect(vencimientoEnHistorial('2026-11-26', '10:00:00', ahora)).toBe('mañana 10:00')
+    expect(vencimientoEnHistorial('2026-11-25', '09:40:00', ahora)).toBe('mié 25 nov, 9:40')
+    expect(vencimientoEnHistorial('2026-11-24', null, ahora)).toBe('mar 24 nov, todo el día')
+    expect(vencimientoEnHistorial('2026-11-25', null, ahora)).toBe('hoy, todo el día')
+    expect(vencimientoEnHistorial('2026-11-26', null, ahora)).toBe('mañana, todo el día')
+  })
+  it('"para ahora" también con el reloj del navegador unos segundos atrás', () => {
+    const atrasado = new Date(ahora.getTime() - 20_000) // 9:59:40
+    const a = armarAviso({ ...llamada({ cadencia: cad({ tareaCreada: { id: 't', title: 'Enviar WhatsApp a María López', due_date: '2026-11-25', due_time: '10:00', channel: 'message' } }) }), ahora: atrasado })
+    expect(textos(a)).toEqual(['Se agendó Enviar WhatsApp para ahora.'])
   })
 })

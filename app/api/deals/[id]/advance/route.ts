@@ -7,17 +7,52 @@ import { exigeDatosParaMover } from '@/lib/deals/proceso-manual'
 import { notifyAppraisalSent } from '@/lib/email/notifications/appraisal-sent'
 import { notifyVisitCompleted } from '@/lib/email/notifications/visit-completed'
 import { notifyWithEscalation } from '@/lib/email/notify-with-escalation'
+import { puedeCerrarProceso } from '@/lib/crm/deal-activo'
+import { etapaCRM, NOMBRE_ETAPA, type EtapaCRM } from '@/lib/crm/etapas'
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await requirePermission('pipeline.advance')
     const { id } = await params
-    const { stage, notes, appraisal_id, property_id } = await request.json()
+    const { stage, notes, appraisal_id, property_id, desde, nota } = await request.json()
 
     if (!stage) return NextResponse.json({ error: 'Missing stage' }, { status: 400 })
 
     const validStages: DealStage[] = ['clase_gratuita', 'request', 'scheduled', 'not_visited', 'visited', 'appraisal_sent', 'followup', 'captured', 'lost']
     if (!validStages.includes(stage)) return NextResponse.json({ error: 'Invalid stage' }, { status: 400 })
+    if (desde !== undefined && !(typeof desde === 'string' && Object.hasOwn(NOMBRE_ETAPA, desde))) {
+      return NextResponse.json({ error: 'Etapa de origen inválida' }, { status: 400 })
+    }
+
+    // crm-mover-tarjetas (D2). Solo quien puede tocar ESTE proceso: la regla de cerrarlo
+    // desde la ficha (coordinación, dueño y admin cualquiera; el asesor los suyos; el rol
+    // viejo `agent` ninguno). Antes solo se miraba el permiso: un asesor movía uno ajeno.
+    let actual: Awaited<ReturnType<typeof getDeal>>
+    try {
+      actual = await getDeal(id)
+    } catch (e) {
+      // Solo "cero filas" es 404; un error de red o de la base sigue siendo 500 (revisión 6).
+      if ((e as { code?: string })?.code === 'PGRST116') return NextResponse.json({ error: 'Proceso no encontrado' }, { status: 404 })
+      throw e
+    }
+    if (!actual || !puedeCerrarProceso({ id: user.id, role: user.profile.role, puedeAvanzar: true }, actual)) {
+      return NextResponse.json({ error: 'No podés cambiar la etapa de este proceso.' }, { status: 403 })
+    }
+    // `desde`: la etapa que vio quien mueve (una tarjeta vieja del tablero). Si el proceso
+    // ya no está ahí, no se mueve: "El proceso cambió". No es atómico (lectura y escritura
+    // separadas), pero cubre el caso real de una pantalla abierta hace rato.
+    if (desde !== undefined && etapaCRM(actual) !== (desde as EtapaCRM)) {
+      return NextResponse.json(
+        { error: 'El proceso cambió: actualizá el tablero.', code: 'YA_CAMBIO_DE_ETAPA' },
+        { status: 409 },
+      )
+    }
+    // `nota`: se AGREGA debajo de las notas (mensaje del lead, notas del agente…), nunca las
+    // pisa. `notes` (reemplazo) sigue para la página del proceso, que manda el texto entero.
+    const notaNueva = typeof nota === 'string' ? nota.trim() : ''
+    const notasFinales: string | undefined = notaNueva
+      ? (typeof actual.notes === 'string' && actual.notes.trim() ? `${actual.notes}\n\n${notaNueva}` : notaNueva)
+      : notes
 
     // VINCULAR la tasación al proceso (esto pasa al CREAR el documento, NO al
     // entregarlo). Solo enlaza + crea la tarea de coordinación. NO avanza el
@@ -62,16 +97,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // Capturamos el estado PREVIO antes de actualizar, para disparar emails solo
     // en una TRANSICIÓN real de stage (evita reenviar la notificación si se vuelve
     // a marcar el mismo stage — p.ej. doble click en "Marcar Tasación Entregada").
-    let priorStage: string | null = null
-    let linkedAppraisalId: string | null = null
-    try {
-      const prev = await getDeal(id)
-      priorStage = prev?.stage ?? null
-      linkedAppraisalId = prev?.appraisal_id ?? null
-    } catch (e) { console.error('advance: prior-state fetch error:', e) }
+    const priorStage: string | null = actual.stage ?? null
+    const linkedAppraisalId: string | null = actual.appraisal_id ?? null
 
     // Otherwise just update the stage
-    await updateDealStage(id, stage, { autorId: user.id, notes })
+    await updateDealStage(id, stage, { autorId: user.id, notes: notasFinales })
 
     // N2: visita realizada — notificar coordinador+admins+dueños (solo en transición).
     if (stage === 'visited' && priorStage !== 'visited') {

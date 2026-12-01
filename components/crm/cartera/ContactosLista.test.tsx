@@ -48,7 +48,7 @@ describe('Contactos por rol', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Contactos' })).toBeInTheDocument()
     expect(screen.getByText('Todas las personas cargadas, con su proceso, el último contacto y el próximo paso.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Nuevo contacto' })).toHaveAttribute('href', '/contacts/new')
-    expect(document.querySelector('[data-cabecera-filas]')).toHaveTextContent('PersonaProcesoÚltimo contactoPróximo pasoAsesor')
+    expect(document.querySelector('[data-cabecera-filas]')).toHaveTextContent('PersonaProcesoPróximo pasoÚltimo contactoAsesor')
     expect(screen.getAllByLabelText('Asesor').length).toBeGreaterThan(0)
     expect(screen.getAllByLabelText('Se registró').length).toBeGreaterThan(0)
     expect(screen.queryByLabelText('Etapa')).toBeNull()

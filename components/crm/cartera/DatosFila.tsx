@@ -1,6 +1,7 @@
 import { CalendarDays, Clock, TriangleAlert, UserX } from 'lucide-react'
 import type { FilaComun } from '@/lib/crm/cartera'
 import { datoAsesor, datoProximo, datoUltimoContacto, type IconoVencimiento } from '@/lib/crm/cartera-pantalla'
+import { textoLlamadas, type EnQueLlamada } from '@/lib/crm/en-que-llamada'
 import { cn } from '@/lib/utils'
 
 // Los tres datos de la fila (maqueta `ultimoHtml`, `proximoHtml`, `asesorHtml`). No
@@ -109,4 +110,34 @@ export function DatoAsesor({ fila }: { fila: FilaComun }) {
     )
   }
   return <span>{d.texto}</span>
+}
+
+/**
+ * Los puntos de en qué llamada va (maqueta pantalla 2): tres de llamada y uno de WhatsApp.
+ * Decoración: el texto siempre está al lado (crm-en-que-llamada-va D3).
+ */
+export function PuntosLlamadas({ llamadas }: { llamadas: EnQueLlamada }) {
+  const t = textoLlamadas(llamadas)
+  const raya = 'h-1 w-3.5 rounded-sm'
+  return (
+    <span aria-hidden className="inline-flex shrink-0 items-center gap-[3px]" data-puntos-llamadas={t.puntos} data-puntos-whatsapp={t.whatsapp ? '' : undefined}>
+      {[1, 2, 3].map((n) => (
+        <span key={n} className={cn(raya, n <= t.puntos ? 'bg-brand' : 'bg-border')} />
+      ))}
+      <span className={cn(raya, t.whatsapp ? 'bg-[#1E8E5A]' : 'bg-border')} />
+    </span>
+  )
+}
+
+/** Columna "Llamadas": solo las Solicitudes tienen cadencia; las demás, "—". */
+export function DatoLlamadas({ etapa, llamadas }: { etapa: string | null; llamadas: EnQueLlamada | 'error' | null | undefined }) {
+  if (etapa !== 'solicitud' || llamadas == null) return <span className={NADA}>—</span>
+  if (llamadas === 'error') return <NoSePudoCargar />
+  const t = textoLlamadas(llamadas)
+  return (
+    <span className="flex min-w-0 flex-col gap-1 leading-snug" title={t.largo} data-llamadas={t.corto}>
+      <PuntosLlamadas llamadas={llamadas} />
+      <span className="text-xs text-texto-suave">{t.corto}</span>
+    </span>
+  )
 }

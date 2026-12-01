@@ -61,11 +61,42 @@ describe('FilaProceso', () => {
     expect(screen.getByRole('link')).toHaveAttribute('href', '/pipeline/deal-9')
   })
 
-  it('la etapa es un chip neutro, sin fondo de color', () => {
-    fila(filaPrueba({ etapa: 'coordinada', abierto: true }))
-    const chip = screen.getByText('Coordinada')
-    expect(chip).toHaveAttribute('data-neutro')
-    expect(chip.className).not.toMatch(/bg-brand/)
+  it('la etapa es un punto del color de su columna del tablero y el nombre, sin chip (crm-lista-retoque)', () => {
+    const { unmount } = fila(filaPrueba({ etapa: 'coordinada', abierto: true }))
+    const etapa = screen.getByText('Coordinada')
+    expect(etapa).not.toHaveAttribute('data-neutro')
+    expect(etapa.className).not.toMatch(/border|bg-/)
+    expect(etapa.querySelector('[data-punto-etapa]')).toHaveClass('bg-[#2F6FD6]')
+    expect(etapa.querySelector('[data-punto-etapa]')).toHaveAttribute('aria-hidden')
+    unmount()
+    fila(filaPrueba({ etapa: 'captada', abierto: false }))
+    expect(document.querySelector('[data-etapa="captada"] [data-punto-etapa]')).toHaveClass('bg-muted-foreground')
+  })
+
+  it('orden de los datos: persona, etapa, próximo paso, último contacto, asesor, entró', () => {
+    fila(filaPrueba({ ultimoContacto: { at: ar('2026-12-02', '09:40'), que: 'llamada', resultado: 'no_atendio' }, proximo: pasoPrueba('2026-12-03', '09:00'), asesor: { ...TOMAS, activo: true } }))
+    const t = screen.getByRole('link').textContent ?? ''
+    const pos = ['Solicitud', 'Llamada 2', 'hace 1 h', TOMAS.nombre, 'ayer 10:00'].map((x) => t.indexOf(x))
+    expect(pos.every((x) => x >= 0)).toBe(true)
+    expect([...pos].sort((a, b) => a - b)).toEqual(pos)
+  })
+
+  it('"Entró" con la fecha exacta en el título; en Contactos no está', () => {
+    const { unmount } = fila(filaPrueba({ creadoEn: ar('2025-03-03', '12:00') }))
+    const entro = document.querySelector('[data-entro]')
+    expect(entro).toHaveTextContent('3 mar 2025')
+    expect(entro).toHaveAttribute('title', 'lun 3 mar 2025, 12:00')
+    expect([...document.querySelectorAll('.w-\\[6\\.25rem\\]')].map((e) => e.textContent)).toContain('Entró')
+    unmount()
+    fila(filaPrueba({}), { modo: 'contactos' })
+    expect(document.querySelector('[data-entro]')).toBeNull()
+  })
+
+  it('una dirección provisoria no se muestra: en su lugar va el origen', () => {
+    fila(filaPrueba({ nombre: 'Diego', propiedad: '', direccion: 'Solicitud de tasación — Diego', origen: 'embudo' }))
+    const enlace = screen.getByRole('link')
+    expect(enlace).not.toHaveTextContent('Solicitud de tasación')
+    expect(enlace).toHaveTextContent('Embudo')
   })
 
   it('vencida: "Vencida hace 1 h" con ícono y en rojo; de hoy con el color de la marca', () => {
@@ -107,8 +138,8 @@ describe('FilaProceso', () => {
     expect(screen.getByText('Sin contacto registrado')).toBeInTheDocument()
     unmount()
     fila(filaPrueba({ etapa: 'descartado', abierto: false, ultimoContacto: null, cerradoEn: ar('2026-11-27', '10:00') }))
-    // Uno es el último contacto; el otro, el asesor que todavía no corresponde.
-    expect(screen.getAllByText('—')).toHaveLength(2)
+    // El último contacto, Llamadas (no es Solicitud) y el asesor que todavía no corresponde.
+    expect(screen.getAllByText('—')).toHaveLength(3)
     expect(screen.getByText('Descartado hace 5 días')).toBeInTheDocument()
   })
 
@@ -195,9 +226,10 @@ describe('FilaProceso', () => {
 describe('CabeceraFilas', () => {
   it('columnas del CRM, de Contactos y de cerrados', () => {
     const { container, rerender } = render(<CabeceraFilas modo="cartera" conAsesor cerrados={false} />)
-    expect(container).toHaveTextContent('Persona y propiedadEtapaÚltimo contactoPróximo pasoAsesor')
+    expect(container).toHaveTextContent('Persona y propiedadEtapaPróximo pasoLlamadasÚltimo contactoAsesorEntró')
     rerender(<CabeceraFilas modo="contactos" conAsesor={false} cerrados />)
-    expect(container).toHaveTextContent('PersonaProcesoÚltimo contactoCierre')
+    expect(container).toHaveTextContent('PersonaProcesoCierre / próximo pasoÚltimo contacto')
+    expect(container).not.toHaveTextContent('Entró')
     expect(container).not.toHaveTextContent('Asesor')
   })
 })

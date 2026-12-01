@@ -1,31 +1,20 @@
-'use client'
+import { redirect } from 'next/navigation'
+import { getUser } from '@/lib/auth/get-user'
+import { vistaDeMetricas } from '@/lib/metrics/acceso-metricas'
+import { LlamadasCoordinacion } from '@/components/metrics/llamadas/LlamadasCoordinacion'
+import { MetricasCompletas } from './MetricasCompletas'
 
-import { useState } from 'react'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Tablero } from '@/components/metrics/tablero/Tablero'
-import { PanelNegocio } from '@/components/metrics/panel/PanelNegocio'
-import DetalleOperativo from './DetalleOperativo'
+// Métricas (crm-llamadas-coordinacion, D1). De SERVIDOR: decide por el rol de la sesión qué se
+// muestra. El admin y el dueño ven todo; la coordinación, solo sus llamadas; el resto vuelve
+// al Inicio (antes la página no tenía guarda). Al cliente no cruza nada: cada vista carga lo
+// suyo por su ruta, que vuelve a mirar el rol.
+export const dynamic = 'force-dynamic'
 
-/**
- * Métricas. El Tablero (una página, cinco franjas) va primero; el panel de
- * negocio completo y el detalle operativo de siempre quedan en sus pestañas,
- * intactos. Cada pestaña se monta recién al abrirla: tiene sus propias cargas.
- */
-export default function MetricsPage() {
-  const [tab, setTab] = useState('tablero')
-  return (
-    <div className="space-y-4 p-4 sm:p-6">
-      <h1 className="text-2xl font-bold">Métricas</h1>
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="tablero">Tablero</TabsTrigger>
-          <TabsTrigger value="panel">Detalle completo</TabsTrigger>
-          <TabsTrigger value="detalle">Detalle operativo</TabsTrigger>
-        </TabsList>
-        <TabsContent value="tablero" className="pt-2">{tab === 'tablero' && <Tablero />}</TabsContent>
-        <TabsContent value="panel" className="pt-2">{tab === 'panel' && <PanelNegocio />}</TabsContent>
-        <TabsContent value="detalle" className="pt-2">{tab === 'detalle' && <DetalleOperativo />}</TabsContent>
-      </Tabs>
-    </div>
-  )
+export default async function MetricsPage() {
+  const user = await getUser()
+  if (!user) redirect('/login')
+  const vista = vistaDeMetricas(user.profile.role)
+  if (vista === 'completa') return <MetricasCompletas />
+  if (vista === 'llamadas') return <LlamadasCoordinacion />
+  redirect('/')
 }

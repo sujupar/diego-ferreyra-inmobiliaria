@@ -2,11 +2,14 @@
 // (crm-cartera-por-rol, design.md D5 y D8). Puro: los componentes de `components/crm/cartera`
 // solo DIBUJAN lo que devuelve esto, así la fila del CRM, la de Contactos y la sonda de
 // render (`scripts/cartera.probe.tsx`) dicen exactamente lo mismo de la misma persona.
+import { direccionReal } from './direccion-real'
 import { sinAsesor, sinMovimiento, type FilaComun, type FiltrosCartera } from './cartera'
 import { ETAPAS_EMBUDO, ETAPAS_FUERA_DEL_EMBUDO, NOMBRE_ETAPA, type EtapaCRM } from './etapas'
 import { diaCorto, fechaExacta, haceCuanto, horaCorta, textoVencimiento, type EstadoVencimiento } from './formato-fecha'
 import { diasDeCalendarioEntre, enArgentina, instanteDesdeAR } from './horario-laboral'
 import { INICIO_REGISTRO_CONTACTOS, textoQueFue } from './ultimo-contacto'
+
+export { direccionReal }
 
 export const NOMBRE_ORIGEN: Record<string, string> = {
   embudo: 'Embudo',
@@ -19,6 +22,7 @@ export const NOMBRE_TRABADO: Record<Exclude<FiltrosCartera['trabado'], ''>, stri
   'sin-contacto': 'Sin primer contacto',
   'sin-asesor': 'Sin asesor',
   'sin-movimiento': 'Seguimiento sin movimiento',
+  viejo: 'Trabados +30 días',
 }
 
 /** Opciones de "Entró al CRM" / "Se registró" (spec "Opciones de los filtros"). */
@@ -33,9 +37,9 @@ export const PERIODOS: { valor: Exclude<FiltrosCartera['entro'], 'rango'>; etiqu
 ]
 
 export const ORDENES: { valor: FiltrosCartera['orden']; etiqueta: string }[] = [
+  { valor: 'nuevos', etiqueta: 'Más nuevos primero' },
   { valor: 'proximo', etiqueta: 'Próximo paso' },
   { valor: 'ultimo', etiqueta: 'Más tiempo sin contacto' },
-  { valor: 'nuevos', etiqueta: 'Más nuevos primero' },
   { valor: 'nombre', etiqueta: 'Nombre (A a Z)' },
 ]
 
@@ -182,9 +186,16 @@ export function lineaTasacion(f: FilaComun, o: { conAsesor: boolean }, ahora: Da
 }
 
 /** Renglón debajo del nombre: propiedad y dirección (CRM) o teléfono y propiedad (Contactos). */
-export function subtituloDeFila(f: FilaComun, lista: 'cartera' | 'contactos'): string {
-  const partes = lista === 'cartera' ? [f.propiedad, f.direccion] : [f.telefono, f.propiedad || f.direccion]
-  return partes.filter((x): x is string => !!x && !!x.trim()).join(' · ')
+/**
+ * El renglón de abajo del nombre. En la lista, si no queda nada que decir de la propiedad,
+ * dice el origen; la tarjeta del tablero pasa `conOrigen: false` porque ya lo muestra aparte.
+ */
+export function subtituloDeFila(f: FilaComun, lista: 'cartera' | 'contactos', { conOrigen = true }: { conOrigen?: boolean } = {}): string {
+  const direccion = direccionReal(f.direccion)
+  const partes = lista === 'cartera' ? [f.propiedad, direccion] : [f.telefono, f.propiedad || direccion]
+  const texto = partes.filter((x): x is string => !!x && !!x.trim()).join(' · ')
+  if (texto || lista !== 'cartera' || !conOrigen) return texto
+  return (f.origen && NOMBRE_ORIGEN[f.origen]) || ''
 }
 
 /**
@@ -194,6 +205,11 @@ export function subtituloDeFila(f: FilaComun, lista: 'cartera' | 'contactos'): s
 export function hrefDeFila(f: Pick<FilaComun, 'id' | 'contactoId'>, volver: string): string {
   if (!f.contactoId) return `/pipeline/${encodeURIComponent(f.id)}`
   return `/contacts/${encodeURIComponent(f.contactoId)}?volver=${encodeURIComponent(volver)}`
+}
+
+/** Dos iniciales con letras, sin signos ("[TEST] Inicio QA" → "TI"). Las usan el Inicio y la tarjeta del tablero. */
+export function iniciales(nombre: string): string {
+  return nombre.split(/\s+/).map((p) => p.match(/\p{L}/u)?.[0]).filter(Boolean).slice(0, 2).map((l) => l!.toUpperCase()).join('')
 }
 
 // ── Barra de etapas ──────────────────────────────────────────────────────────────────────

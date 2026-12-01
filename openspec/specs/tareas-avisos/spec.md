@@ -9,16 +9,20 @@ qué se puede hacer desde el panel. La forma visual está en `crm-sistema-diseno
 
 ### Requirement: Cuándo suena una tarea
 Una tarea pendiente asignada a quien mira SHALL sonar en la campanita desde su momento: a su
-hora si tiene hora, o desde las 9:00 de su día si es de todo el día. Las vencidas suenan en
+hora si tiene hora, o desde las 10:00 de su día si es de todo el día. Las vencidas suenan en
 "Vencidas" y las que sonaron sin vencer en "Ahora". Las tareas sin fecha MUST NOT sonar
 nunca, y las tareas de otras personas tampoco.
 
 #### Scenario: Todo el día
-- **WHEN** a las 9:05 hay una tarea de hoy, todo el día
+- **WHEN** a las 10:05 hay una tarea de hoy, todo el día
 - **THEN** suma al número y aparece en "Ahora"
 
 #### Scenario: Antes de las 9
 - **WHEN** a las 8:30 hay una tarea de hoy, todo el día
+- **THEN** no suma al número y aparece en "Lo que viene"
+
+#### Scenario: Antes de las 10
+- **WHEN** a las 9:30 hay una tarea de hoy, todo el día
 - **THEN** no suma al número y aparece en "Lo que viene"
 
 #### Scenario: Con hora que pasó
@@ -47,7 +51,7 @@ las 3 próximas que todavía no sonaron, sin acciones y sin sumar al número.
 - **THEN** la tarea se completa, el número baja en uno y el aviso ofrece "Deshacer"
 
 #### Scenario: Posponer desde el panel
-- **WHEN** se pospone un aviso para mañana a las 9:00
+- **WHEN** se pospone un aviso para mañana a las 10:00
 - **THEN** deja de sumar y pasa a "Lo que viene"
 
 ### Requirement: Se actualiza sola

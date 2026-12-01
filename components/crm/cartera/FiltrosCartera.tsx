@@ -34,6 +34,8 @@ export interface ConfigFiltros {
   lista: 'crm' | 'contactos'
   /** Etapas del filtro "Etapa" (solo en el CRM). */
   etapas: EtapaCRM[]
+  /** En el tablero no hay filtro de etapa: las columnas son las etapas (crm-tablero-tarjetas). */
+  sinEtapa?: boolean
   /** null = sin filtro "Asesor" (vista del asesor). */
   asesores: { id: string; nombre: string; activo: boolean }[] | null
 }
@@ -95,7 +97,7 @@ function CamposFiltro({
   const campo = 'md:w-auto md:max-w-60 md:flex-1 md:basis-36'
   return (
     <>
-      {config.lista === 'crm' && (
+      {config.lista === 'crm' && !config.sinEtapa && (
         <CampoSelect
           etiqueta="Etapa"
           valor={filtros.etapa}
@@ -111,7 +113,7 @@ function CamposFiltro({
       <CampoSelect
         etiqueta="Origen"
         valor={filtros.origen}
-        refSelect={config.lista === 'crm' ? undefined : refPrimero}
+        refSelect={config.lista === 'crm' && !config.sinEtapa ? undefined : refPrimero}
         opciones={[
           { valor: '' as const, etiqueta: 'Todos los orígenes' },
           { valor: 'embudo' as const, etiqueta: NOMBRE_ORIGEN.embudo },

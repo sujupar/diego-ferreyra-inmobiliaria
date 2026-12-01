@@ -23,19 +23,21 @@ contacto de `crm-ficha-y-llamadas`: antes de esa fecha las llamadas no se anotab
 Al abrir `/crm`, un coordinador SHALL ver la vista de la coordinación, un asesor la vista del
 asesor, y un admin o un dueño la vista del dueño. Un abogado SHALL ser enviado a
 `/properties/review`, y cualquier otro rol SHALL NOT recibir ningún proceso. La vista MUST
-decidirla el servidor según el rol de la sesión.
+decidirla el servidor según el rol de la sesión. El CRM SHALL abrirse en el modo Tablero
+(crm-tablero-tarjetas); los grupos, "Lo que está trabado", el orden, las páginas y la tabla que
+describe esta spec son los del modo Lista, que sigue igual.
 
 #### Scenario: Coordinadora abre el CRM
 - **WHEN** una coordinadora abre `/crm`
-- **THEN** ve el título "CRM" con el texto "Solicitudes, coordinadas y no realizadas, ordenadas por lo que hay que hacer primero." y la lista agrupada de la coordinación
+- **THEN** ve el título "CRM" con el texto "Solicitudes, coordinadas y no realizadas, ordenadas por lo que hay que hacer primero." y el tablero de la coordinación; en «Lista», la lista agrupada de la coordinación
 
 #### Scenario: Asesor abre el CRM
 - **WHEN** un asesor abre `/crm`
-- **THEN** ve el título "CRM" con el texto "Tus procesos, ordenados por el próximo paso." y solo procesos asignados a él
+- **THEN** ve el título "CRM" con el texto "Tus procesos, ordenados por el próximo paso." y solo procesos asignados a él, en el tablero
 
 #### Scenario: Dueño abre el CRM
 - **WHEN** un dueño o un admin abre `/crm`
-- **THEN** ve el título "CRM" con el texto "El embudo completo, lo que está trabado y la lista de todos los procesos.", el selector "Ver como" y el bloque "Lo que está trabado"
+- **THEN** ve el título "CRM" con el texto "El embudo completo, lo que está trabado y la lista de todos los procesos.", el selector "Ver como", los números de arriba y el tablero; en «Lista», el bloque "Lo que está trabado"
 
 #### Scenario: Abogado intenta entrar
 - **WHEN** un abogado abre `/crm` o pide los datos de la cartera por la red
@@ -309,14 +311,14 @@ que está trabado". La persona elegida SHALL quedar en la dirección.
 - **THEN** la respuesta es 400 con "Esa persona no tiene una vista del CRM." y la pantalla vuelve a su vista
 
 ### Requirement: La fila de un proceso
-Cada fila del CRM SHALL mostrar el nombre de la persona con la propiedad y la dirección
-debajo, la etapa, el último contacto, el próximo paso y, en las vistas de coordinación y del
-dueño, el asesor. Toda la fila SHALL ser un solo enlace a la ficha de contacto de esa persona,
-y la etapa SHALL ir como chip neutro: en las filas el color queda para lo vencido y lo de hoy.
+Cada fila del CRM SHALL mostrar el nombre con la propiedad y la dirección debajo, la etapa, el
+próximo paso, en coordinación y dueño en qué llamada va, el último contacto, en esas vistas el
+asesor, y en todas las vistas del CRM (abiertos y cerrados) cuándo entró. Toda la fila SHALL ser
+un enlace a la ficha. La etapa SHALL ir como punto del color de su columna y su nombre, sin chip ni fondo.
 
 #### Scenario: Fila de una solicitud con una llamada sin atender
-- **WHEN** la coordinadora mira a Sofía Lanús, una solicitud de un PH de 4 ambientes en Colegiales, Conesa 1250, a la que llamó hace una hora sin que atienda y que tiene la "Llamada 2" para mañana a las 9:00
-- **THEN** la fila dice "Sofía Lanús", "PH 4 amb · Colegiales · Conesa 1250", la etapa "Solicitud", el último contacto "hace 1 h" con "Llamada · no atendió", y el próximo paso "Llamada 2" con "Mañana 9:00"
+- **WHEN** la coordinadora mira a Sofía Lanús, una solicitud de un PH de 4 ambientes en Colegiales, Conesa 1250, que entró hoy a las 9:05, a la que llamó hace una hora sin que atienda y que tiene la "Llamada 2" para mañana a las 10:00
+- **THEN** la fila dice, en este orden, "Sofía Lanús" con "PH 4 amb · Colegiales · Conesa 1250", la etapa "Solicitud", el próximo paso "Llamada 2" con "Mañana 10:00", "1 de 3" en Llamadas, el último contacto "hace 1 h" con "Llamada · no atendió", y "hoy 9:05" en Entró
 
 #### Scenario: Proceso sin tipo de propiedad
 - **WHEN** un proceso no tiene cargado el tipo de propiedad ni los ambientes, y es de Villa Crespo, Thames 640
@@ -331,8 +333,8 @@ y la etapa SHALL ir como chip neutro: en las filas el color queda para lo vencid
 - **THEN** se abre la pantalla de ese proceso (`/pipeline/<id>`)
 
 #### Scenario: Etapa sin color
-- **WHEN** se mira una fila en Coordinada o en Captada
-- **THEN** la etapa se muestra con un punto gris y el texto, sin fondo de color
+- **WHEN** se mira una fila en Coordinada y otra en Captada
+- **THEN** la de Coordinada muestra un punto del mismo color que la columna Coordinada del tablero y el texto "Coordinada", y la de Captada un punto gris y el texto "Captada"; ninguna lleva chip ni fondo (el nombre del escenario es el de siempre: la etapa ya no es un chip de color)
 
 ### Requirement: Columna Asesor
 Donde hay columna Asesor, SHALL decir el nombre del asesor del proceso, "Sin asesor" en rojo
@@ -663,7 +665,7 @@ la ficha. Toda la fila SHALL abrir la ficha.
 
 #### Scenario: Cabecera de Contactos
 - **WHEN** se mira la lista de Contactos a 1280 px
-- **THEN** las columnas dicen "Persona", "Proceso", "Último contacto", "Próximo paso" y, salvo para el asesor, "Asesor"; en "Sin proceso abierto", la cuarta dice "Cierre / próximo paso"
+- **THEN** las columnas dicen "Persona", "Proceso", "Próximo paso", "Último contacto" y, salvo para el asesor, "Asesor", sin "Entró"; en "Sin proceso abierto", la tercera dice "Cierre / próximo paso"
 
 #### Scenario: Persona sin ningún proceso
 - **WHEN** una persona no tiene ningún proceso
@@ -759,7 +761,7 @@ tiene ancho para las columnas SHALL leerse como tabla con cabecera.
 
 #### Scenario: Coordinadora en el celular
 - **WHEN** la coordinadora abre el CRM a 390 × 844 px
-- **THEN** ve el título, el selector de abiertos y cerrados, la barra de etapas, el buscador y el botón "Filtros", y las filas como tarjetas con "Último contacto", "Próximo paso" y "Asesor" escritos a la izquierda de cada dato, sin desplazamiento horizontal
+- **THEN** ve el título, el selector de abiertos y cerrados, la barra de etapas, el buscador y el botón "Filtros", y las filas como tarjetas con "Próximo paso", "Llamadas" (en las Solicitudes), "Último contacto", "Asesor" y "Entró" escritos a la izquierda de cada dato, sin desplazamiento horizontal
 
 #### Scenario: Filtros en el celular
 - **WHEN** toca "Filtros", elige el origen "Referido" y toca "Ver resultados"
@@ -767,7 +769,7 @@ tiene ancho para las columnas SHALL leerse como tabla con cabecera.
 
 #### Scenario: Tabla en la computadora
 - **WHEN** se abre el CRM a 1280 px con el menú lateral abierto
-- **THEN** la lista se lee como tabla, con las columnas "Persona y propiedad", "Etapa", "Último contacto", "Próximo paso" y, donde corresponde, "Asesor"
+- **THEN** la lista se lee como tabla, con las columnas "Persona y propiedad", "Etapa", "Próximo paso", donde corresponde "Llamadas", "Último contacto", donde corresponde "Asesor", y "Entró"
 
 ### Requirement: La red solo trae lo que cada uno puede ver
 Los datos de la cartera y de Contactos MUST armarse y recortarse en el servidor según el rol
@@ -785,3 +787,312 @@ suyos, y ningún parámetro de la dirección SHALL ensanchar lo que un rol puede
 #### Scenario: Contactos del asesor por la red
 - **WHEN** un asesor pide los datos de Contactos
 - **THEN** la respuesta trae solo los contactos que cumplen la regla de acceso de la ficha, y el próximo paso de cada uno con solo sus tareas
+
+### Requirement: Los más nuevos primero
+La cartera y Contactos SHALL ordenarse por defecto de la entrada más reciente a la más vieja.
+El orden elegido SHALL aplicarse a los grupos generales de cada vista; los grupos urgentes
+mantienen el suyo.
+
+#### Scenario: Entrar al CRM
+- **WHEN** el admin abre el CRM sin elegir orden
+- **THEN** el selector dice "Más nuevos primero" y el proceso que entró hoy está arriba de uno que entró la semana pasada
+
+### Requirement: Trabados aparte
+Los procesos abiertos con más de 30 días de Argentina sin movimiento (contacto registrado o
+tasación; una tasación agendada a futuro cuenta como movimiento) SHALL ir al grupo "Trabados ·
+más de 30 días sin movimiento", al final de la lista y antes de los cerrados, y no en los
+demás grupos. Si el último contacto no se pudo leer, el proceso no se marca como trabado.
+
+#### Scenario: Coordinada de junio
+- **WHEN** un proceso entró el 1 de junio, su tasación fue el 2 de junio y nadie lo movió desde entonces
+- **THEN** en diciembre aparece en "Trabados · más de 30 días sin movimiento" y no arriba de los procesos nuevos
+
+#### Scenario: Viejo pero con contacto reciente
+- **WHEN** un proceso entró hace dos meses y se lo llamó ayer
+- **THEN** no está en "Trabados"
+
+### Requirement: Tablero de tarjetas por etapa
+El CRM SHALL abrirse en un tablero con una columna por etapa del embudo que ve cada rol
+(coordinación: Solicitud, Coordinada, No realizada; asesor: las del embudo con procesos
+suyos; dueño y admin: Solicitud, Coordinada, No realizada, Realizada, Entregada y
+Seguimiento), con su nombre y su cantidad, y SHALL ofrecer "Tablero / Lista". Clase gratuita,
+Comprador y los cerrados se ven en la Lista (ver «Lo que queda fuera del tablero»).
+
+#### Scenario: Entrar al CRM
+- **WHEN** el admin abre el CRM
+- **THEN** ve el tablero con las seis columnas del embudo y el botón "Tablero / Lista" con Tablero elegido
+
+#### Scenario: Pasar a la lista
+- **WHEN** toca "Lista"
+- **THEN** ve la lista de siempre, la dirección dice `modo=lista` y al recargar sigue en la lista
+
+### Requirement: Lo que queda fuera del tablero
+El pie del tablero SHALL avisar lo que solo está en la Lista ("En la Lista: Clase gratuita N ·
+Comprador N", cada uno lleva a la Lista con esa etapa). Los filtros valen igual en el tablero
+salvo la etapa: no se ofrecen el selector de etapa ni la barra, y con una etapa en la
+dirección el CRM muestra la Lista. Cerrados no tiene tablero: ahí el botón no se ofrece.
+
+#### Scenario: Una etapa sin columna
+- **WHEN** el dueño abre `/crm?etapa=comprador`
+- **THEN** ve la Lista con los compradores, y "Tablero" la saca y vuelve al tablero
+
+#### Scenario: Filtro de asesor
+- **WHEN** en el tablero elige el asesor Lucas
+- **THEN** cada columna muestra solo los procesos de Lucas y su cantidad cambia
+
+### Requirement: La tarjeta dice qué hacer
+Cada tarjeta SHALL mostrar las iniciales, el nombre, la propiedad, el próximo paso con su
+vencimiento (con texto además del color cuando venció), un dato de tiempo (en Solicitud cuándo
+entró; en las demás el último contacto), el origen y, salvo en la vista del asesor, el asesor.
+En la columna Solicitud SHALL mostrar también en qué llamada va. Toda la tarjeta SHALL abrir la
+ficha.
+
+#### Scenario: Solicitud con una llamada sin atender
+- **WHEN** a Rubén se lo llamó una vez sin que atienda y su Llamada 2 es hoy a las 13:30
+- **THEN** su tarjeta dice "Llamada 2" con "Hoy 13:30", "1 de 3 llamadas sin atender" y "Entró hoy 9:05"
+
+#### Scenario: Vencida
+- **WHEN** la próxima llamada de una persona venció hace 2 horas
+- **THEN** su tarjeta la muestra en rojo con el texto "Vencida hace 2 h"
+
+### Requirement: Orden, páginas y trabados en cada columna
+Cada columna SHALL poner primero lo urgente, con las mismas reglas que los grupos de la Lista
+(sin primer contacto, de la que más espera a la que menos; después lo vencido), y después el
+resto según "Ordenar por" (por defecto los más nuevos primero). SHALL mostrar 20 y ofrecer "Ver
+20 más" con cuántas quedan, y SHALL plegar al pie los trabados de más de 30 días sin movimiento con "Trabados +30
+días · N", que despliega de a 20.
+
+#### Scenario: Columna larga
+- **WHEN** Seguimiento tiene 100 procesos abiertos, 5 de ellos trabados
+- **THEN** se ven 20 tarjetas, "Ver 20 más · quedan 75" y "Trabados +30 días · 5"
+
+#### Scenario: Lo urgente arriba
+- **WHEN** en Solicitud hay una persona que espera hace 2 días sin primer contacto y otra que entró hoy con su Llamada 2 para la tarde
+- **THEN** la que espera hace 2 días está primera
+
+### Requirement: Números de arriba
+En el modo Tablero cada vista SHALL ver arriba sus números, sobre todos sus abiertos sin
+colegas y sin los filtros (cuáles, por vista: escenarios).
+Los que tienen un filtro en la Lista (Sin primer contacto, Sin asesor, Seguimiento sin
+movimiento, Trabados +30 días) SHALL llevar a la Lista con ese filtro.
+
+#### Scenario: Cuáles son
+- **WHEN** se abre el tablero
+- **THEN** la coordinación ve Sin primer contacto, Llamada o mensaje vencido, Tasaciones hoy y mañana y Trabados +30 días; el asesor Tasaciones de hoy, Tareas vencidas, Sin nada pendiente y Trabados +30 días; el dueño y el admin, en su vista propia, Sin primer contacto, Sin asesor, Seguimiento sin movimiento, Tasaciones hoy y mañana y Trabados +30 días
+
+#### Scenario: Filtrar desde un número
+- **WHEN** el dueño toca "Sin primer contacto · 3"
+- **THEN** pasa a la Lista con el filtro "Sin primer contacto" puesto
+
+### Requirement: Un número que no se sabe no es cero
+Un número de arriba que depende de un dato que no se pudo leer (último contacto o tareas)
+SHALL decir "No se pudo contar" con "Reintentar"; si la lectura llegó al tope, SHALL avisar que
+los números no son totales.
+
+#### Scenario: Falló el último contacto
+- **WHEN** no se pudo leer el último contacto de las personas
+- **THEN** "Sin primer contacto" dice "No se pudo contar", no 0
+
+#### Scenario: Ver como
+- **WHEN** el dueño mira el CRM como la coordinación
+- **THEN** ve los números de la coordinación, sobre los procesos de la coordinación
+
+### Requirement: El tablero en el celular
+En pantallas angostas el tablero SHALL mostrar un grupo de botones, uno por etapa con su
+cantidad (`aria-pressed`), y una sola columna por vez con las tarjetas a lo ancho. En la
+computadora la fila de columnas SHALL poder recorrerse con el teclado (región con nombre y
+foco). Todo lo tocable mide al menos 44 px en pantallas táctiles.
+
+#### Scenario: Cambiar de etapa en el celular
+- **WHEN** la coordinadora toca la pestaña "Coordinada · 14"
+- **THEN** ve las tarjetas de Coordinada y la pestaña queda marcada
+
+### Requirement: Mover una tarjeta de etapa
+En el tablero, quien puede avanzar procesos SHALL poder pasar una tarjeta a otra etapa
+arrastrándola a otra columna (desde una asa, para no confundirlo con abrir la ficha) o con el
+botón "Mover" de la tarjeta, que funciona con el teclado y en el celular. Al soltar se abre
+la confirmación de ese paso; "Cancelar" deja la tarjeta donde estaba.
+
+#### Scenario: Arrastrar a Coordinada
+- **WHEN** la coordinadora arrastra a Marcela Ibáñez de Solicitud a Coordinada
+- **THEN** se abre "Pasar a Marcela Ibáñez a Coordinada" con día, hora y asesor, y la tarjeta no cambia de columna hasta confirmar
+
+#### Scenario: Sin arrastrar
+- **WHEN** en el celular toca "Mover" en una tarjeta de Solicitud
+- **THEN** ve las etapas a las que puede pasar (Coordinada y Descartar) y al elegir una se abre la misma confirmación
+
+### Requirement: Cada paso pide lo de siempre
+Mover desde el tablero SHALL hacer exactamente lo mismo que el paso hecho desde el proceso,
+con sus datos obligatorios y sus avisos por email. Solo los pasos simples se hacen en la
+ventana; los que tienen su propio formulario llevan a él (escenarios).
+
+#### Scenario: Qué pide cada paso
+- **WHEN** se suelta una tarjeta en otra etapa
+- **THEN** Solicitud → Coordinada pide día y hora (y asesor si quien mueve puede asignarlo); Coordinada → No realizada se confirma; Realizada → Entregada se confirma o lleva a crear la tasación; Coordinada → Realizada, No realizada → Coordinada y Entregada → Seguimiento llevan al proceso, donde se cargan la visita, la fecha nueva o el seguimiento con su tarea
+
+#### Scenario: Coordinar con datos completos
+- **WHEN** la coordinadora confirma día 1/12, 11:00 y Tomás Agüero para una solicitud con todos sus datos
+- **THEN** el proceso queda Coordinado con esa fecha y ese asesor, al asesor le llega el aviso de siempre y la tarjeta aparece en Coordinada
+
+#### Scenario: Faltan datos para coordinar
+- **WHEN** la solicitud no tiene un email válido del cliente o los ambientes de la propiedad
+- **THEN** la ventana dice qué falta y ofrece "Completar y coordinar", que abre el formulario de coordinación de ese proceso
+
+#### Scenario: Clase gratuita en Solicitud
+- **WHEN** el proceso viene de la clase gratuita o no tiene persona
+- **THEN** la ventana ofrece abrir el formulario de coordinación, no coordina en la ventana
+
+#### Scenario: Entregar con la tasación creada
+- **WHEN** arrastra una tarjeta de Realizada a Entregada y la tasación ya está creada
+- **THEN** la ventana avisa "Al cliente le llega el email con la tasación" y al confirmar el proceso pasa a Entregada
+
+#### Scenario: Realizada sin datos de la visita
+- **WHEN** arrastra una tarjeta de Coordinada a Realizada
+- **THEN** la ventana explica que hay que cargar los datos de la visita y ofrece abrirlos; el proceso no cambia de etapa hasta que se carguen
+
+#### Scenario: Las notas no se pierden
+- **WHEN** se confirma cualquier paso desde el tablero
+- **THEN** las notas que ya tenía el proceso siguen intactas
+
+### Requirement: Descartar desde el tablero
+El tablero SHALL ofrecer "Descartar" (una zona al pie al arrastrar, y una opción en "Mover")
+que pide el motivo antes de cerrar el proceso.
+
+#### Scenario: Descartar
+- **WHEN** suelta una tarjeta en "Descartar" y escribe "Ya vendió con otra inmobiliaria"
+- **THEN** el proceso queda Descartado, el motivo se agrega debajo de sus notas, la tarjeta sale del tablero y el aviso ofrece "Deshacer"
+
+#### Scenario: Sin motivo
+- **WHEN** intenta confirmar el descarte sin motivo
+- **THEN** no se descarta y se lee "Escribí el motivo"
+
+### Requirement: Movimientos que no se hacen desde el tablero
+Un movimiento para atrás o que saltea etapas SHALL NOT hacerse desde el tablero: la tarjeta
+vuelve a su lugar y se ofrece abrir el proceso. Si el proceso ya no está en la etapa de la
+tarjeta (alguien lo cambió), el servidor SHALL responder "El proceso cambió" sin moverlo. Un
+error (datos del cliente incompletos, sin permiso) SHALL decirse con su texto y, si faltan
+datos del cliente, ofrecer completarlos; la tarjeta queda donde estaba.
+
+#### Scenario: Tarjeta vieja
+- **WHEN** la tarjeta sigue en Coordinada pero otra persona ya marcó la visita realizada, y se la arrastra a No realizada
+- **THEN** el proceso no cambia y se lee "El proceso cambió: actualizá el tablero"
+
+#### Scenario: Para atrás
+- **WHEN** arrastra una tarjeta de Entregada a Solicitud
+- **THEN** la tarjeta vuelve a Entregada y se lee "Ese paso no se hace desde el tablero" con "Abrir el proceso"
+
+### Requirement: Solo se mueve lo que se puede ver
+La ruta que avanza etapas SHALL rechazar con 403 a quien no puede tocar ese proceso (la misma
+regla que cerrarlo desde la ficha: coordinación, dueño y admin cualquiera; el asesor solo los
+suyos), además de exigir el permiso de avanzar. La pantalla SHALL ofrecer mover solo a quien tiene ese permiso.
+
+#### Scenario: Asesor sobre un proceso ajeno
+- **WHEN** un asesor pide por la red avanzar un proceso asignado a otro
+- **THEN** recibe 403 y el proceso no cambia
+
+### Requirement: Cuándo entró
+La lista del CRM SHALL tener una columna "Entró" con el momento en que se creó el proceso, en
+hora argentina: "hoy 10:12", "ayer 18:40", "hace 3 días" hasta los 6 días, y desde los 7 la
+fecha ("12 nov"; con el año si no es el actual), o "—" si la fecha no se entiende. La fecha y
+hora exactas SHALL verse al pasar el mouse; en el celular el dato va rotulado "Entró". La tarjeta
+del tablero SHALL decirlo igual. Contactos no tiene esta columna.
+
+#### Scenario: Entró hoy
+- **WHEN** un proceso se creó hoy a las 10:12
+- **THEN** la columna Entró dice "hoy 10:12"
+
+#### Scenario: Entró el año pasado
+- **WHEN** un proceso se creó el 3 de marzo de 2025
+- **THEN** la columna Entró dice "3 mar 2025"
+
+#### Scenario: Igual en la tarjeta
+- **WHEN** Rubén pidió la tasación hoy a las 9:05
+- **THEN** en la lista dice "hoy 9:05" y su tarjeta del tablero "Entró hoy 9:05"
+
+#### Scenario: En el celular
+- **WHEN** se mira la lista a 390 px
+- **THEN** la tarjeta muestra "Entró" a la izquierda del dato, como "Próximo paso" y "Último contacto"
+
+### Requirement: Sin direcciones provisorias en la fila
+Cuando la persona no dejó la dirección, el sistema guarda un texto provisorio con su nombre
+("Solicitud de tasación — Diego", "[Importado GHL] Carla"). Las filas del CRM y de Contactos
+SHALL NOT mostrarlo y el buscador SHALL NOT encontrar por él. Si no queda nada que decir de la
+propiedad, la fila del CRM SHALL decir el origen si es uno conocido. El dato guardado no cambia.
+
+#### Scenario: Solicitud del embudo sin dirección
+- **WHEN** Diego pidió una tasación sin dejar la dirección ni los datos de la propiedad
+- **THEN** su fila dice "Diego" y debajo "Embudo", no "Solicitud de tasación — Diego"
+
+#### Scenario: Importado con datos de la propiedad
+- **WHEN** un proceso importado tiene "Casa 3 amb · Villa Ballester" y como dirección "[Importado GHL] Carla"
+- **THEN** el renglón de abajo dice "Casa 3 amb · Villa Ballester"
+
+#### Scenario: Clase gratuita sin dirección
+- **WHEN** Ana se anotó a la clase gratuita sin dejar dirección ("Clase Gratuita — Ana")
+- **THEN** su fila dice "Ana" y debajo "Clase gratuita"
+
+#### Scenario: Origen desconocido
+- **WHEN** un proceso sin origen tiene como dirección "[Importado GHL] Carla" y no tiene datos de la propiedad
+- **THEN** su fila dice "Carla" sin renglón de abajo
+
+#### Scenario: En Contactos
+- **WHEN** Diego aparece en Contactos con su teléfono 11 5555 0142 y la dirección provisoria
+- **THEN** debajo del nombre dice "11 5555 0142", sin "Solicitud de tasación"
+
+#### Scenario: Buscar
+- **WHEN** se busca "Diego" o la calle real de otro proceso, y después "tasación"
+- **THEN** las dos primeras búsquedas encuentran como siempre; "tasación" no trae a las personas que solo tenían esa palabra en la dirección provisoria
+
+### Requirement: En qué llamada va
+Para cada Solicitud, el CRM SHALL decir en qué punto de la cadencia de la coordinación está,
+contado de las llamadas y WhatsApp registrados del proceso con la misma regla que decide la tarea
+siguiente: las llamadas sin atender seguidas desde la última atendida y si en esa racha ya salió
+el WhatsApp. NO SHALL leerse del título de una tarea. En las demás etapas la columna dice "—".
+
+#### Scenario: Ninguna llamada
+- **WHEN** Marcela pidió la tasación hace 28 minutos y nadie la llamó
+- **THEN** Llamadas dice "Sin llamar", con los tres puntos vacíos
+
+#### Scenario: Dos sin atender
+- **WHEN** a Lucía se la llamó dos veces y no atendió ninguna
+- **THEN** Llamadas dice "2 de 3", con dos puntos llenos; al pasar el mouse, "2 de 3 llamadas sin atender"
+
+#### Scenario: WhatsApp enviado
+- **WHEN** a Gustavo se lo llamó tres veces sin que atienda y después se le mandó el WhatsApp
+- **THEN** Llamadas dice "WhatsApp", con los tres puntos llenos y el de WhatsApp en verde; al pasar el mouse, "3 llamadas sin atender y WhatsApp enviado"
+
+#### Scenario: La última fue atendida
+- **WHEN** a Norberto lo llamaron una vez sin que atienda y en la segunda dijo que lo vuelvan a llamar
+- **THEN** Llamadas dice "Volver a llamar", con los puntos vacíos: la racha empieza de nuevo, como en la cadencia
+
+#### Scenario: Número equivocado
+- **WHEN** la última llamada de una Solicitud fue "Número equivocado"
+- **THEN** Llamadas dice "Número equivocado", no que la persona atendió
+
+#### Scenario: WhatsApp después de una atendida
+- **WHEN** a una persona se la llamó, dijo que la vuelvan a llamar y después se le mandó un WhatsApp
+- **THEN** Llamadas dice "WhatsApp" con los tres puntos de llamada vacíos y el de WhatsApp lleno
+
+#### Scenario: Anterior al registro
+- **WHEN** una Solicitud se creó antes de que empezara el registro de llamadas y no tiene ninguna registrada
+- **THEN** Llamadas dice "Sin registro", no "Sin llamar"
+
+#### Scenario: Llamada registrada en otro proceso
+- **WHEN** a una persona con dos procesos se la llamó y la llamada quedó en el otro proceso
+- **THEN** la fila de esta Solicitud no la cuenta en Llamadas, igual que la cadencia, aunque su último contacto diga "Llamada · no atendió"
+
+#### Scenario: Más de tres
+- **WHEN** a una persona se la llamó cuatro veces sin que atienda y no se le mandó WhatsApp
+- **THEN** Llamadas dice "4 llamadas", con los tres puntos llenos
+
+#### Scenario: Llamada anulada
+- **WHEN** una de las dos llamadas sin atender de Lucía se anuló
+- **THEN** Llamadas dice "1 de 3", aunque la tarea "Llamada 3" que ya se había creado siga pendiente (anular no toca las tareas)
+
+#### Scenario: No se pudo leer
+- **WHEN** la lectura de llamadas falla o llega al tope de filas
+- **THEN** cada Solicitud dice "No se pudo cargar" en Llamadas, nunca "Sin llamar", y arriba de la lista aparece "No se pudieron cargar las llamadas" con "Reintentar"
+
+#### Scenario: Vista del asesor
+- **WHEN** un asesor abre la Lista del CRM
+- **THEN** no hay columna Llamadas, como no hay columna Asesor, y no se leen sus llamadas

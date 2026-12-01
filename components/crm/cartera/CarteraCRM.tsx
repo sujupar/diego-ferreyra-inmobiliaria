@@ -10,12 +10,12 @@ import {
   agrupar,
   contarPorEtapa,
   filtrarFilas,
-  ordenarFilas,
   type FilaCartera,
   type FiltrosCartera,
   type Grupo,
 } from '@/lib/crm/cartera'
 import { calcularTrabado } from '@/lib/crm/cartera-trabado'
+import { columnasDelTablero, fueraDelTablero, mostrarLista } from '@/lib/crm/cartera-tablero'
 import { FILTROS_DEFECTO, leerFiltrosCartera } from '@/lib/crm/cartera-url'
 import type { Vista } from '@/lib/crm/cartera-vista'
 import { etapasDeVista, hayFiltros, ORDENES, textoPie } from '@/lib/crm/cartera-pantalla'
@@ -23,6 +23,8 @@ import { estaAbierto, type EtapaCRM } from '@/lib/crm/etapas'
 import { leerJson } from '@/lib/crm/leer-json'
 import type { DatosCartera } from '@/lib/supabase/cartera'
 import { cn } from '@/lib/utils'
+import { hasPermission } from '@/lib/auth/roles'
+import type { Role } from '@/types/auth.types'
 import { CampoSelect } from '../ui/CampoSelect'
 import { BarraEtapas } from './BarraEtapas'
 import { AvisoVerComo, CabeceraCartera, SelectorVerComo } from './CabeceraCartera'
@@ -40,10 +42,12 @@ import { GrupoCartera } from './GrupoCartera'
 import { LoTrabado } from './LoTrabado'
 import { DE_A, PieCartera } from './PieCartera'
 import { SegmentoAbiertos } from './SegmentoAbiertos'
+import { ModoCartera, NumerosCartera, TableroCartera } from './TableroCartera'
 import {
   metaDeGrupo,
   subtituloDe,
   TEXTO_ERROR_TAREAS,
+  TEXTO_ERROR_LLAMADAS,
   TEXTO_ERROR_ULTIMO,
   TEXTO_PERSONA_INVALIDA,
   TEXTO_TOPE,
@@ -60,6 +64,7 @@ import {
 // (CLAUDE.md, "Sección Consultas — Entrega 2").
 
 const REFRESCO_MS = 5 * 60_000
+const ROLES_QUE_MUEVEN = ['admin', 'dueno', 'coordinador', 'asesor']
 
 /** El hook exige `Record<string, string>`; una interfaz no lo cumple, un tipo mapeado sí. */
 type FiltrosUrlCartera = { [K in keyof FiltrosCartera]: FiltrosCartera[K] }
@@ -260,11 +265,20 @@ export function VistaCartera(p: PropsVistaCartera) {
     )
   }
 
+  // crm-tablero-tarjetas (D1): Lista con modo lista, en Cerrados o con una etapa puesta.
+  const enLista = mostrarLista(filtros)
   const config: ConfigFiltros = {
     lista: 'crm',
     etapas: etapasDeVista(tipo, filtros.seg, datos ? contarTodas(datos.filas) : TODAS).flatMap((g) => g.etapas),
     asesores: tipo === 'asesor' ? null : (datos?.asesores ?? []),
+    sinEtapa: !enLista,
   }
+  const modo = filtros.seg === 'abiertos' ? (
+    <ModoCartera
+      modo={enLista ? 'lista' : 'tablero'}
+      alCambiar={(m) => aplicar(m === 'tablero' ? { modo: 'tablero', etapa: '' } : { modo: 'lista' })}
+    />
+  ) : null
   const etiquetasSeg: [string, string] = ['Abiertos', 'Cerrados']
 
   if (!datos || p.estado === 'error') {
@@ -287,13 +301,13 @@ export function VistaCartera(p: PropsVistaCartera) {
   const cerrados = conteo.captada + conteo.descartado
   const filtradas = filtrarFilas(datos.filas, filtros, ahora)
   const vista: Vista = tipo === 'dueno' ? { tipo } : { tipo, personaId: datos.vista.persona?.id ?? '' }
-  const grupos = agrupar(filtradas, vista, ahora).map((g) =>
-    g.clave === 'todos' && tipo === 'dueno' ? { ...g, filas: ordenarFilas(g.filas, filtros.orden) } : g,
-  )
-  const trabado = esDuenoPropio && filtros.seg === 'abiertos' ? calcularTrabado(datos.filas, ahora) : null
+  // En el tablero los grupos no se usan: no se calculan (revisión de código 1).
+  const grupos = enLista ? agrupar(filtradas, vista, ahora, filtros.orden) : []
+  const trabado = enLista && esDuenoPropio && filtros.seg === 'abiertos' ? calcularTrabado(datos.filas, ahora) : null
   const colegas = filtrarFilas(datos.filas, { ...filtros, colegas: '1' }, ahora).filter((f) => f.colega).length
   const fuentesOk = datos.fuentes.ultimoContacto === 'ok' && datos.fuentes.tareas === 'ok'
   const nadaUrgente =
+    enLista &&
     tipo === 'coordinacion' &&
     filtros.seg === 'abiertos' &&
     filtradas.length > 0 &&
@@ -317,6 +331,31 @@ export function VistaCartera(p: PropsVistaCartera) {
     } else {
       lista = <VacioSinNada titulo="No hay procesos abiertos" texto="Cuando entre uno nuevo, aparece acá." />
     }
+  } else if (!enLista) {
+    const totales = contarTodas(datos.filas)
+    lista = (
+      <>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <CampoSelect enLinea etiqueta="Ordenar por" valor={filtros.orden} opciones={ORDENES} alCambiar={(orden) => aplicar({ orden })} className="md:w-auto" />
+        </div>
+        <TableroCartera
+          filas={filtradas}
+          etapas={columnasDelTablero(tipo, totales)}
+          vista={vista}
+          orden={filtros.orden}
+          fuera={fueraDelTablero(tipo, totales, conteo)}
+          ahora={ahora}
+          volver={volverA}
+          conAsesor={tipo !== 'asesor'}
+          claveDatos={claveLista}
+          claveFiltros={JSON.stringify({ ...filtros, ver: '' })}
+          alVerEnLista={(etapa) => aplicar({ modo: 'lista', etapa })}
+          // crm-mover-tarjetas (D5): mueve quien puede avanzar procesos, en su propia vista.
+          // Los roles que `puedeCerrarProceso` deja mover (el viejo `agent` tiene el permiso pero no mueve).
+          mover={hasPermission(p.rol as Role, 'pipeline.advance') && ROLES_QUE_MUEVEN.includes(p.rol) && !persona ? { rol: p.rol, alMovido: p.alReintentar } : null}
+        />
+      </>
+    )
   } else {
     lista = (
       <ListaDeGrupos
@@ -338,6 +377,18 @@ export function VistaCartera(p: PropsVistaCartera) {
   return (
     <div className="flex flex-col gap-4">
       {cabecera}
+      {!enLista && (
+        <NumerosCartera
+          filas={datos.filas}
+          vista={vista}
+          fuentes={datos.fuentes}
+          ahora={ahora}
+          clave={`${datos.generadoEn}|${JSON.stringify(vista)}`}
+          truncado={datos.truncado}
+          alReintentar={p.alReintentar}
+          alFiltrar={(k) => aplicar({ modo: 'lista', trabado: k, seg: 'abiertos', etapa: '' })}
+        />
+      )}
       {trabado && (
         <LoTrabado
           trabado={trabado}
@@ -360,17 +411,21 @@ export function VistaCartera(p: PropsVistaCartera) {
           alCambiar={(seg) => aplicar({ seg, etapa: '', trabado: '' })}
           nombreGrupo="Qué procesos ver"
         />
-        <BarraEtapas
-          grupos={etapasDeVista(tipo, filtros.seg, contarTodas(datos.filas))}
-          conteo={conteo}
-          elegida={filtros.etapa}
-          alTocar={(e) => aplicar({ etapa: filtros.etapa === e ? '' : e })}
-        />
+        {modo}
+        {enLista && (
+          <BarraEtapas
+            grupos={etapasDeVista(tipo, filtros.seg, contarTodas(datos.filas))}
+            conteo={conteo}
+            elegida={filtros.etapa}
+            alTocar={(e) => aplicar({ etapa: filtros.etapa === e ? '' : e })}
+          />
+        )}
       </div>
       <FiltrosLista config={config} filtros={filtros} aplicar={aplicar} />
       <div ref={refLista} className="flex scroll-mt-4 flex-col gap-4">
         {datos.fuentes.ultimoContacto === 'error' && <AvisoFuente texto={TEXTO_ERROR_ULTIMO} alReintentar={p.alReintentar} />}
         {datos.fuentes.tareas === 'error' && <AvisoFuente texto={TEXTO_ERROR_TAREAS} alReintentar={p.alReintentar} />}
+        {datos.fuentes.llamadas === 'error' && <AvisoFuente texto={TEXTO_ERROR_LLAMADAS} alReintentar={p.alReintentar} />}
         {datos.truncado && <AvisoSuave texto={TEXTO_TOPE} />}
         {colegas > 0 && (
           <div className="flex items-center gap-2 text-[13px]" data-colegas>

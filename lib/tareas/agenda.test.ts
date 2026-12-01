@@ -4,7 +4,7 @@ import {
   esperaDesde,
   estadoDeAviso,
   grupoDeTarea,
-  mananaALas9,
+  mananaALas10,
   momentoDeAviso,
   resumenDeGrupos,
   tipoDeTarea,
@@ -65,14 +65,15 @@ describe('grupoDeTarea', () => {
 
 describe('avisos', () => {
   const corte = ar('2026-11-01', '00:00')
-  it('momento de aviso: su hora, o las 9:00 si es de todo el día', () => {
+  it('momento de aviso: su hora, o las 10:00 si es de todo el día', () => {
     expect(momentoDeAviso(t({ due_date: '2026-11-24', due_time: '15:00:00', all_day: false }))?.toISOString()).toBe(ar('2026-11-24', '15:00').toISOString())
-    expect(momentoDeAviso(t({ due_date: '2026-11-24' }))?.toISOString()).toBe(ar('2026-11-24', '09:00').toISOString())
+    expect(momentoDeAviso(t({ due_date: '2026-11-24' }))?.toISOString()).toBe(ar('2026-11-24', '10:00').toISOString())
     expect(momentoDeAviso(t({}))).toBeNull()
   })
-  it('todo el día: suena desde las 9:00 en "Ahora", no antes', () => {
+  it('todo el día: suena desde las 10:00 en "Ahora", no antes', () => {
     expect(estadoDeAviso(t({ due_date: '2026-11-24' }), ar('2026-11-24', '08:30'), corte)).toBeNull()
-    expect(estadoDeAviso(t({ due_date: '2026-11-24' }), ar('2026-11-24', '09:05'), corte)).toBe('ahora')
+    expect(estadoDeAviso(t({ due_date: '2026-11-24' }), ar('2026-11-24', '09:30'), corte)).toBeNull()
+    expect(estadoDeAviso(t({ due_date: '2026-11-24' }), ar('2026-11-24', '10:05'), corte)).toBe('ahora')
     expect(estadoDeAviso(t({ due_date: '2026-11-24' }), ar('2026-11-25', '09:05'), corte)).toBe('vencida')
   })
   it('con hora que pasó: vencida', () => {
@@ -90,8 +91,8 @@ describe('posponer', () => {
     expect(enUnaHora(ar('2026-11-24', '10:40'))).toEqual({ fecha: '2026-11-24', hora: '11:40' })
     expect(enUnaHora(ar('2026-11-24', '23:30'))).toEqual({ fecha: '2026-11-25', hora: '00:30' })
   })
-  it('mañana a las 9:00: el día de calendario siguiente', () => {
-    expect(mananaALas9(ar('2026-11-28', '20:00'))).toEqual({ fecha: '2026-11-29', hora: '09:00' })
+  it('mañana a las 10:00: el día de calendario siguiente', () => {
+    expect(mananaALas10(ar('2026-11-28', '20:00'))).toEqual({ fecha: '2026-11-29', hora: '10:00' })
   })
   it('validar momento', () => {
     const ahora = ar('2026-11-24', '11:00')
@@ -102,15 +103,16 @@ describe('posponer', () => {
 })
 
 describe('vencimientoDeEntrada', () => {
-  it('en horario: el momento del registro', () => {
-    expect(vencimientoDeEntrada(ar('2026-11-24', '15:10'))).toEqual({ fecha: '2026-11-24', hora: '15:10' })
+  it('en horario de la coordinación (10 a 14): el momento del registro', () => {
+    expect(vencimientoDeEntrada(ar('2026-11-24', '11:10'))).toEqual({ fecha: '2026-11-24', hora: '11:10' })
   })
-  it('después de hora o fin de semana: día hábil siguiente a las 9:00', () => {
-    expect(vencimientoDeEntrada(ar('2026-11-27', '21:00'))).toEqual({ fecha: '2026-11-30', hora: '09:00' }) // viernes → lunes
-    expect(vencimientoDeEntrada(ar('2026-11-28', '12:00'))).toEqual({ fecha: '2026-11-30', hora: '09:00' }) // sábado
+  it('después del horario o fin de semana: día hábil siguiente a las 10:00', () => {
+    expect(vencimientoDeEntrada(ar('2026-11-24', '15:10'))).toEqual({ fecha: '2026-11-25', hora: '10:00' })
+    expect(vencimientoDeEntrada(ar('2026-11-27', '21:00'))).toEqual({ fecha: '2026-11-30', hora: '10:00' }) // viernes → lunes
+    expect(vencimientoDeEntrada(ar('2026-11-28', '12:00'))).toEqual({ fecha: '2026-11-30', hora: '10:00' }) // sábado
   })
-  it('antes de las 9 de un día hábil: ese mismo día a las 9:00', () => {
-    expect(vencimientoDeEntrada(ar('2026-11-24', '07:30'))).toEqual({ fecha: '2026-11-24', hora: '09:00' })
+  it('antes de las 10 de un día hábil: ese mismo día a las 10:00', () => {
+    expect(vencimientoDeEntrada(ar('2026-11-24', '07:30'))).toEqual({ fecha: '2026-11-24', hora: '10:00' })
   })
 })
 
