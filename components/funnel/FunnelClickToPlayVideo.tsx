@@ -6,6 +6,7 @@ import { VideoProgressTracker } from '@/lib/funnel/video-progress'
 import { getOrCreateAnonId } from '@/lib/funnel/anon-id'
 import { isHeatmapPreview } from '@/lib/funnel/heatmap-preview'
 import { vslBarFraction } from '@/lib/funnel/vsl-bar'
+import { segundosDelAvance } from '@/lib/video-bienvenida/mostrar-bloque'
 import { almacenDelNavegador, guardarPendiente, tomarPendiente } from '@/lib/funnel/video-pendiente'
 
 /**
@@ -67,6 +68,22 @@ interface FunnelClickToPlayVideoProps {
    * transcurrido y sin poder adelantar. Opt-in, para las VSL largas.
    */
   vslBar?: boolean
+  /**
+   * Identidad fija para la medición, en vez de la cookie `df_anon` del navegador. La usa la
+   * página del video de bienvenida (`bv:<código>`): así lo que mira la persona queda en SU
+   * contacto en cualquier dispositivo, aunque ese navegador ya estuviera unido a otro.
+   */
+  anonId?: string
+  /** Avisa los segundos de reproducción REAL acumulados en esta visita (adelantar no suma). */
+  onSegundosReproducidos?: (segundos: number) => void
+  /**
+   * Arranca solo y SIN sonido al entrar (los navegadores no dejan arrancar con sonido sin un
+   * toque). Mientras corre así NO se mide nada: no es "tocó play" ni "lo vio". Al tocar
+   * "Tocá para escucharlo" vuelve al principio con sonido y recién ahí empieza la medición
+   * (`load()` vacía `video.played`, así lo visto en silencio no cuenta). Opt-in: lo usa la
+   * página del video de bienvenida; las landings pagas siguen siendo click-to-play.
+   */
+  autoplaySilenciado?: boolean
 }
 
 /**
@@ -94,7 +111,13 @@ export function FunnelClickToPlayVideo({
   context,
   warmup = false,
   vslBar = false,
+  anonId,
+  onSegundosReproducidos,
+  autoplaySilenciado = false,
 }: FunnelClickToPlayVideoProps) {
+  // Fase "arrancó solo, en silencio": se ve el video, pero todavía no se mide.
+  const [previa, setPrevia] = useState(false)
+  const previaRef = useRef(false)
   const [playing, setPlaying] = useState(false)
   const [paused, setPaused] = useState(false)
   const [needsUnmute, setNeedsUnmute] = useState(false)
@@ -112,10 +135,14 @@ export function FunnelClickToPlayVideo({
   // Métricas de reproducción: intentos (clicks en play) y si el playback arrancó.
   const playIntentsRef = useRef<number>(0)
   const startedRef = useRef<boolean>(false)
+  // Segundos reproducidos de verdad (para `onSegundosReproducidos`).
+  const ultimaPosicionRef = useRef<number | null>(null)
+  const segundosRef = useRef<number>(0)
 
   const flush = useCallback(
     (useBeacon: boolean) => {
       if (!trackKey) return
+      if (previaRef.current) return // reproducción automática en silencio: no se mide
       if (isHeatmapPreview()) return // visor del panel: no trackear
       // Lo visto sale de `video.played`, el registro exacto del navegador.
       const tramos = tramosReproducidos(videoRef.current)
@@ -129,7 +156,7 @@ export function FunnelClickToPlayVideo({
       // Mandamos también cuando solo hubo INTENTO (sin reproducción): así el panel
       // puede mostrar la tasa real de play y detectar bloqueos del navegador.
       if (!tr && playIntentsRef.current <= 0) return
-      if (!anonIdRef.current) anonIdRef.current = getOrCreateAnonId()
+      if (!anonIdRef.current) anonIdRef.current = anonId ?? getOrCreateAnonId()
       const snap = tr?.snapshot()
       const payload = {
         anonId: anonIdRef.current,
@@ -150,7 +177,7 @@ export function FunnelClickToPlayVideo({
       guardarPendiente(almacenDelNavegador(), trackKey, payload, Date.now())
       enviar(payload, useBeacon)
     },
-    [trackKey, funnel, context],
+    [trackKey, funnel, context, anonId],
   )
 
   function pararLatido() {
@@ -264,6 +291,40 @@ export function FunnelClickToPlayVideo({
     }
   }, [warmup, playing])
 
+  // Arranque automático en silencio. Si el navegador no lo deja (ahorro de batería en iPhone,
+  // por ejemplo), queda el póster con el botón de play de siempre.
+  useEffect(() => {
+    if (!autoplaySilenciado) return
+    const v = videoRef.current
+    if (!v) return
+    previaRef.current = true
+    setPrevia(true)
+    v.muted = true
+    setMuted(true)
+    v.preload = 'auto' // así el precalentado no llama a load() y corta la reproducción
+    v.play().catch(() => {
+      previaRef.current = false
+      setPrevia(false)
+      v.muted = false
+      setMuted(false)
+    })
+  }, [autoplaySilenciado])
+
+  /** Toque sobre el video que arrancó solo: de vuelta al principio, con sonido, y a medir. */
+  function escucharDesdeElPrincipio() {
+    const v = videoRef.current
+    previaRef.current = false
+    setPrevia(false)
+    ultimaPosicionRef.current = null
+    if (v) {
+      v.pause()
+      v.muted = false
+      setMuted(false)
+      v.load() // vacía `video.played`: lo visto en silencio no entra en la medición
+    }
+    void handlePlayClick()
+  }
+
   function ensureTracker(): VideoProgressTracker {
     if (!trackerRef.current) trackerRef.current = new VideoProgressTracker()
     return trackerRef.current
@@ -320,6 +381,7 @@ export function FunnelClickToPlayVideo({
     ensureTracker().setDuration(e.currentTarget.duration)
   }
   function handlePlaying() {
+    if (previaRef.current) return
     startedRef.current = true
     setPaused(false)
     if (!trackKey) return
@@ -333,6 +395,19 @@ export function FunnelClickToPlayVideo({
     // Solo la barra visual. Lo visto se mide con `video.played` en cada envío.
     const v = e.currentTarget
     if (vslBar && v.duration > 0) setFraction(vslBarFraction(v.currentTime / v.duration))
+    if (onSegundosReproducidos) {
+      const antes = ultimaPosicionRef.current
+      ultimaPosicionRef.current = v.currentTime
+      if (antes !== null && !v.paused) {
+        const suma = segundosDelAvance(antes, v.currentTime)
+        if (suma > 0) {
+          const previo = Math.floor(segundosRef.current)
+          segundosRef.current += suma
+          // Un aviso por segundo entero, no por cada `timeupdate` (~4 por segundo).
+          if (Math.floor(segundosRef.current) > previo) onSegundosReproducidos(segundosRef.current)
+        }
+      }
+    }
   }
   function handlePause() {
     setPaused(true)
@@ -340,6 +415,7 @@ export function FunnelClickToPlayVideo({
     flush(false)
   }
   function handleEnded() {
+    if (previaRef.current) return
     pararLatido()
     setPaused(true)
     if (vslBar) setFraction(1)
@@ -364,6 +440,7 @@ export function FunnelClickToPlayVideo({
       <video
         ref={videoRef}
         src={src}
+        poster={autoplaySilenciado ? poster : undefined}
         preload="none"
         playsInline
         controls={nativeControls}
@@ -371,7 +448,7 @@ export function FunnelClickToPlayVideo({
         disablePictureInPicture
         onLoadedMetadata={tracked ? handleLoadedMetadata : undefined}
         onPlaying={tracked || vslBar ? handlePlaying : undefined}
-        onTimeUpdate={tracked || vslBar ? handleTimeUpdate : undefined}
+        onTimeUpdate={tracked || vslBar || onSegundosReproducidos ? handleTimeUpdate : undefined}
         onPause={tracked || vslBar ? handlePause : undefined}
         onEnded={tracked || vslBar ? handleEnded : undefined}
         className="absolute inset-0 h-full w-full object-contain"
@@ -429,7 +506,24 @@ export function FunnelClickToPlayVideo({
         </button>
       )}
 
-      {!playing && (
+      {previa && !playing && (
+        <button
+          type="button"
+          onClick={escucharDesdeElPrincipio}
+          aria-label="Escuchar el video desde el principio"
+          data-hm-tag="video"
+          className="absolute inset-0 z-10 flex h-full w-full items-center justify-center bg-black/15"
+        >
+          <span className="flex items-center gap-2 rounded-full bg-[#00BF63] px-5 py-3 text-[15px] font-bold text-white shadow-lg sm:text-base">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="h-5 w-5">
+              <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4.03v8.05A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+            </svg>
+            Tocá para escucharlo
+          </span>
+        </button>
+      )}
+
+      {!playing && !previa && (
         <button
           type="button"
           onClick={handlePlayClick}

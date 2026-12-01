@@ -215,7 +215,8 @@ async function primerWhatsappDeTasacion(p: Record<string, unknown>): Promise<Res
   if (requerido(p, 'funnel') !== 'tasacion') return 'skipped'
 
   const plantilla = process.env.WHATSAPP_TEMPLATE_TASACION
-  if (!plantilla) return 'skipped' // todavía sin plantilla aprobada
+  // Un respaldo del video (sinVideo) sale aunque la variable se haya vaciado después del envío.
+  if (!plantilla && p.sinVideo !== true) return 'skipped' // todavía sin plantilla aprobada
 
   const phoneCrudo = texto(p, 'phone')
   if (!phoneCrudo) return 'skipped'
@@ -226,7 +227,12 @@ async function primerWhatsappDeTasacion(p: Record<string, unknown>): Promise<Res
   // veces: es un dato que no sirve. Se registra como 'skipped' y sigue.
   if (!destino) return 'skipped'
 
-  const primerNombre = requerido(p, 'nombre').trim().split(/\s+/)[0] ?? ''
+  // El respaldo tardío del video (sinVideo) rearma el payload y el nombre puede faltar: ahí se
+  // saluda sin nombre ("Hola qué tal, ¡recibimos…"). En el envío normal el nombre es obligatorio.
+  const sinVideo = p.sinVideo === true
+  const primerNombre = sinVideo
+    ? (texto(p, 'nombre')?.trim().split(/\s+/)[0] || 'qué tal')
+    : (requerido(p, 'nombre').trim().split(/\s+/)[0] ?? '')
 
   // El envío ya deja el mensaje en `whatsapp_messages` (ver `logOutbound` dentro
   // de `sendWhatsappTemplate`), así que acá no se registra nada a mano.
@@ -245,14 +251,53 @@ async function primerWhatsappDeTasacion(p: Record<string, unknown>): Promise<Res
   // el parámetro pelado ("Martín"): feo, pero honesto — y el Inbox lo rearma
   // retroactivamente en cuanto se corre `scripts/sincronizar-cuerpos-plantillas.ts`.
   const { sendWhatsappTemplate } = await import('@/lib/integrations/whatsapp/core')
-  const r = await sendWhatsappTemplate({
-    to: destino,
-    templateName: plantilla,
-    languageCode: process.env.WHATSAPP_TEMPLATE_TASACION_LANG ?? 'es_AR',
-    bodyParams: [primerNombre],
-    origen: 'landing',
-    aiGenerated: true,
-  })
+  const mandar = (templateName: string, bodyParams: string[], urlButtonParam?: string) =>
+    sendWhatsappTemplate({
+      to: destino,
+      templateName,
+      languageCode: process.env.WHATSAPP_TEMPLATE_TASACION_LANG ?? 'es_AR',
+      bodyParams,
+      ...(urlButtonParam ? { urlButtonParam } : {}),
+      origen: 'landing',
+      aiGenerated: true,
+    })
+
+  // VIDEO DE BIENVENIDA (change tasacion-video-bienvenida, D3). Con una plantilla con video, el
+  // mensaje lleva el enlace personal (`inmodf.com.ar/t/<código>`) en el cuerpo y en el botón.
+  // Nadie se queda sin primer mensaje: si el enlace no se puede crear, o si Meta rechaza la
+  // plantilla EN EL ENVÍO (132xxx: pausada, deshabilitada…), sale la de siempre en este mismo
+  // intento. Los frenos de marketing (131049/131050) no llegan acá: Meta los avisa minutos
+  // después por el webhook de estados (lib/video-bienvenida/respaldo.ts).
+  const v = await import('@/lib/video-bienvenida/plantillas')
+  let enlace: { codigo: string; url: string } | null = null
+  let r: Awaited<ReturnType<typeof sendWhatsappTemplate>>
+  if (sinVideo) {
+    // Meta frenó por marketing el mensaje con video de esta persona (ver respaldo.ts): va el de siempre.
+    r = await mandar(v.PLANTILLA_SIN_VIDEO, [primerNombre])
+  } else if (plantilla && v.esPlantillaConVideo(plantilla)) {
+    const contactId = texto(p, 'contactId')
+    const { obtenerOCrearEnlace } = await import('@/lib/video-bienvenida/enlaces')
+    enlace = contactId
+      ? await obtenerOCrearEnlace({ contactId, dealId: texto(p, 'dealId'), nombre: primerNombre || null, origen: 'whatsapp', creadoPor: null })
+      : null
+    const params = enlace ? v.parametrosDelEnvio(plantilla, primerNombre, enlace.url, enlace.codigo) : null
+    if (enlace && params) {
+      r = await mandar(plantilla, params.bodyParams, params.urlButtonParam)
+      if (!r.ok && !r.skipped && v.esRechazoDePlantilla(r.errorCode)) {
+        const log = v.esErrorDeParametros(r.errorCode) ? console.error : console.warn
+        log(`[funnel-jobs] Meta rechazó ${plantilla} (${r.errorCode}: ${r.error ?? ''}); sale ${v.PLANTILLA_SIN_VIDEO}`)
+        enlace = null
+        r = await mandar(v.PLANTILLA_SIN_VIDEO, [primerNombre])
+      }
+    } else {
+      console.warn(`[funnel-jobs] sin enlace del video de bienvenida (contacto ${contactId ?? 'ausente'}); sale ${v.PLANTILLA_SIN_VIDEO}`)
+      enlace = null
+      r = await mandar(v.PLANTILLA_SIN_VIDEO, [primerNombre])
+    }
+  } else {
+    // `plantilla` vacía solo llega acá con sinVideo, que ya salió arriba.
+    r = await mandar(plantilla ?? v.PLANTILLA_SIN_VIDEO, [primerNombre])
+  }
   // Modo prueba / sin credenciales: no salió nada, y decirlo es información.
   if (r.skipped) return 'skipped'
   if (!r.ok) {
@@ -268,6 +313,17 @@ async function primerWhatsappDeTasacion(p: Record<string, unknown>): Promise<Res
     throw new Error(
       `${marca}WhatsApp: ${r.error ?? 'error desconocido'}${Number.isFinite(codigo) ? ` (código ${codigo})` : ''}`,
     )
+  }
+
+  // Enlace enviado: best-effort (marcarEnviado nunca lanza). Si esto hiciera fallar el trabajo,
+  // la cola lo reintentaría y la persona recibiría el WhatsApp dos veces.
+  if (enlace) {
+    try {
+      const { marcarEnviado } = await import('@/lib/video-bienvenida/enlaces')
+      await marcarEnviado(enlace.codigo, r.messageId ?? null, texto(p, 'dealId'))
+    } catch (e) {
+      console.warn('[funnel-jobs] no se pudo marcar el enlace del video como enviado', e)
+    }
   }
 
   // ESTA MARCA ES LO QUE HACE QUE LA CONVERSACIÓN SEA "DE TASACIÓN".

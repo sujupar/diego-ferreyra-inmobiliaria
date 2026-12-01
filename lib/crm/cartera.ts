@@ -2,6 +2,7 @@
 // sin base y sin reloj propio (`ahora` llega por parámetro). El servidor arma las filas con
 // esto y el navegador solo filtra, agrupa y ordena (D4): así la ficha, el CRM, Contactos y
 // (más adelante) el Inicio dicen lo mismo de la misma persona.
+import type { MarcaVideo } from '@/lib/video-bienvenida/marca'
 import { direccionReal } from './direccion-real'
 import type { IntentoDeCadencia } from './cadencia'
 import { enQueLlamada, type EnQueLlamada } from './en-que-llamada'
@@ -115,6 +116,8 @@ export interface FilaCartera {
   tasacion: TasacionDeFila | null
   /** En qué llamada va (crm-en-que-llamada-va D1), de las llamadas y WhatsApp registrados; null: no se leyeron (vista del asesor, Inicio). */
   llamadas: EnQueLlamada | 'error' | null
+  /** Video de bienvenida (tasacion-video-bienvenida, D6): solo en solicitudes; ausente = sin marca. */
+  video?: MarcaVideo | null
 }
 
 /**
