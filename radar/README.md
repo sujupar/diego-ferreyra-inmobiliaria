@@ -115,7 +115,7 @@ node --import tsx radar/cli.ts desinstalar           # saca la programación; no
 completo (con devDependencies: `playwright-core` lo es), crea `~/.radar-referencias/.env`
 si falta (solo `NEXT_PUBLIC_SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`, copiadas del
 `.env.local` del checkout, modo 600) y carga el job `ar.inmodf.radar-referencias`
-(todos los días 8:00; si la Mac dormía, launchd lo dispara al despertar; `yaCorrioHoy` evita la doble).
+(cada hora de 8 a 20: si a las 8 la Mac dormía o no había red, la hora siguiente reintenta; `yaCorrioHoy` cierra el día tras una corrida ok/parcial/frenada o 3 errores, y `arranque.ts` sale sin abrir corrida en un despertar a medias o sin internet).
 
 - La rama que sigue el clon está en `~/.radar-referencias/rama`; `correr-diario.sh` hace
   `git fetch` + `merge --ff-only` de esa rama antes de correr, y `npm ci` solo si cambió `package-lock.json`.

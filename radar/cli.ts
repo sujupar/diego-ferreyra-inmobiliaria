@@ -21,6 +21,7 @@ import { abrirContexto, pausa, RUTA_BASE, RUTA_PERFIL, tieneSesion } from './ins
 import { sanearMuestra } from './instagram/sanear'
 import { correr, type OpcionesCorrida } from './correr'
 import { diaBA } from './db'
+import { leerEstadoEquipo, motivoParaNoArrancar } from './arranque'
 import { ETIQUETA, extraerEnvRadar, parseRama, renderPlist } from './launchd/plist'
 
 const DIR_FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'instagram', 'fixtures')
@@ -156,6 +157,11 @@ async function correrComando(args: string[]): Promise<void> {
     console.log(`[radar] topes de prueba: ${prueba} cuentas, 3 clasificaciones, 2 términos`)
   }
   console.log(`[radar] corrida ${opts.seco ? 'EN SECO ' : ''}v${opts.version} — log en ${archivo}`)
+  const motivo = motivoParaNoArrancar(await leerEstadoEquipo(process.env.NEXT_PUBLIC_SUPABASE_URL))
+  if (motivo) {
+    console.log(`[radar] no arranco: ${motivo}`)
+    return
+  }
   const r = await correr(opts)
   console.log(`[radar] resultado: ${r.estado}, ${r.publicadas} publicadas`)
   if (r.estado === 'error' || r.estado === 'frenada_por_instagram') process.exitCode = 1

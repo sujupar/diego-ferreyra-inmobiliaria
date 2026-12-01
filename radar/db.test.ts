@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { configDesdeFilas, cuentaComoVisto, cuentasParaRevisar, diaBA, DIAS_REINTENTO_ERROR, marcarVisto, semanaPublicada, vistos, ordenarCuentas, rotarBusquedas, soloMetricas, upsertVideoRef, yaCorrioHoy, type CuentaARevisar } from './db'
+import { configDesdeFilas, cuentaComoVisto, cuentasParaRevisar, diaBA, DIAS_REINTENTO_ERROR, marcarVisto, semanaPublicada, vistos, ordenarCuentas, rotarBusquedas, soloMetricas, upsertVideoRef, terminadoHoy, yaCorrioHoy, type CuentaARevisar } from './db'
 
 describe('diaBA', () => {
   it('usa el día de Buenos Aires, no el UTC', () => {
@@ -106,10 +106,32 @@ describe('upsertVideoRef', () => {
 describe('yaCorrioHoy', () => {
   it('compara contra el día de Buenos Aires', async () => {
     // Corrida a las 23:00 del 27 en BA (02:00 UTC del 28); "ahora" es el 28 a la mañana en BA.
-    const { sb } = sbFalso({ select: [{ inicio: '2026-11-28T02:00:00Z' }] })
+    const { sb } = sbFalso({ select: [{ estado: 'ok', inicio: '2026-11-28T02:00:00Z' }] })
     expect(await yaCorrioHoy(new Date('2026-11-28T12:00:00Z'), sb)).toBe(false)
-    const { sb: sb2 } = sbFalso({ select: [{ inicio: '2026-11-28T11:00:00Z' }] })
+    const { sb: sb2 } = sbFalso({ select: [{ estado: 'ok', inicio: '2026-11-28T11:00:00Z' }] })
     expect(await yaCorrioHoy(new Date('2026-11-28T12:00:00Z'), sb2)).toBe(true)
+  })
+  it('lee solo las corridas desde la medianoche de Buenos Aires', async () => {
+    const { sb, ops } = sbFalso({ select: [] })
+    await yaCorrioHoy(new Date('2026-11-28T12:00:00Z'), sb)
+    expect(ops.find((o) => o.op === 'gte')?.args).toEqual(['inicio', '2026-11-28T03:00:00.000Z'])
+  })
+})
+
+describe('terminadoHoy (los reintentos de cada hora)', () => {
+  it('una corrida ok, parcial o frenada por Instagram cierra el día', () => {
+    expect(terminadoHoy(['error', 'ok'])).toBe(true)
+    expect(terminadoHoy(['parcial'])).toBe(true)
+    // Si Instagram frenó, reintentar cada hora sería insistirle: se espera a mañana.
+    expect(terminadoHoy(['frenada_por_instagram'])).toBe(true)
+  })
+  it('con errores sueltos se reintenta, hasta 3 por día', () => {
+    expect(terminadoHoy([])).toBe(false)
+    expect(terminadoHoy(['error', 'error'])).toBe(false)
+    expect(terminadoHoy(['error', 'error', 'error'])).toBe(true)
+  })
+  it('una corrida que quedó "corriendo" (proceso muerto) no frena el reintento', () => {
+    expect(terminadoHoy(['corriendo'])).toBe(false)
   })
 })
 
