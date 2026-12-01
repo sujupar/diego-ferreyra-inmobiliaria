@@ -56,6 +56,7 @@ export default defineConfig({
       // crm-llamadas-coordinacion
       'lib/metrics/acceso-metricas.test.ts',
       'app/api/metrics/llamadas/**/*.test.ts',
+      'app/api/marketing/reports/route.test.ts',
       'components/metrics/llamadas/**/*.test.tsx',
       'components/metrics/tablero/SeccionLlamadas.test.tsx',
       'app/*/metrics/page.test.tsx',
