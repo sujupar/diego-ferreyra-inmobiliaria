@@ -32,11 +32,11 @@ export const td = 'py-1.5 px-2'
 export const tdR = 'py-1.5 px-2 text-right whitespace-nowrap'
 
 /** Una sección numerada, como en el documento de la reunión. */
-export function Seccion({ n, titulo, fuente, children }: { n: number; titulo: string; fuente?: string; children: ReactNode }) {
+export function Seccion({ n, titulo, fuente, children }: { n?: number; titulo: string; fuente?: string; children: ReactNode }) {
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold flex items-baseline gap-2">
-        <span className="text-sm font-bold text-primary">{n}</span>{titulo}{fuente && <DeDondeSale texto={fuente} />}
+        {n != null && <span className="text-sm font-bold text-primary">{n}</span>}{titulo}{fuente && <DeDondeSale texto={fuente} />}
       </h2>
       {children}
     </section>

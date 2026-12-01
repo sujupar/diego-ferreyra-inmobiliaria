@@ -53,6 +53,12 @@ export default defineConfig({
       // 6.6: el menú, la barra superior y la de abajo marcan la sección de origen de la ficha.
       'components/nav/**/*.test.tsx',
       'components/dashboard/Topbar.test.tsx',
+      // crm-llamadas-coordinacion
+      'lib/metrics/acceso-metricas.test.ts',
+      'app/api/metrics/llamadas/**/*.test.ts',
+      'components/metrics/llamadas/**/*.test.tsx',
+      'components/metrics/tablero/SeccionLlamadas.test.tsx',
+      'app/*/metrics/page.test.tsx',
     ],
     exclude: ['**/node_modules/**', '.next', '.netlify', '**/.claude/worktrees/**'],
   },
