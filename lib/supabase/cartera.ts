@@ -315,7 +315,6 @@ function asesoresDe(filas: { asesor: AsesorDeLista | null }[]): AsesorDeLista[] 
   return [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
 }
 
-/** Último contacto por persona, por la RPC paginada (los ids van en el cuerpo, no en la URL). */
 /**
  * Llamadas y WhatsApp no anulados de las Solicitudes de la vista, por proceso (`deal_id`, como
  * `intentosNoAnulados` de la cadencia), en tandas de 100 ids en paralelo (crm-en-que-llamada-va
@@ -375,6 +374,7 @@ async function leerIntentos(cliente: SupabaseClient, procesos: string[], senal: 
   }
 }
 
+/** Último contacto por persona, por la RPC paginada (los ids van en el cuerpo, no en la URL). */
 async function leerUltimos(
   cliente: SupabaseClient,
   contactos: string[],
