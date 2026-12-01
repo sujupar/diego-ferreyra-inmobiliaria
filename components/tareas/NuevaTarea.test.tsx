@@ -103,7 +103,7 @@ describe('NuevaTarea', () => {
 
   it('ayuda del aviso', () => {
     expect(ayudaDeAviso('2026-11-26', '10:30', false)).toBe('Avisa en la campanita el jue 26 nov a las 10:30.')
-    expect(ayudaDeAviso('2026-11-26', '', true)).toBe('Avisa en la campanita el jue 26 nov desde las 9:00.')
+    expect(ayudaDeAviso('2026-11-26', '', true)).toBe('Avisa en la campanita el jue 26 nov desde las 10:00.')
   })
 })
 

@@ -225,11 +225,13 @@ describe('textoToastPerdido', () => {
 })
 
 describe('vencimientoEnHistorial (crm-cadencia-paula)', () => {
-  it('futura: relativa; pasada: día y hora exactos; sin hora: 9:00', async () => {
+  it('futura: relativa; pasada: día y hora exactos; sin hora: todo el día', async () => {
     const { vencimientoEnHistorial } = await import('./formato-fecha')
     expect(vencimientoEnHistorial('2026-11-26', '10:00:00', ahora)).toBe('mañana 10:00')
     expect(vencimientoEnHistorial('2026-11-25', '09:40:00', ahora)).toBe('mié 25 nov, 9:40')
-    expect(vencimientoEnHistorial('2026-11-24', null, ahora)).toBe('mar 24 nov, 9:00')
+    expect(vencimientoEnHistorial('2026-11-24', null, ahora)).toBe('mar 24 nov, todo el día')
+    expect(vencimientoEnHistorial('2026-11-25', null, ahora)).toBe('hoy, todo el día')
+    expect(vencimientoEnHistorial('2026-11-26', null, ahora)).toBe('mañana, todo el día')
   })
   it('"para ahora" también con el reloj del navegador unos segundos atrás', () => {
     const atrasado = new Date(ahora.getTime() - 20_000) // 9:59:40

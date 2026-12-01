@@ -3,9 +3,9 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { CalendarClock, Clock, Sunrise } from 'lucide-react'
-import { diaCorto, textoVencimiento } from '@/lib/crm/formato-fecha'
+import { diaCorto, horaCorta, textoVencimiento } from '@/lib/crm/formato-fecha'
 import { enArgentina } from '@/lib/crm/horario-laboral'
-import { enUnaHora, mananaALas9, validarMomento } from '@/lib/tareas/agenda'
+import { enUnaHora, HORA_AVISO_TODO_EL_DIA, mananaALas10, validarMomento } from '@/lib/tareas/agenda'
 import { cn } from '@/lib/utils'
 import { OpcionGrande } from '@/components/crm/ui/OpcionGrande'
 import { ALTO_CONTROL, LETRA_CAMPO } from '@/components/crm/ui/medidas'
@@ -24,7 +24,7 @@ export interface TareaAPosponer {
   vencimiento: string
 }
 
-/** "hoy 11:45" / "mañana 9:00" / "jue 26 nov, 9:00": el texto de vencimiento, en minúscula si empieza con Hoy o Mañana. */
+/** "hoy 11:45" / "mañana 10:00" / "jue 26 nov, 10:00": el texto de vencimiento, en minúscula si empieza con Hoy o Mañana. */
 export function cuandoQueda(fecha: string, hora: string, ahora: Date): string {
   const t = textoVencimiento({ due_date: fecha, due_time: hora }, ahora).texto
   return /^(Hoy|Mañana)/.test(t) ? t[0].toLowerCase() + t.slice(1) : t
@@ -47,13 +47,13 @@ export function HojaPosponer({
 }) {
   const [eligiendo, setEligiendo] = useState(false)
   const [dia, setDia] = useState('')
-  const [hora, setHora] = useState('09:00')
+  const [hora, setHora] = useState(HORA_AVISO_TODO_EL_DIA)
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
   const ahora = reloj()
   const sinFecha = !tarea?.due_date
   const unaHora = enUnaHora(ahora)
-  const manana = mananaALas9(ahora)
+  const manana = mananaALas10(ahora)
 
   const cerrar = () => {
     setEligiendo(false)
@@ -89,7 +89,7 @@ export function HojaPosponer({
 
   const abrirElegir = () => {
     setDia(manana.fecha)
-    setHora('09:00')
+    setHora(HORA_AVISO_TODO_EL_DIA)
     setError(null)
     setEligiendo(true)
   }
@@ -128,7 +128,7 @@ export function HojaPosponer({
           En 1 hora
         </OpcionGrande>
         <OpcionGrande Icono={Sunrise} disabled={guardando} onClick={() => void guardar(manana.fecha, manana.hora)} extra={<span className="text-xs text-texto-suave">{diaCorto(manana.fecha)}</span>}>
-          Mañana a las 9:00
+          Mañana a las {horaCorta(HORA_AVISO_TODO_EL_DIA)}
         </OpcionGrande>
         <OpcionGrande Icono={CalendarClock} presionada={eligiendo} disabled={guardando} onClick={abrirElegir} extra={<span className="text-xs text-texto-suave">Vos decidís cuándo</span>}>
           Elegir día y hora

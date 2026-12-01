@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { FileText, ListChecks, MapPin, MessageCircle, Phone, type LucideIcon } from 'lucide-react'
 import { diaCorto, horaCorta } from '@/lib/crm/formato-fecha'
 import { enArgentina } from '@/lib/crm/horario-laboral'
-import { CANAL_DE_TIPO, grupoDeTarea, NOMBRE_TIPO, TIPOS_TAREA, validarMomento, type TipoTarea } from '@/lib/tareas/agenda'
+import { CANAL_DE_TIPO, grupoDeTarea, NOMBRE_TIPO, TIPOS_TAREA, validarMomento, HORA_AVISO_TODO_EL_DIA, type TipoTarea } from '@/lib/tareas/agenda'
 import { MAX_TITULO } from '@/lib/tasks/validate-task-input'
 import { cn } from '@/lib/utils'
 import { ALTO_CONTROL, LETRA_CAMPO } from '@/components/crm/ui/medidas'
@@ -45,7 +45,7 @@ function proximaHoraEnPunto(ahora: Date): { fecha: string; hora: string } {
 
 export function ayudaDeAviso(dia: string, hora: string, todoElDia: boolean): string {
   if (!dia) return 'Sin día queda en «Sin fecha» y no avisa en la campanita.'
-  if (todoElDia || !hora) return `Avisa en la campanita el ${diaCorto(dia)} desde las 9:00.`
+  if (todoElDia || !hora) return `Avisa en la campanita el ${diaCorto(dia)} desde las ${horaCorta(HORA_AVISO_TODO_EL_DIA)}.`
   return `Avisa en la campanita el ${diaCorto(dia)} a las ${horaCorta(hora)}.`
 }
 
@@ -223,7 +223,7 @@ export function NuevaTarea({
         <input type="checkbox" className="mt-0.5 size-5" checked={todoElDia} disabled={!dia} onChange={(e) => setTodoElDia(e.target.checked)} />
         <span>
           Todo el día
-          <span className="block text-xs text-texto-suave">Sin hora. Avisa desde las 9:00.</span>
+          <span className="block text-xs text-texto-suave">Sin hora. Avisa desde las {horaCorta(HORA_AVISO_TODO_EL_DIA)}.</span>
         </span>
       </label>
       <p className="text-xs text-texto-suave" data-ayuda>

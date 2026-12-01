@@ -72,13 +72,14 @@ export function grupoDeTarea(t: ConFecha, ahora: Date): GrupoTarea {
 }
 
 /**
- * Desde qué hora suena una tarea "todo el día". NO es el horario de la coordinación (10 a
- * 14): avisa desde las 9:00, como dice la spec de avisos y "Nueva tarea" (crm-cadencia-paula,
- * auditoría 2).
+ * Desde qué hora suena una tarea "todo el día", de cualquier persona. Es la hora en que
+ * arranca la coordinación (dueño, 2026-12-01, crm-recordatorios-diez), pero es OTRA decisión
+ * que `HORARIO_LABORAL.inicio`: por eso es su propia constante. También la usan "Mañana a las
+ * 10:00" de Posponer, "Nueva tarea" y la línea de tiempo.
  */
-export const HORA_AVISO_TODO_EL_DIA = '09:00'
+export const HORA_AVISO_TODO_EL_DIA = '10:00'
 
-/** El instante desde el que la tarea suena: su hora, o las 9:00 de su día si es de todo el día. */
+/** El instante desde el que la tarea suena: su hora, o las 10:00 de su día si es de todo el día. */
 export function momentoDeAviso(t: ConFecha): Date | null {
   if (!t.due_date) return null
   try {
@@ -110,10 +111,10 @@ export function enUnaHora(ahora: Date): { fecha: string; hora: string } {
   return partes(new Date(t))
 }
 
-/** El día de calendario siguiente a las 9:00 (no el hábil: es lo que dice la opción). */
-export function mananaALas9(ahora: Date): { fecha: string; hora: string } {
+/** El día de calendario siguiente a las 10:00 (no el hábil: es lo que dice la opción). */
+export function mananaALas10(ahora: Date): { fecha: string; hora: string } {
   const hoy = instanteDesdeAR(enArgentina(ahora).fecha, '12:00')
-  return { fecha: enArgentina(new Date(hoy.getTime() + 24 * 60 * 60_000)).fecha, hora: '09:00' }
+  return { fecha: enArgentina(new Date(hoy.getTime() + 24 * 60 * 60_000)).fecha, hora: HORA_AVISO_TODO_EL_DIA }
 }
 
 export function validarMomento(fecha: string, hora: string, ahora: Date): string | null {

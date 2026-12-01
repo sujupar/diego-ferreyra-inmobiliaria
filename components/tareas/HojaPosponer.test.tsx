@@ -33,19 +33,20 @@ describe('HojaPosponer', () => {
     expect(pedidos[1]).toEqual({ action: 'posponer', deshacer: true, due_date: '2026-11-20', due_time: null, desde_fecha: '2026-11-24', desde_hora: '11:45' })
   })
 
-  it('sin fecha se llama "Poner fecha"; mañana a las 9:00 → "Queda para mañana 9:00"', async () => {
+  it('sin fecha se llama "Poner fecha"; mañana a las 10:00 → "Queda para mañana 10:00"', async () => {
     red()
     render(<HojaPosponer tarea={{ ...tarea, due_date: null, vencimiento: 'Sin fecha' }} onCerrar={() => {}} onHecho={() => {}} reloj={RELOJ} />)
     expect(screen.getByText('Poner fecha')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Mañana a las 9:00/ }))
-    await waitFor(() => expect(toastes.toast).toHaveBeenCalledWith('Queda para mañana 9:00', expect.anything()))
-    expect(pedidos[0]).toMatchObject({ due_date: '2026-11-25', due_time: '09:00' })
+    fireEvent.click(screen.getByRole('button', { name: /Mañana a las 10:00/ }))
+    await waitFor(() => expect(toastes.toast).toHaveBeenCalledWith('Queda para mañana 10:00', expect.anything()))
+    expect(pedidos[0]).toMatchObject({ due_date: '2026-11-25', due_time: '10:00' })
   })
 
   it('elegir día y hora: un momento pasado da error y no se manda', () => {
     red()
     render(<HojaPosponer tarea={tarea} onCerrar={() => {}} onHecho={() => {}} reloj={RELOJ} />)
     fireEvent.click(screen.getByRole('button', { name: /Elegir día y hora/ }))
+    expect(screen.getByLabelText('Hora')).toHaveValue('10:00')
     fireEvent.change(screen.getByLabelText('Día'), { target: { value: '2026-11-24' } })
     fireEvent.change(screen.getByLabelText('Hora'), { target: { value: '09:00' } })
     fireEvent.click(screen.getByRole('button', { name: '✓ Guardar' }))
