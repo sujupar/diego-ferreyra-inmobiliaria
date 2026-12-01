@@ -26,12 +26,14 @@ export async function POST(request: Request): Promise<Response> {
     return NextResponse.json({ error: 'No tenés permiso para enviar el reporte.' }, { status: 403 })
   }
   try {
-    const crudo: unknown = await request.json().catch(() => ({}))
+    // Un cuerpo ilegible NO cae al reporte diario por defecto (revisión de código 2).
+    const crudo: unknown = await request.json().catch(() => null)
     if (!crudo || typeof crudo !== 'object' || Array.isArray(crudo)) {
       return NextResponse.json({ error: 'Pedido inválido.' }, { status: 400 })
     }
-    const body = crudo as { type?: FunnelReportType; dateFrom?: unknown; dateTo?: unknown }
-    const type: FunnelReportType = body.type || 'daily'
+    const body = crudo as { type?: unknown; dateFrom?: unknown; dateTo?: unknown }
+    // Sin `type`, diario (como siempre); un `type` presente tiene que ser válido ("" no es "daily").
+    const type = (body.type === undefined ? 'daily' : body.type) as FunnelReportType
 
     if (!VALID_TYPES.includes(type)) {
       return NextResponse.json({ error: 'Invalid report type' }, { status: 400 })
