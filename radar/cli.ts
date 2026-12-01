@@ -3,7 +3,7 @@
 //   node --import tsx radar/cli.ts login               → abre Chrome con ventana para iniciar sesión
 //   node --import tsx radar/cli.ts capturar <usuario>  → lee una cuenta, guarda muestras saneadas y resume
 //   node --import tsx radar/cli.ts correr [--seco] [--forzar] → la corrida diaria (log en ~/.radar-referencias/logs/)
-//   node --import tsx radar/cli.ts instalar [--rama X]  → clon propio + programación diaria 8:00 (launchd)
+//   node --import tsx radar/cli.ts instalar [--rama X]  → clon propio + programación diaria, cada hora de 8 a 20 hasta que corra (launchd)
 //   node --import tsx radar/cli.ts desinstalar          → saca la programación (no toca perfil ni .env)
 //
 // RADAR_TOPE_CUENTAS_PRUEBA=N (solo para probar en vivo): N cuentas, 3 clasificaciones y 2 términos.
@@ -232,7 +232,7 @@ function instalar(args: string[]): void {
   writeFileSync(RUTA_PLIST, renderPlist(plantilla, { home }))
   desprogramar()
   sh('launchctl', ['bootstrap', `gui/${uid()}`, RUTA_PLIST])
-  console.log(`Instalado: corre todos los días a las 8:00 desde ${app} (rama ${rama}).`)
+  console.log(`Instalado: corre todos los días desde las 8:00 (reintenta cada hora hasta las 20) desde ${app} (rama ${rama}).`)
   console.log(`Ver: launchctl print gui/${uid()}/${ETIQUETA}`)
 }
 
