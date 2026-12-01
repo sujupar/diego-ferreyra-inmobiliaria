@@ -16,18 +16,9 @@ import type { FilaCartera, FiltrosCartera } from '@/lib/crm/cartera'
 import type { Vista } from '@/lib/crm/cartera-vista'
 import { datoAsesor, datoProximo, hrefDeFila, iniciales, miles, NOMBRE_ORIGEN, subtituloDeFila } from '@/lib/crm/cartera-pantalla'
 import { armarTablero, numerosDeArriba, TARJETAS_POR_VEZ, tiempoDeLaTarjeta, type ColumnaTablero, type NumeroDeArriba } from '@/lib/crm/cartera-tablero'
+import { colorDeEtapa } from '@/lib/crm/color-etapa'
 import { NOMBRE_ETAPA, type EtapaCRM } from '@/lib/crm/etapas'
 import { cn } from '@/lib/utils'
-
-/** El color de la rayita de cada columna (maqueta). Solo decora: el nombre va siempre escrito. */
-const COLOR_ETAPA: Partial<Record<EtapaCRM, string>> = {
-  solicitud: 'bg-[#2342A8]',
-  coordinada: 'bg-[#2F6FD6]',
-  no_realizada: 'bg-[#9AA3B2]',
-  realizada: 'bg-[#3A8F7C]',
-  entregada: 'bg-[#6A5BC7]',
-  seguimiento: 'bg-[#B07A1E]',
-}
 
 const TOCABLE = 'min-h-11 md:raton:min-h-9'
 
@@ -196,7 +187,7 @@ function BotonMover({ fila }: { fila: FilaCartera }) {
 function Tarjeta({ fila, ahora, volver, conAsesor, asa, fantasma, sinControles }: { fila: FilaCartera; ahora: Date; volver: string; conAsesor: boolean; asa?: React.ReactNode; fantasma?: boolean; sinControles?: boolean }) {
   const tiempo = tiempoDeLaTarjeta(fila, ahora)
   const asesor = datoAsesor(fila)
-  const sub = subtituloDeFila(fila, 'cartera')
+  const sub = subtituloDeFila(fila, 'cartera', { conOrigen: false })
   const idPaso = useId()
   return (
     <div
@@ -308,7 +299,7 @@ function Columna({
         {NOMBRE_ETAPA[col.etapa]}
         <span className="rounded-full bg-muted px-2 text-xs font-normal text-texto-suave">{miles(col.total)}</span>
       </h2>
-      <span aria-hidden className={cn('h-[3px] rounded-full', COLOR_ETAPA[col.etapa] ?? 'bg-border')} />
+      <span aria-hidden className={cn('h-[3px] rounded-full', colorDeEtapa(col.etapa))} />
       {col.tarjetas.length === 0 && col.trabados.length === 0 && <p className="px-1 text-xs text-texto-suave">Nada en esta etapa.</p>}
       <ul className="flex flex-col gap-2">
         {col.tarjetas.slice(0, cuantas).map((f) => (

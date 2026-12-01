@@ -172,6 +172,24 @@ export function haceCuanto(at: string, ahora: Date): string {
   return `hace ${dias} días`
 }
 
+/**
+ * Cuándo entró un proceso (crm-lista-retoque, design.md D2), en hora argentina: "hoy 10:12",
+ * "ayer 18:40", "hace 3 días" hasta los 6 días, y desde los 7 la fecha ("24 nov"; con el año
+ * si no es el actual: "3 mar 2025"). Un instante futuro (relojes desfasados) es "recién".
+ */
+export function cuandoEntro(instante: string, ahora: Date): string {
+  const d = aInstante(instante)
+  if (!d) return ''
+  if (d.getTime() > ahora.getTime()) return 'recién'
+  const ar = enArgentina(d)
+  const dias = diasDeCalendarioEntre(d, ahora)
+  if (dias === 0) return `hoy ${horaCorta(ar.hora)}`
+  if (dias === 1) return `ayer ${horaCorta(ar.hora)}`
+  if (dias < 7) return `hace ${dias} días`
+  const fecha = `${Number(ar.fecha.slice(8, 10))} ${MESES[Number(ar.fecha.slice(5, 7)) - 1]}`
+  return ar.fecha.slice(0, 4) === enArgentina(ahora).fecha.slice(0, 4) ? fecha : `${fecha} ${ar.fecha.slice(0, 4)}`
+}
+
 /** '28 min' | '16 h 20 min' | '2 días 18 h' (con días, sin minutos). Negativo → '0 min'. */
 export function duracion(minutos: number): string {
   const m = Math.max(0, Math.floor(minutos))

@@ -19,7 +19,7 @@ import {
 import { etapasDeVista } from './cartera-pantalla'
 import type { Vista } from './cartera-vista'
 import { ETAPAS_EMBUDO, type EtapaCRM } from './etapas'
-import { fechaRelativa, haceCuanto } from './formato-fecha'
+import { cuandoEntro, haceCuanto } from './formato-fecha'
 
 type TipoVista = Vista['tipo']
 
@@ -96,7 +96,7 @@ export function armarTablero(
 
 /** El dato de tiempo de la tarjeta. `null` si el último contacto no se pudo leer. */
 export function tiempoDeLaTarjeta(f: FilaCartera, ahora: Date): string | null {
-  if (f.etapa === 'solicitud') return `Entró ${fechaRelativa(f.creadoEn, ahora)}`
+  if (f.etapa === 'solicitud') return `Entró ${cuandoEntro(f.creadoEn, ahora) || '—'}`
   if (f.ultimoContacto === 'error') return null
   if (!f.ultimoContacto) return 'Sin contacto registrado'
   return `Último contacto ${haceCuanto(f.ultimoContacto.at, ahora)}`

@@ -2,11 +2,14 @@
 // (crm-cartera-por-rol, design.md D5 y D8). Puro: los componentes de `components/crm/cartera`
 // solo DIBUJAN lo que devuelve esto, así la fila del CRM, la de Contactos y la sonda de
 // render (`scripts/cartera.probe.tsx`) dicen exactamente lo mismo de la misma persona.
+import { direccionReal } from './direccion-real'
 import { sinAsesor, sinMovimiento, type FilaComun, type FiltrosCartera } from './cartera'
 import { ETAPAS_EMBUDO, ETAPAS_FUERA_DEL_EMBUDO, NOMBRE_ETAPA, type EtapaCRM } from './etapas'
 import { diaCorto, fechaExacta, haceCuanto, horaCorta, textoVencimiento, type EstadoVencimiento } from './formato-fecha'
 import { diasDeCalendarioEntre, enArgentina, instanteDesdeAR } from './horario-laboral'
 import { INICIO_REGISTRO_CONTACTOS, textoQueFue } from './ultimo-contacto'
+
+export { direccionReal }
 
 export const NOMBRE_ORIGEN: Record<string, string> = {
   embudo: 'Embudo',
@@ -183,9 +186,16 @@ export function lineaTasacion(f: FilaComun, o: { conAsesor: boolean }, ahora: Da
 }
 
 /** Renglón debajo del nombre: propiedad y dirección (CRM) o teléfono y propiedad (Contactos). */
-export function subtituloDeFila(f: FilaComun, lista: 'cartera' | 'contactos'): string {
-  const partes = lista === 'cartera' ? [f.propiedad, f.direccion] : [f.telefono, f.propiedad || f.direccion]
-  return partes.filter((x): x is string => !!x && !!x.trim()).join(' · ')
+/**
+ * El renglón de abajo del nombre. En la lista, si no queda nada que decir de la propiedad,
+ * dice el origen; la tarjeta del tablero pasa `conOrigen: false` porque ya lo muestra aparte.
+ */
+export function subtituloDeFila(f: FilaComun, lista: 'cartera' | 'contactos', { conOrigen = true }: { conOrigen?: boolean } = {}): string {
+  const direccion = direccionReal(f.direccion)
+  const partes = lista === 'cartera' ? [f.propiedad, direccion] : [f.telefono, f.propiedad || direccion]
+  const texto = partes.filter((x): x is string => !!x && !!x.trim()).join(' · ')
+  if (texto || lista !== 'cartera' || !conOrigen) return texto
+  return (f.origen && NOMBRE_ORIGEN[f.origen]) || ''
 }
 
 /**

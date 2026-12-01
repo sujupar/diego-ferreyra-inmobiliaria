@@ -94,8 +94,8 @@ describe('armarTablero', () => {
 
 describe('tiempo de la tarjeta', () => {
   it('Solicitud: cuándo entró; las demás: el último contacto', () => {
-    expect(tiempoDeLaTarjeta(fila({ creadoEn: ar('2026-12-02', '10:12') }), AHORA)).toBe('Entró hace 28 min')
-    expect(tiempoDeLaTarjeta(fila({ creadoEn: ar('2026-12-01', '10:12') }), AHORA)).toBe('Entró ayer')
+    expect(tiempoDeLaTarjeta(fila({ creadoEn: ar('2026-12-02', '10:12') }), AHORA)).toBe('Entró hoy 10:12')
+    expect(tiempoDeLaTarjeta(fila({ creadoEn: ar('2026-12-01', '10:12') }), AHORA)).toBe('Entró ayer 10:12')
     expect(tiempoDeLaTarjeta(fila({ etapa: 'seguimiento', ultimoContacto: { at: ar('2026-11-28', '10:00'), que: 'llamada', resultado: 'agendo' } }), AHORA)).toBe('Último contacto hace 4 días')
     expect(tiempoDeLaTarjeta(fila({ etapa: 'seguimiento', ultimoContacto: null }), AHORA)).toBe('Sin contacto registrado')
     expect(tiempoDeLaTarjeta(fila({ etapa: 'seguimiento', ultimoContacto: 'error' }), AHORA)).toBeNull()
