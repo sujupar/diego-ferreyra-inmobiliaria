@@ -108,7 +108,7 @@ describe('el tablero', () => {
   })
 
   it('número en error', () => {
-    montar(datosPrueba({ fuentes: { ultimoContacto: 'error', tareas: 'ok' }, filas: [filaPrueba({ ultimoContacto: 'error' })] }))
+    montar(datosPrueba({ fuentes: { ultimoContacto: 'error', tareas: 'ok', llamadas: 'ok' }, filas: [filaPrueba({ ultimoContacto: 'error' })] }))
     const n = document.querySelector('[data-numero="sin-contacto"]') as HTMLElement
     expect(n).toHaveTextContent('No se pudo contar')
     expect(within(n).getByRole('button', { name: /Reintentar/ })).toBeInTheDocument()

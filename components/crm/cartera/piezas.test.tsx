@@ -138,8 +138,8 @@ describe('FilaProceso', () => {
     expect(screen.getByText('Sin contacto registrado')).toBeInTheDocument()
     unmount()
     fila(filaPrueba({ etapa: 'descartado', abierto: false, ultimoContacto: null, cerradoEn: ar('2026-11-27', '10:00') }))
-    // Uno es el último contacto; el otro, el asesor que todavía no corresponde.
-    expect(screen.getAllByText('—')).toHaveLength(2)
+    // El último contacto, Llamadas (no es Solicitud) y el asesor que todavía no corresponde.
+    expect(screen.getAllByText('—')).toHaveLength(3)
     expect(screen.getByText('Descartado hace 5 días')).toBeInTheDocument()
   })
 
@@ -226,7 +226,7 @@ describe('FilaProceso', () => {
 describe('CabeceraFilas', () => {
   it('columnas del CRM, de Contactos y de cerrados', () => {
     const { container, rerender } = render(<CabeceraFilas modo="cartera" conAsesor cerrados={false} />)
-    expect(container).toHaveTextContent('Persona y propiedadEtapaPróximo pasoÚltimo contactoAsesorEntró')
+    expect(container).toHaveTextContent('Persona y propiedadEtapaPróximo pasoLlamadasÚltimo contactoAsesorEntró')
     rerender(<CabeceraFilas modo="contactos" conAsesor={false} cerrados />)
     expect(container).toHaveTextContent('PersonaProcesoCierre / próximo pasoÚltimo contacto')
     expect(container).not.toHaveTextContent('Entró')

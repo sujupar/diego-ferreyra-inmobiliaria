@@ -27,7 +27,7 @@ function fila(p: Partial<FilaCartera> = {}): FilaCartera {
     propiedad: '', direccion: '', etapa, abierto: !['captada', 'descartado'].includes(etapa), origen: 'embudo',
     asesor: null, creadoEn: ar('2026-12-01', '10:00'), cerradoEn: null, colega: false, anteriorAlRegistro: false,
     ultimoContacto: { at: ar('2026-12-01', '12:00'), que: 'llamada', resultado: 'no_atendio' },
-    proximo: null, tasacion: null, ...p,
+    proximo: null, tasacion: null, llamadas: { llamadas: 0, sinAtender: 0, whatsapp: false, ultimoResultado: null, anteriorAlRegistro: false }, ...p,
   }
 }
 const tarea = (fecha: string, hora: string, titulo = 'Llamada 2'): ProximoPaso => ({

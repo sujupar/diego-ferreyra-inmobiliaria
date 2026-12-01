@@ -47,6 +47,7 @@ import {
   metaDeGrupo,
   subtituloDe,
   TEXTO_ERROR_TAREAS,
+  TEXTO_ERROR_LLAMADAS,
   TEXTO_ERROR_ULTIMO,
   TEXTO_PERSONA_INVALIDA,
   TEXTO_TOPE,
@@ -424,6 +425,7 @@ export function VistaCartera(p: PropsVistaCartera) {
       <div ref={refLista} className="flex scroll-mt-4 flex-col gap-4">
         {datos.fuentes.ultimoContacto === 'error' && <AvisoFuente texto={TEXTO_ERROR_ULTIMO} alReintentar={p.alReintentar} />}
         {datos.fuentes.tareas === 'error' && <AvisoFuente texto={TEXTO_ERROR_TAREAS} alReintentar={p.alReintentar} />}
+        {datos.fuentes.llamadas === 'error' && <AvisoFuente texto={TEXTO_ERROR_LLAMADAS} alReintentar={p.alReintentar} />}
         {datos.truncado && <AvisoSuave texto={TEXTO_TOPE} />}
         {colegas > 0 && (
           <div className="flex items-center gap-2 text-[13px]" data-colegas>

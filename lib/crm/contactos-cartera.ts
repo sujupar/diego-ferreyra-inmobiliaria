@@ -16,7 +16,7 @@ import { estaAbierto, etapaCRM, type EtapaCRM } from './etapas'
 import { tareasVisiblesEnFicha } from './tareas-ficha'
 import { anteriorAlRegistro, type ContactoRegistrado } from './ultimo-contacto'
 
-export interface FilaContacto extends Omit<FilaCartera, 'id' | 'etapa' | 'abierto'> {
+export interface FilaContacto extends Omit<FilaCartera, 'id' | 'etapa' | 'abierto' | 'llamadas'> {
   id: string // contact id
   proceso: { id: string; etapa: EtapaCRM } | null
   conProcesoAbierto: boolean

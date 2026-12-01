@@ -50,6 +50,7 @@ function fila(p: Partial<FilaCartera> = {}): FilaCartera {
     ultimoContacto: { at: ar('2026-12-01', '12:00'), que: 'llamada', resultado: 'no_atendio' },
     proximo: null,
     tasacion: null,
+    llamadas: { llamadas: 0, sinAtender: 0, whatsapp: false, ultimoResultado: null, anteriorAlRegistro: false },
     ...p,
   }
 }
