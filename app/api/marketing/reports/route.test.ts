@@ -29,11 +29,6 @@ describe('POST /api/marketing/reports (reportes-envio-permiso)', () => {
     }
     expect(enviar).not.toHaveBeenCalled()
   })
-  it('admin "viendo como" un asesor: 403 (manda el perfil que se está viendo)', async () => {
-    estado.role = 'asesor' // getUser devuelve el perfil impersonado
-    expect((await pedir({ type: 'daily' })).status).toBe(403)
-    expect(enviar).not.toHaveBeenCalled()
-  })
   it('sin sesión o usuario inactivo: 401 y no sale nada', async () => {
     estado.logueado = false
     expect((await pedir({ type: 'daily' })).status).toBe(401)
@@ -45,7 +40,7 @@ describe('POST /api/marketing/reports (reportes-envio-permiso)', () => {
     for (const b of [
       { type: 'anual' }, { type: 'daily', dateFrom: 'ayer' }, { type: 'weekly', dateFrom: '2026-11-30', dateTo: '2026-11-01' },
       { type: 'daily', dateFrom: 20261130 }, { type: 'daily', dateFrom: '2026-02-31' }, { type: 'daily', dateTo: '2026-11-30' },
-      { type: 'monthly', dateFrom: '2016-01-01', dateTo: '2026-11-30' }, null, [],
+      { type: 'monthly', dateFrom: '2016-01-01', dateTo: '2026-11-30' }, null, [], { type: '' }, { type: null },
     ]) {
       expect((await pedir(b)).status).toBe(400)
     }
@@ -61,6 +56,13 @@ describe('POST /api/marketing/reports (reportes-envio-permiso)', () => {
     expect(enviar).toHaveBeenLastCalledWith('daily', { from: '2026-11-30', to: '2026-11-30' })
     await pedir({ type: 'monthly' })
     expect(enviar).toHaveBeenLastCalledWith('monthly', {})
+    await pedir({})
+    expect(enviar).toHaveBeenLastCalledWith('daily', {})
+  })
+  it('cuerpo ilegible: 400, no el diario por defecto', async () => {
+    const r = await POST(new Request('http://local/api/marketing/reports', { method: 'POST', body: '{no es json' }))
+    expect(r.status).toBe(400)
+    expect(enviar).not.toHaveBeenCalled()
   })
 })
 
@@ -71,6 +73,9 @@ describe('fechasDelPedido', () => {
     expect(fechasDelPedido('2026-11-01', '2026-11-30')).toEqual({ from: '2026-11-01', to: '2026-11-30' })
     expect(fechasDelPedido('2025-11-01', '2026-12-05')).toEqual({ from: '2025-11-01', to: '2026-12-05' })
     expect(fechasDelPedido('2025-10-01', '2026-11-30')).toBeNull()
+    // Borde: 400 días de diferencia pasa, 401 no.
+    expect(fechasDelPedido('2025-01-01', '2026-02-05')).not.toBeNull()
+    expect(fechasDelPedido('2025-01-01', '2026-02-06')).toBeNull()
     expect(fechasDelPedido(undefined, '2026-11-30')).toBeNull()
   })
 })

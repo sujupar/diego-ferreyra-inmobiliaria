@@ -59,15 +59,17 @@ export function SendTestReport() {
       })
       const data = await res.json()
 
-      if (data.success) {
+      // `skipped` va primero: cuando se omite el envío la función devuelve success:false
+      // (revisión de código 1).
+      if (data.skipped) {
+        setResult({ success: false, message: `Reporte ${type} no enviado: ${data.error ?? 'el envío está desactivado o sin destinatarios'}` })
+      } else if (data.success) {
         // La ruta devuelve destinatarios y período (las "campañas/etapas" que se leían acá nunca
         // existieron: siempre decía "0 campañas, 0 etapas"; reportes-envio-permiso).
         const n = data.report?.recipients?.length ?? 0
         setResult({
           success: true,
-          message: data.skipped
-            ? `Reporte ${type} no enviado: ${data.error ?? 'ya se había enviado o está desactivado'}`
-            : `Reporte ${type} enviado a ${n} ${n === 1 ? 'destinatario' : 'destinatarios'} · ${data.report?.date_from ?? ''} a ${data.report?.date_to ?? ''}`,
+          message: `Reporte ${type} enviado a ${n} ${n === 1 ? 'destinatario' : 'destinatarios'} · ${data.report?.date_from ?? ''} a ${data.report?.date_to ?? ''}`,
         })
       } else {
         setResult({ success: false, message: data.error || 'Error desconocido' })
