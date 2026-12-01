@@ -31,7 +31,12 @@ describe('parsearAnalisis', () => {
   it('tira si no es JSON', () => {
     expect(() => parsearAnalisis('no es json')).toThrow()
   })
-  for (const campo of ['tema', 'gancho', 'formato', 'por_que', 'comentarios_analisis', 'adaptacion_diego', 'transcripcion']) {
+  it('no exige transcripcion: la pone el sistema (whisper), el modelo puede omitirla', () => {
+    const o: Record<string, unknown> = { ...valido }
+    delete o.transcripcion
+    expect(parsearAnalisis(JSON.stringify(o)).transcripcion).toBe('')
+  })
+  for (const campo of ['tema', 'gancho', 'formato', 'por_que', 'comentarios_analisis', 'adaptacion_diego']) {
     it(`tira si falta ${campo}`, () => {
       const o: Record<string, unknown> = { ...valido }
       delete o[campo]

@@ -8,10 +8,14 @@ const tpl = readFileSync(join(__dirname, 'ar.inmodf.radar-referencias.plist.tpl'
 describe('renderPlist', () => {
   const xml = renderPlist(tpl, { home: '/Users/apple' })
   it('resuelve todos los marcadores', () => expect(xml).not.toMatch(/\{\{/))
-  it('programa las 8:00 sin correr al cargar', () => {
-    expect(xml).toMatch(/<key>Hour<\/key>\s*<integer>8<\/integer>/)
-    expect(xml).toMatch(/<key>Minute<\/key>\s*<integer>0<\/integer>/)
+  it('programa cada hora en punto de 8 a 20, sin correr al cargar', () => {
+    const horas = [...xml.matchAll(/<key>Hour<\/key>\s*<integer>(\d+)<\/integer>\s*<key>Minute<\/key>\s*<integer>0<\/integer>/g)].map((m) => Number(m[1]))
+    expect(horas).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
+    expect(xml).toMatch(/<key>StartCalendarInterval<\/key>\s*<array>/)
     expect(xml).toMatch(/<key>RunAtLoad<\/key>\s*<false\/>/)
+  })
+  it('corre con caffeinate para que la Mac no se duerma a mitad de camino', () => {
+    expect(xml).toMatch(/<string>\/usr\/bin\/caffeinate<\/string>\s*<string>-i<\/string>\s*<string>\/bin\/bash<\/string>/)
   })
   it('el PATH incluye homebrew y ~/.local/bin', () => {
     expect(xml).toContain('/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/Users/apple/.local/bin')

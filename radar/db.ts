@@ -159,16 +159,30 @@ export async function cerrarCorrida(
 }
 
 /** ¿Ya hubo hoy (día de Buenos Aires) una corrida que terminó bien o a medias? */
+/** Errores en el día a partir de los cuales se deja de reintentar hasta mañana. */
+export const MAX_ERRORES_POR_DIA = 3
+
+/**
+ * ¿Ya no hay que correr más hoy? launchd lo dispara cada hora de 8 a 20 para reintentar
+ * si la Mac dormía o falló la red; esto decide si ese disparo trabaja o sale.
+ * Cierra el día: una corrida ok/parcial, una frenada por Instagram (insistir cada hora
+ * sería peor) o 3 errores (no mandar un aviso por hora por la misma falla).
+ */
+export function terminadoHoy(estadosDeHoy: string[]): boolean {
+  if (estadosDeHoy.some((e) => e === 'ok' || e === 'parcial' || e === 'frenada_por_instagram')) return true
+  return estadosDeHoy.filter((e) => e === 'error').length >= MAX_ERRORES_POR_DIA
+}
+
+/** Medianoche de Buenos Aires (UTC−3, sin horario de verano) del día de `ahora`, en ISO UTC. */
+export function inicioDiaBA(ahora: Date): string {
+  return new Date(`${diaBA(ahora)}T00:00:00-03:00`).toISOString()
+}
+
 export async function yaCorrioHoy(ahora: Date = new Date(), sb: SupabaseClient = sb0()): Promise<boolean> {
-  const { data, error } = await sb
-    .from('radar_corridas')
-    .select('inicio')
-    .in('estado', ['ok', 'parcial'])
-    .order('inicio', { ascending: false })
-    .limit(1)
+  const { data, error } = await sb.from('radar_corridas').select('estado, inicio').gte('inicio', inicioDiaBA(ahora))
   falla('no se pudo leer radar_corridas', error)
-  const ultima = (data ?? [])[0] as { inicio: string } | undefined
-  return !!ultima && diaBA(new Date(ultima.inicio)) === diaBA(ahora)
+  const deHoy = ((data ?? []) as Array<{ estado: string; inicio: string }>).filter((c) => diaBA(new Date(c.inicio)) === diaBA(ahora))
+  return terminadoHoy(deHoy.map((c) => c.estado))
 }
 
 // ---------- cuentas ----------
