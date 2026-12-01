@@ -199,11 +199,16 @@ export default function DealDetailPage() {
     if (!confirm('¿Descartar este proceso?')) return
     setAdvancing(true)
     try {
-      await fetch(`/api/deals/${id}/advance`, {
+      const res = await fetch(`/api/deals/${id}/advance`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ stage: 'lost', notes }),
       })
+      // crm-mover-tarjetas (revisión 1): un rechazo (403, 409) no puede pasar en silencio.
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}))
+        toast.error((j as { error?: string }).error || 'No se pudo descartar el proceso.')
+      }
       await fetchDeal()
     } catch (err) { alert('Error') }
     finally { setAdvancing(false) }

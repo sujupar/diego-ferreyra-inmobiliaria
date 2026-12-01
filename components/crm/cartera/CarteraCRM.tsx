@@ -63,6 +63,7 @@ import {
 // (CLAUDE.md, "Sección Consultas — Entrega 2").
 
 const REFRESCO_MS = 5 * 60_000
+const ROLES_QUE_MUEVEN = ['admin', 'dueno', 'coordinador', 'asesor']
 
 /** El hook exige `Record<string, string>`; una interfaz no lo cumple, un tipo mapeado sí. */
 type FiltrosUrlCartera = { [K in keyof FiltrosCartera]: FiltrosCartera[K] }
@@ -349,7 +350,8 @@ export function VistaCartera(p: PropsVistaCartera) {
           claveFiltros={JSON.stringify({ ...filtros, ver: '' })}
           alVerEnLista={(etapa) => aplicar({ modo: 'lista', etapa })}
           // crm-mover-tarjetas (D5): mueve quien puede avanzar procesos, en su propia vista.
-          mover={hasPermission(p.rol as Role, 'pipeline.advance') && !persona ? { rol: p.rol, alMovido: p.alReintentar } : null}
+          // Los roles que `puedeCerrarProceso` deja mover (el viejo `agent` tiene el permiso pero no mueve).
+          mover={hasPermission(p.rol as Role, 'pipeline.advance') && ROLES_QUE_MUEVEN.includes(p.rol) && !persona ? { rol: p.rol, alMovido: p.alReintentar } : null}
         />
       </>
     )

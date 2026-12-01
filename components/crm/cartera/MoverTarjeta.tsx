@@ -27,6 +27,23 @@ const ENTRADA = 'min-h-11 rounded-lg border border-input bg-background px-3 text
 
 const hrefProceso = (id: string) => `/pipeline/${encodeURIComponent(id)}`
 
+/**
+ * Al deshacer un descarte, la nota "Descartado desde el tablero: …" deja de valer (la leen el
+ * equipo y el agente de WhatsApp): se saca si es lo último de las notas (revisión 3). Sin
+ * suerte (otro escribió después, falla la red), queda: no se toca nada que no sea suyo.
+ */
+async function quitarNotaDeDescarte(id: string, nota: string) {
+  try {
+    const r = await leerJson<{ data: { notes: string | null } }>(await fetch(`/api/deals/${encodeURIComponent(id)}`))
+    const notas = r.ok ? r.data.data.notes ?? '' : ''
+    if (!notas.endsWith(nota)) return
+    const sin = notas.slice(0, -nota.length).replace(/\s+$/, '')
+    await fetch(`/api/deals/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: sin }) })
+  } catch {
+    // Queda la nota: mejor una nota de más que borrar algo ajeno.
+  }
+}
+
 export function textoDestino(d: Destino): string {
   return d === 'descartar' ? 'Descartar' : NOMBRE_ETAPA[d]
 }
@@ -80,9 +97,16 @@ export function MoverTarjeta({
     if (m !== 'coordinar' || !elegirAsesor) return
     fetch('/api/users/advisors')
       .then((r) => (r.ok ? r.json() : { data: [] }))
-      .then((j) => setAsesores(j.data || []))
+      .then((j) => {
+        const lista: { id: string; full_name: string }[] = j.data || []
+        setAsesores(lista)
+        // Un asesor dado de baja no está en la lista: que el selector no mienta (revisión 4).
+        setAsesor((a) => (lista.some((x) => x.id === a) ? a : ''))
+      })
       .catch(() => setAsesores([]))
   }, [m, elegirAsesor])
+
+  const nota = `Descartado desde el tablero: ${motivo.trim()}`
 
   async function avanzar(stage: string, extra: Record<string, unknown> = {}): Promise<boolean> {
     const r = await leerJson<{ success: boolean }>(
@@ -111,7 +135,7 @@ export function MoverTarjeta({
       let ok = false
       if (m === 'no_realizada') ok = await avanzar('not_visited')
       else if (m === 'entregar') ok = await avanzar('appraisal_sent')
-      else if (m === 'descartar') ok = await avanzar('lost', { nota: `Descartado desde el tablero: ${motivo.trim()}` })
+      else if (m === 'descartar') ok = await avanzar('lost', { nota })
       else if (m === 'coordinar' && proceso) {
         // El MISMO cuerpo que el formulario de coordinación, con lo que ya tiene el proceso.
         const r = await leerJson<{ warning?: string }>(
@@ -151,6 +175,7 @@ export function MoverTarjeta({
             onClick: async () => {
               const r = await leerJson<{ ok: boolean }>(await fetch(`/api/deals/${encodeURIComponent(fila.id)}/undo-lost`, { method: 'POST' }))
               if (r.ok) {
+                await quitarNotaDeDescarte(fila.id, nota)
                 toast(`${fila.nombre} volvió a ${NOMBRE_ETAPA[fila.etapa]}.`)
                 alHecho()
               } else toast.error(r.error)

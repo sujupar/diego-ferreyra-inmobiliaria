@@ -20,7 +20,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const validStages: DealStage[] = ['clase_gratuita', 'request', 'scheduled', 'not_visited', 'visited', 'appraisal_sent', 'followup', 'captured', 'lost']
     if (!validStages.includes(stage)) return NextResponse.json({ error: 'Invalid stage' }, { status: 400 })
-    if (desde !== undefined && !(typeof desde === 'string' && desde in NOMBRE_ETAPA)) {
+    if (desde !== undefined && !(typeof desde === 'string' && Object.hasOwn(NOMBRE_ETAPA, desde))) {
       return NextResponse.json({ error: 'Etapa de origen inválida' }, { status: 400 })
     }
 
@@ -30,8 +30,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     let actual: Awaited<ReturnType<typeof getDeal>>
     try {
       actual = await getDeal(id)
-    } catch {
-      return NextResponse.json({ error: 'Proceso no encontrado' }, { status: 404 })
+    } catch (e) {
+      // Solo "cero filas" es 404; un error de red o de la base sigue siendo 500 (revisión 6).
+      if ((e as { code?: string })?.code === 'PGRST116') return NextResponse.json({ error: 'Proceso no encontrado' }, { status: 404 })
+      throw e
     }
     if (!actual || !puedeCerrarProceso({ id: user.id, role: user.profile.role, puedeAvanzar: true }, actual)) {
       return NextResponse.json({ error: 'No podés cambiar la etapa de este proceso.' }, { status: 403 })

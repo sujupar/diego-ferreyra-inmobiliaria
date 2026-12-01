@@ -15,7 +15,7 @@
 
 ## 4. Verificación
 - [x] 4.1 Suite, `tsc`, `eslint`
-- [ ] 4.2 Revisión de código independiente
+- [x] 4.2 Revisión de código independiente
 - [ ] 4.3 QA en la vista previa con procesos `[TEST]` (origin vacío): coordinar, no realizada, entregar sin tasación (enlace), descartar y deshacer, notas intactas, tarjeta vieja (409); enlaces de visita, reagendar y seguimiento; para atrás; asesor ajeno 403; borrar los datos
 
 ## 5. Cierre

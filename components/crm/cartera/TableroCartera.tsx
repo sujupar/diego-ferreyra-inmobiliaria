@@ -174,10 +174,12 @@ function BotonMover({ fila }: { fila: FilaCartera }) {
       >
         <ArrowLeftRight aria-hidden className="size-4" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
         <DropdownMenuLabel>Pasar a…</DropdownMenuLabel>
         {opciones.map((d) => (
-          <DropdownMenuItem key={d} onSelect={() => mover.alMover(fila, d)} className={cn(d === 'descartar' && 'text-destructive-texto')}>
+          // La ventana se abre después de que el menú termina de cerrarse: si no, los dos pelean
+          // por el foco (revisión 2).
+          <DropdownMenuItem key={d} onSelect={() => setTimeout(() => mover.alMover(fila, d), 0)} className={cn(d === 'descartar' && 'text-destructive-texto')}>
             {textoDestino(d)}
           </DropdownMenuItem>
         ))}
@@ -191,7 +193,7 @@ function BotonMover({ fila }: { fila: FilaCartera }) {
  * (`after:absolute`), y el asa y "Mover" son botones HERMANOS, encima (auditoría 9). Un solo
  * link por tarjeta; su descripción es el próximo paso, así un lector de pantalla oye lo vencido.
  */
-function Tarjeta({ fila, ahora, volver, conAsesor, asa, fantasma }: { fila: FilaCartera; ahora: Date; volver: string; conAsesor: boolean; asa?: React.ReactNode; fantasma?: boolean }) {
+function Tarjeta({ fila, ahora, volver, conAsesor, asa, fantasma, sinControles }: { fila: FilaCartera; ahora: Date; volver: string; conAsesor: boolean; asa?: React.ReactNode; fantasma?: boolean; sinControles?: boolean }) {
   const tiempo = tiempoDeLaTarjeta(fila, ahora)
   const asesor = datoAsesor(fila)
   const sub = subtituloDeFila(fila, 'cartera')
@@ -219,8 +221,8 @@ function Tarjeta({ fila, ahora, volver, conAsesor, asa, fantasma }: { fila: Fila
           {sub && <span className="mt-0.5 block text-xs leading-snug text-texto-suave">{sub}</span>}
         </span>
         <span className="-mr-1.5 -mt-1.5 flex shrink-0 items-center">
-          {asa}
-          <BotonMover fila={fila} />
+          {!sinControles && asa}
+          {!sinControles && <BotonMover fila={fila} />}
         </span>
       </span>
       <span id={idPaso} className="flex flex-col">
@@ -480,7 +482,7 @@ export function TableroCartera({
           >
             {escritorio}
             {arrastrando && <ZonaDescartar />}
-            <DragOverlay>{arrastrando ? <div className="w-[268px] rotate-[-2deg] shadow-xl"><Tarjeta fila={arrastrando} ahora={ahora} volver={volver} conAsesor={conAsesor} /></div> : null}</DragOverlay>
+            <DragOverlay>{arrastrando ? <div aria-hidden inert className="w-[268px] rotate-[-2deg] shadow-xl"><Tarjeta fila={arrastrando} ahora={ahora} volver={volver} conAsesor={conAsesor} sinControles /></div> : null}</DragOverlay>
           </DndContext>
         ) : (
           escritorio
