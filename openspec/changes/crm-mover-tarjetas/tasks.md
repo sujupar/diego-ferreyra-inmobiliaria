@@ -6,8 +6,8 @@
 - [x] 1.3 Auditoría independiente de los artefactos
 
 ## 2. Reglas y ruta
-- [ ] 2.1 `lib/crm/mover-tarjeta.ts` (D1) con tests
-- [ ] 2.2 `advance`: acceso, `desde` (409) y `nota` (D2) con tests
+- [x] 2.1 `lib/crm/mover-tarjeta.ts` (D1) con tests
+- [x] 2.2 `advance`: acceso, `desde` (409) y `nota` (D2) con tests
 
 ## 3. Pantalla
 - [ ] 3.1 `MoverTarjeta` (D3) con tests
