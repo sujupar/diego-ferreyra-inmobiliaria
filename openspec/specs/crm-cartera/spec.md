@@ -311,14 +311,14 @@ que está trabado". La persona elegida SHALL quedar en la dirección.
 - **THEN** la respuesta es 400 con "Esa persona no tiene una vista del CRM." y la pantalla vuelve a su vista
 
 ### Requirement: La fila de un proceso
-Cada fila del CRM SHALL mostrar el nombre de la persona con la propiedad y la dirección
-debajo, la etapa, el último contacto, el próximo paso y, en las vistas de coordinación y del
-dueño, el asesor. Toda la fila SHALL ser un solo enlace a la ficha de contacto de esa persona,
-y la etapa SHALL ir como chip neutro: en las filas el color queda para lo vencido y lo de hoy.
+Cada fila del CRM SHALL mostrar el nombre con la propiedad y la dirección debajo, la etapa, el
+próximo paso, el último contacto, en las vistas de coordinación y del dueño el asesor, y en todas
+las vistas del CRM (abiertos y cerrados) cuándo entró. Toda la fila SHALL ser un solo enlace a la ficha de contacto. La etapa SHALL ir como un
+punto del color de su columna del tablero y su nombre, sin chip ni fondo.
 
 #### Scenario: Fila de una solicitud con una llamada sin atender
-- **WHEN** la coordinadora mira a Sofía Lanús, una solicitud de un PH de 4 ambientes en Colegiales, Conesa 1250, a la que llamó hace una hora sin que atienda y que tiene la "Llamada 2" para mañana a las 10:00
-- **THEN** la fila dice "Sofía Lanús", "PH 4 amb · Colegiales · Conesa 1250", la etapa "Solicitud", el último contacto "hace 1 h" con "Llamada · no atendió", y el próximo paso "Llamada 2" con "Mañana 10:00"
+- **WHEN** la coordinadora mira a Sofía Lanús, una solicitud de un PH de 4 ambientes en Colegiales, Conesa 1250, que entró hoy a las 9:05, a la que llamó hace una hora sin que atienda y que tiene la "Llamada 2" para mañana a las 10:00
+- **THEN** la fila dice, en este orden, "Sofía Lanús" con "PH 4 amb · Colegiales · Conesa 1250", la etapa "Solicitud", el próximo paso "Llamada 2" con "Mañana 10:00", el último contacto "hace 1 h" con "Llamada · no atendió", y "hoy 9:05" en Entró
 
 #### Scenario: Proceso sin tipo de propiedad
 - **WHEN** un proceso no tiene cargado el tipo de propiedad ni los ambientes, y es de Villa Crespo, Thames 640
@@ -333,8 +333,8 @@ y la etapa SHALL ir como chip neutro: en las filas el color queda para lo vencid
 - **THEN** se abre la pantalla de ese proceso (`/pipeline/<id>`)
 
 #### Scenario: Etapa sin color
-- **WHEN** se mira una fila en Coordinada o en Captada
-- **THEN** la etapa se muestra con un punto gris y el texto, sin fondo de color
+- **WHEN** se mira una fila en Coordinada y otra en Captada
+- **THEN** la de Coordinada muestra un punto del mismo color que la columna Coordinada del tablero y el texto "Coordinada", y la de Captada un punto gris y el texto "Captada"; ninguna lleva chip ni fondo (el nombre del escenario es el de siempre: la etapa ya no es un chip de color)
 
 ### Requirement: Columna Asesor
 Donde hay columna Asesor, SHALL decir el nombre del asesor del proceso, "Sin asesor" en rojo
@@ -665,7 +665,7 @@ la ficha. Toda la fila SHALL abrir la ficha.
 
 #### Scenario: Cabecera de Contactos
 - **WHEN** se mira la lista de Contactos a 1280 px
-- **THEN** las columnas dicen "Persona", "Proceso", "Último contacto", "Próximo paso" y, salvo para el asesor, "Asesor"; en "Sin proceso abierto", la cuarta dice "Cierre / próximo paso"
+- **THEN** las columnas dicen "Persona", "Proceso", "Próximo paso", "Último contacto" y, salvo para el asesor, "Asesor", sin "Entró"; en "Sin proceso abierto", la tercera dice "Cierre / próximo paso"
 
 #### Scenario: Persona sin ningún proceso
 - **WHEN** una persona no tiene ningún proceso
@@ -761,7 +761,7 @@ tiene ancho para las columnas SHALL leerse como tabla con cabecera.
 
 #### Scenario: Coordinadora en el celular
 - **WHEN** la coordinadora abre el CRM a 390 × 844 px
-- **THEN** ve el título, el selector de abiertos y cerrados, la barra de etapas, el buscador y el botón "Filtros", y las filas como tarjetas con "Último contacto", "Próximo paso" y "Asesor" escritos a la izquierda de cada dato, sin desplazamiento horizontal
+- **THEN** ve el título, el selector de abiertos y cerrados, la barra de etapas, el buscador y el botón "Filtros", y las filas como tarjetas con "Próximo paso", "Último contacto", "Asesor" y "Entró" escritos a la izquierda de cada dato, sin desplazamiento horizontal
 
 #### Scenario: Filtros en el celular
 - **WHEN** toca "Filtros", elige el origen "Referido" y toca "Ver resultados"
@@ -769,7 +769,7 @@ tiene ancho para las columnas SHALL leerse como tabla con cabecera.
 
 #### Scenario: Tabla en la computadora
 - **WHEN** se abre el CRM a 1280 px con el menú lateral abierto
-- **THEN** la lista se lee como tabla, con las columnas "Persona y propiedad", "Etapa", "Último contacto", "Próximo paso" y, donde corresponde, "Asesor"
+- **THEN** la lista se lee como tabla, con las columnas "Persona y propiedad", "Etapa", "Próximo paso", "Último contacto", donde corresponde "Asesor", y "Entró"
 
 ### Requirement: La red solo trae lo que cada uno puede ver
 Los datos de la cartera y de Contactos MUST armarse y recortarse en el servidor según el rol
@@ -989,3 +989,56 @@ suyos), además de exigir el permiso de avanzar. La pantalla SHALL ofrecer mover
 #### Scenario: Asesor sobre un proceso ajeno
 - **WHEN** un asesor pide por la red avanzar un proceso asignado a otro
 - **THEN** recibe 403 y el proceso no cambia
+
+### Requirement: Cuándo entró
+La lista del CRM SHALL tener una columna "Entró" con el momento en que se creó el proceso, en
+hora argentina: "hoy 10:12", "ayer 18:40", "hace 3 días" hasta los 6 días, y desde los 7 la
+fecha ("12 nov"; con el año si no es el actual), o "—" si la fecha no se entiende. La fecha y
+hora exactas SHALL verse al pasar el mouse; en el celular el dato va rotulado "Entró". La tarjeta
+del tablero SHALL decirlo igual. Contactos no tiene esta columna.
+
+#### Scenario: Entró hoy
+- **WHEN** un proceso se creó hoy a las 10:12
+- **THEN** la columna Entró dice "hoy 10:12"
+
+#### Scenario: Entró el año pasado
+- **WHEN** un proceso se creó el 3 de marzo de 2025
+- **THEN** la columna Entró dice "3 mar 2025"
+
+#### Scenario: Igual en la tarjeta
+- **WHEN** Rubén pidió la tasación hoy a las 9:05
+- **THEN** en la lista dice "hoy 9:05" y su tarjeta del tablero "Entró hoy 9:05"
+
+#### Scenario: En el celular
+- **WHEN** se mira la lista a 390 px
+- **THEN** la tarjeta muestra "Entró" a la izquierda del dato, como "Próximo paso" y "Último contacto"
+
+### Requirement: Sin direcciones provisorias en la fila
+Cuando la persona no dejó la dirección, el sistema guarda un texto provisorio con su nombre
+("Solicitud de tasación — Diego", "[Importado GHL] Carla"). Las filas del CRM y de Contactos
+SHALL NOT mostrarlo y el buscador SHALL NOT encontrar por él. Si no queda nada que decir de la
+propiedad, la fila del CRM SHALL decir el origen si es uno conocido. El dato guardado no cambia.
+
+#### Scenario: Solicitud del embudo sin dirección
+- **WHEN** Diego pidió una tasación sin dejar la dirección ni los datos de la propiedad
+- **THEN** su fila dice "Diego" y debajo "Embudo", no "Solicitud de tasación — Diego"
+
+#### Scenario: Importado con datos de la propiedad
+- **WHEN** un proceso importado tiene "Casa 3 amb · Villa Ballester" y como dirección "[Importado GHL] Carla"
+- **THEN** el renglón de abajo dice "Casa 3 amb · Villa Ballester"
+
+#### Scenario: Clase gratuita sin dirección
+- **WHEN** Ana se anotó a la clase gratuita sin dejar dirección ("Clase Gratuita — Ana")
+- **THEN** su fila dice "Ana" y debajo "Clase gratuita"
+
+#### Scenario: Origen desconocido
+- **WHEN** un proceso sin origen tiene como dirección "[Importado GHL] Carla" y no tiene datos de la propiedad
+- **THEN** su fila dice "Carla" sin renglón de abajo
+
+#### Scenario: En Contactos
+- **WHEN** Diego aparece en Contactos con su teléfono 11 5555 0142 y la dirección provisoria
+- **THEN** debajo del nombre dice "11 5555 0142", sin "Solicitud de tasación"
+
+#### Scenario: Buscar
+- **WHEN** se busca "Diego" o la calle real de otro proceso, y después "tasación"
+- **THEN** las dos primeras búsquedas encuentran como siempre; "tasación" no trae a las personas que solo tenían esa palabra en la dirección provisoria
