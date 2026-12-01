@@ -214,7 +214,7 @@ de quien mira, agrupadas en "Vencidas" y "Ahora". Las tareas sin fecha nunca avi
 
 #### Scenario: Posponer desde la campanita
 - **WHEN** se toca "Posponer" en un aviso
-- **THEN** se ofrecen "En 1 hora", "Mañana a las 9:00" y "Elegir día y hora", y al elegir una la tarea deja de contar hasta ese momento
+- **THEN** se ofrecen "En 1 hora", "Mañana a las 10:00" y "Elegir día y hora", y al elegir una la tarea deja de contar hasta ese momento
 
 ### Requirement: Página de pendientes
 La página de tareas SHALL llamarse "Pendientes" y agrupar las tareas en Vencidas, Hoy,
