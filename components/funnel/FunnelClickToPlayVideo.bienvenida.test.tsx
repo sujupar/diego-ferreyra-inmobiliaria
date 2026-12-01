@@ -110,3 +110,53 @@ describe('segundos reproducidos', () => {
     expect(avisos).toEqual([])
   })
 })
+
+describe('arranque automático en silencio (página del video de bienvenida)', () => {
+  it('arranca solo, sin sonido, y mientras tanto no mide nada', async () => {
+    // `enviados` puede recibir tarde el envío final de la prueba anterior (sendBeacon lee el
+    // Blob de forma asincrónica): acá se miran las llamadas, que son sincrónicas.
+    const beacon = vi.fn(() => true)
+    Object.defineProperty(navigator, 'sendBeacon', { configurable: true, value: beacon })
+    const fetchMock = vi.mocked(fetch)
+    fetchMock.mockClear()
+    // Las pruebas anteriores dejan un envío "pendiente" guardado en el navegador, que el
+    // reproductor reenvía al montarse (es el respaldo de video-pendiente): se limpia.
+    localStorage.clear()
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async () => {})
+    await act(async () => root.render(<FunnelClickToPlayVideo src="/v.mp4" trackKey="bienvenida-tasacion-v1" anonId="bv:k7Hq2mXb9T" vslBar autoplaySilenciado />))
+    expect(play).toHaveBeenCalledTimes(1)
+    expect(video().muted).toBe(true)
+    expect(cont.querySelector('button[aria-label="Escuchar el video desde el principio"]')).not.toBeNull()
+    expect(cont.querySelector('button[aria-label="Reproducir video"]')).toBeNull()
+    disparar(video(), 'playing', 0)
+    disparar(video(), 'pause', 20, true)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(beacon).not.toHaveBeenCalled()
+  })
+
+  it('al tocarlo vuelve al principio con sonido, y ahí sí se mide como un play', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async () => {})
+    const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+    await act(async () => root.render(<FunnelClickToPlayVideo src="/v.mp4" trackKey="bienvenida-tasacion-v1" anonId="bv:k7Hq2mXb9T" vslBar autoplaySilenciado />))
+    const b = cont.querySelector('button[aria-label="Escuchar el video desde el principio"]') as HTMLButtonElement
+    await act(async () => { b.click() })
+    expect(load).toHaveBeenCalled()
+    expect(video().muted).toBe(false)
+    expect(play).toHaveBeenCalledTimes(2)
+    disparar(video(), 'playing', 0)
+    expect(enviados.at(-1)).toMatchObject({ anonId: 'bv:k7Hq2mXb9T', playIntents: 1, playbackStarted: true })
+  })
+
+  it('si el navegador no lo deja arrancar solo, queda el botón de play de siempre', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async () => { throw new Error('NotAllowedError') })
+    await act(async () => root.render(<FunnelClickToPlayVideo src="/v.mp4" vslBar autoplaySilenciado />))
+    expect(cont.querySelector('button[aria-label="Reproducir video"]')).not.toBeNull()
+    expect(video().muted).toBe(false)
+  })
+
+  it('sin la opción, no arranca solo (las landings pagas no cambian)', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async () => {})
+    await act(async () => root.render(<FunnelClickToPlayVideo src="/v.mp4" vslBar />))
+    expect(play).not.toHaveBeenCalled()
+  })
+})

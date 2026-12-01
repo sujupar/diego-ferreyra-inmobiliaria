@@ -73,6 +73,7 @@ export function PaginaVideo({ codigo, titular, medir, segundosPrevios, testimoni
             priority
             warmup
             vslBar
+            autoplaySilenciado
             context="bienvenida"
             anonId={`bv:${codigo}`}
             trackKey={medir ? c.video.trackKey : undefined}
@@ -154,13 +155,26 @@ export function PaginaVideo({ codigo, titular, medir, segundosPrevios, testimoni
         )}
 
         <div className="flex flex-wrap items-center justify-center gap-x-7 gap-y-5 px-5">
-          <div className="flex items-center gap-3">
-            <Image src="/social/diego/diego-head.png" alt="Diego Ferreyra" width={52} height={52} className="h-[46px] w-[46px] rounded-full bg-[#DEE2E6] object-cover sm:h-[52px] sm:w-[52px]" />
-            <div className="flex flex-col gap-0.5 text-left">
-              <span className="text-base font-bold">{c.firma.titulo}</span>
-              <span className="text-sm text-[#555]">{c.firma.bajada}</span>
-            </div>
-          </div>
+          <a
+            href={c.instagram.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-3 rounded-[14px] border border-[#E3E6EA] bg-white px-4 py-3 text-left text-[#152238] no-underline shadow-[0_4px_14px_rgba(13,45,73,0.06)]"
+          >
+            <Image src="/social/diego/diego-head.png" alt="Diego Ferreyra" width={52} height={52} className="h-[46px] w-[46px] shrink-0 rounded-full bg-[#DEE2E6] object-cover sm:h-[52px] sm:w-[52px]" />
+            <span className="flex flex-col gap-0.5">
+              <span className="text-base font-bold">{c.instagram.titulo}</span>
+              <span className="text-sm leading-snug text-[#555]">{c.instagram.bajada}</span>
+              <span className="mt-1 inline-flex items-center gap-1.5 text-sm font-bold text-[#C13584]">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="5" />
+                  <circle cx="12" cy="12" r="4" />
+                  <circle cx="17.5" cy="6.5" r="1" fill="currentColor" />
+                </svg>
+                {c.instagram.boton}
+              </span>
+            </span>
+          </a>
           <div className="flex flex-col items-center gap-2.5">
             <span className="text-[15px] text-[#555]">{c.whatsapp.pregunta}</span>
             <a

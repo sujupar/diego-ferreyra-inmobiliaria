@@ -17,15 +17,15 @@ export const CONTENIDO = {
       : 'Lo que vale tu propiedad no es lo que te queda al venderla'
   },
   subtitulo:
-    'Entre impuestos, costos y negociación se pueden ir miles de dólares. En este video, Diego te ' +
-    'cuenta cómo una propietaria de Villa del Parque lo evitó y se quedó con USD 16.606 más en mano.',
+    'Porque entre impuestos, IVA, costos y negociación podés perder miles de dólares. En este video ' +
+    'te cuento cómo Luján se quedó con USD 16.606 más en mano de lo que tenía pensado.',
   /** Lo concreto que se lleva de la tasación (valor). Se ve siempre, aunque no toque play. */
   valor: {
     titulo: 'Lo que te llevás de la tasación',
     items: [
-      { titulo: 'El precio al que conviene salir', texto: 'Con propiedades comparables reales de tu zona, no con lo que piden los avisos.' },
+      { titulo: 'El precio de publicación recomendado', texto: 'Calculado con método, para salir al precio máximo que acepta el mercado.' },
       { titulo: 'Cuánto te queda en mano', texto: 'Lo que te queda después de impuestos, comisiones y gastos de la venta, antes de decidir nada.' },
-      { titulo: 'Un plan para vender en tiempo', texto: 'Para no quedar meses publicado y terminar bajando el precio.' },
+      { titulo: 'La estrategia de Máxima Difusión', texto: 'Para vender al mejor precio en este mercado.' },
     ],
   },
   /** Referencias: testimonios REALES de `funnel_testimonials`, cada uno atado al miedo que resolvió.
@@ -40,7 +40,13 @@ export const CONTENIDO = {
       pablo: 'El desafío: vender dos para comprar una',
     } as Record<string, string>,
   },
-  firma: { titulo: 'Te lo cuenta Diego Ferreyra', bajada: 'Un caso real, paso a paso' },
+  /** En lugar de la firma: llevar a la persona a las redes de Diego, donde sigue recibiendo valor. */
+  instagram: {
+    url: 'https://www.instagram.com/inmobiliariadiegoferreyra/',
+    titulo: 'Seguí a Diego en Instagram',
+    bajada: 'Videos cortos sobre cómo vender tu propiedad sin perder plata en impuestos y costos.',
+    boton: '@inmobiliariadiegoferreyra',
+  },
   video: {
     src: funnelMediaUrl('bienvenida/tasacion-v1.mp4'),
     poster: funnelMediaUrl('bienvenida/tasacion-v1-poster.jpg'),

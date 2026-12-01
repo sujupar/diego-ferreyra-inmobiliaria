@@ -15,6 +15,8 @@ describe('página del video de bienvenida (lo que sale del servidor)', () => {
     expect(html).toContain('USD 16.606 más en mano')
     expect(html).toContain('aria-label="Reproducir video"')
     expect(html).toContain('Escribinos por WhatsApp')
+    expect(html).toContain('https://www.instagram.com/inmobiliariadiegoferreyra/')
+    expect(html).toContain('Seguí a Diego en Instagram')
   })
 
   it('el valor de la tasación se ve siempre, y las referencias en el orden de los miedos', () => {
@@ -22,6 +24,7 @@ describe('página del video de bienvenida (lo que sale del servidor)', () => {
     const html = renderToStaticMarkup(<PaginaVideo {...base} testimonios={[t('federico', 'Federico'), t('otro', 'Otro'), t('claudia', 'Claudia')]} />)
     expect(html).toContain('Lo que te llevás de la tasación')
     expect(html).toContain('Cuánto te queda en mano')
+    expect(html).toContain('La estrategia de Máxima Difusión')
     expect(html).toContain('Propietarios que ya pasaron por esto')
     expect(html.indexOf('Claudia')).toBeLessThan(html.indexOf('Federico'))
     expect(html).not.toContain('Otro')
