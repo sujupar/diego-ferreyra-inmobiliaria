@@ -137,7 +137,7 @@ export function DatoLlamadas({ etapa, llamadas }: { etapa: string | null; llamad
   return (
     <span className="flex min-w-0 flex-col gap-1 leading-snug" title={t.largo} data-llamadas={t.corto}>
       <PuntosLlamadas llamadas={llamadas} />
-      <span className="whitespace-nowrap text-xs text-texto-suave">{t.corto}</span>
+      <span className="text-xs text-texto-suave">{t.corto}</span>
     </span>
   )
 }

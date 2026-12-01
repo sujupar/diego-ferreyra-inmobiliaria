@@ -113,8 +113,7 @@ export interface FilaCartera {
   ultimoContacto: ContactoRegistrado | null | 'error'
   proximo: ProximoPaso | null | 'error'
   tasacion: TasacionDeFila | null
-  /** En qué llamada va (crm-en-que-llamada-va D1), de las llamadas y WhatsApp registrados. */
-  /** null: no se leyeron (vista del asesor, Inicio). */
+  /** En qué llamada va (crm-en-que-llamada-va D1), de las llamadas y WhatsApp registrados; null: no se leyeron (vista del asesor, Inicio). */
   llamadas: EnQueLlamada | 'error' | null
 }
 
