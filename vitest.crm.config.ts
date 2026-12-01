@@ -57,6 +57,7 @@ export default defineConfig({
       'lib/metrics/acceso-metricas.test.ts',
       'app/api/metrics/llamadas/**/*.test.ts',
       'app/api/marketing/reports/route.test.ts',
+      'lib/supabase/middleware.test.ts',
       'components/metrics/llamadas/**/*.test.tsx',
       'components/metrics/tablero/SeccionLlamadas.test.tsx',
       'app/*/metrics/page.test.tsx',

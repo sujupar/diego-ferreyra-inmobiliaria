@@ -10,6 +10,7 @@ vi.mock('@/lib/auth/get-user', () => ({
 vi.mock('@/lib/marketing/funnel-report', () => ({ sendFunnelReport: enviar }))
 
 import { POST } from './route'
+import { fechasDelPedido } from '@/lib/marketing/fechas-reporte'
 
 const pedir = (body: unknown) => POST(new Request('http://local/api/marketing/reports', { method: 'POST', body: JSON.stringify(body) }))
 
@@ -24,8 +25,13 @@ describe('POST /api/marketing/reports (reportes-envio-permiso)', () => {
       estado.role = rol
       const r = await pedir({ type: 'daily' })
       expect(r.status).toBe(403)
-      expect((await r.json()).error).toBe('No tenés permiso para ver las métricas del negocio.')
+      expect((await r.json()).error).toBe('No tenés permiso para enviar el reporte.')
     }
+    expect(enviar).not.toHaveBeenCalled()
+  })
+  it('admin "viendo como" un asesor: 403 (manda el perfil que se está viendo)', async () => {
+    estado.role = 'asesor' // getUser devuelve el perfil impersonado
+    expect((await pedir({ type: 'daily' })).status).toBe(403)
     expect(enviar).not.toHaveBeenCalled()
   })
   it('sin sesión o usuario inactivo: 401 y no sale nada', async () => {
@@ -36,7 +42,11 @@ describe('POST /api/marketing/reports (reportes-envio-permiso)', () => {
     expect(enviar).not.toHaveBeenCalled()
   })
   it('tipo o fechas inválidas: 400 y no sale nada', async () => {
-    for (const b of [{ type: 'anual' }, { type: 'daily', dateFrom: 'ayer' }, { type: 'weekly', dateFrom: '2026-11-30', dateTo: '2026-11-01' }, { type: 'daily', dateFrom: 20261130 }]) {
+    for (const b of [
+      { type: 'anual' }, { type: 'daily', dateFrom: 'ayer' }, { type: 'weekly', dateFrom: '2026-11-30', dateTo: '2026-11-01' },
+      { type: 'daily', dateFrom: 20261130 }, { type: 'daily', dateFrom: '2026-02-31' }, { type: 'daily', dateTo: '2026-11-30' },
+      { type: 'monthly', dateFrom: '2016-01-01', dateTo: '2026-11-30' }, null, [],
+    ]) {
       expect((await pedir(b)).status).toBe(400)
     }
     expect(enviar).not.toHaveBeenCalled()
@@ -51,5 +61,16 @@ describe('POST /api/marketing/reports (reportes-envio-permiso)', () => {
     expect(enviar).toHaveBeenLastCalledWith('daily', { from: '2026-11-30', to: '2026-11-30' })
     await pedir({ type: 'monthly' })
     expect(enviar).toHaveBeenLastCalledWith('monthly', {})
+  })
+})
+
+describe('fechasDelPedido', () => {
+  it('ninguna, un día, un rango; el tope es 400 días', () => {
+    expect(fechasDelPedido(undefined, undefined)).toEqual({})
+    expect(fechasDelPedido('2026-11-30', undefined)).toEqual({ from: '2026-11-30', to: '2026-11-30' })
+    expect(fechasDelPedido('2026-11-01', '2026-11-30')).toEqual({ from: '2026-11-01', to: '2026-11-30' })
+    expect(fechasDelPedido('2025-11-01', '2026-12-05')).toEqual({ from: '2025-11-01', to: '2026-12-05' })
+    expect(fechasDelPedido('2025-10-01', '2026-11-30')).toBeNull()
+    expect(fechasDelPedido(undefined, '2026-11-30')).toBeNull()
   })
 })
