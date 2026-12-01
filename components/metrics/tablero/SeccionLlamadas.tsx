@@ -41,9 +41,10 @@ export function horasHabiles(m: number | null): string {
 const pocos = (n: number) => (n > 0 && n < POCOS_CASOS ? ' · Pocos casos' : '')
 const casos = (n: number, palabra = 'solicitud') => `${num(n)} ${n === 1 ? palabra : palabra === 'solicitud' ? 'solicitudes' : palabra + 's'}`
 
-export function SeccionLlamadas({ s, onReintentar }: { s: DatosSeccion; onReintentar: () => void }) {
+/** `n`: número de franja en el Tablero; sin él (la pantalla de la coordinación), no lleva número. */
+export function SeccionLlamadas({ s, onReintentar, n }: { s: DatosSeccion; onReintentar: () => void; n?: number }) {
   return (
-    <Seccion n={5} titulo="Llamadas a las solicitudes" fuente={FUENTE}>
+    <Seccion n={n} titulo="Llamadas a las solicitudes" fuente={FUENTE}>
       <Cuerpo s={s} onReintentar={onReintentar} />
     </Seccion>
   )

@@ -40,6 +40,7 @@ const INBOX: NavItem = { href: '/inbox', label: 'Inbox', icon: Inbox, badge: 'in
 // Consultas de portales y publicidad: sección propia desde 2026-10-29 (antes era una pestaña del Inbox).
 const CONSULTAS: NavItem = { href: '/consultas', label: 'Consultas', icon: MessageSquareText }
 const CRM: NavItem = { href: '/crm', label: 'CRM', icon: Columns3 }
+const METRICAS: NavItem = { href: '/metrics', label: 'Métricas', icon: BarChart3 }
 const VISITAS: NavItem = { href: '/visits', label: 'Visitas', icon: CalendarCheck }
 const REDES: NavItem = { href: '/redes-sociales', label: 'Redes sociales', icon: Megaphone }
 const NOTICIAS: NavItem = { href: '/noticias', label: 'Noticias', icon: Newspaper }
@@ -111,7 +112,8 @@ export function getNavSections(role: Role): NavGroup[] {
         ],
       },
       { label: 'Comercial', entries: [INBOX, CONSULTAS, CRM, CONTACTOS, VISITAS] },
-      { label: 'Marketing', entries: [REDES, PUBLICACIONES, NOTICIAS, REFERENCIAS] },
+      // Métricas: solo sus llamadas (crm-llamadas-coordinacion); Embudos no.
+      { label: 'Marketing', entries: [REDES, PUBLICACIONES, NOTICIAS, REFERENCIAS, METRICAS] },
     ]
   }
 
@@ -121,7 +123,7 @@ export function getNavSections(role: Role): NavGroup[] {
   const marketing: NavItem[] = role === 'admin' || role === 'dueno' ? [REDES, PUBLICACIONES, NOTICIAS, REFERENCIAS] : [REDES, NOTICIAS, REFERENCIAS]
   if (can('metrics.view')) {
     marketing.push(
-      { href: '/metrics', label: 'Métricas', icon: BarChart3 },
+      METRICAS,
       { href: '/embudos', label: 'Embudos', icon: Filter },
     )
   }

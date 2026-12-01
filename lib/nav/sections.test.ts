@@ -87,6 +87,12 @@ describe('getNavSections — permisos del menú', () => {
     expect(hrefs).not.toContain('/users')
   })
 
+  it('el coordinador ve Métricas (solo sus llamadas) pero no Embudos', () => {
+    const hrefs = navHrefs(getNavSections('coordinador'))
+    expect(hrefs).toContain('/metrics')
+    expect(hrefs).not.toContain('/embudos')
+  })
+
   it('el admin ve todo, incluida la revisión legal y las herramientas', () => {
     const hrefs = navHrefs(getNavSections('admin'))
     for (const h of [

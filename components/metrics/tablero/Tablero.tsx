@@ -18,19 +18,10 @@ import { SeccionTasacion } from './SeccionTasacion'
 import { SeccionCampanias } from './SeccionCampanias'
 import { SeccionConsultas, SeccionPlata } from './SeccionResto'
 import { SeccionLlamadas } from './SeccionLlamadas'
+import { ATAJOS } from './atajos'
 
 interface Filtros { atajo: Atajo | 'personalizado'; rango: Rango; comparar: ModoComparacion; mes: string }
 
-const ATAJOS: { key: Atajo | 'personalizado'; label: string }[] = [
-  { key: 'este_mes', label: 'Este mes' },
-  { key: 'mes_pasado', label: 'Mes pasado' },
-  { key: 'esta_semana', label: 'Esta semana' },
-  { key: 'semana_pasada', label: 'Semana pasada' },
-  { key: 'ultimos_30', label: 'Últimos 30 días' },
-  { key: 'trimestre', label: 'Trimestre' },
-  { key: 'anio', label: 'Año' },
-  { key: 'personalizado', label: 'Fechas…' },
-]
 const COMPARAR: { key: ModoComparacion; label: string }[] = [
   { key: 'mes_anterior', label: 'Mismo tramo del mes anterior' },
   { key: 'mes', label: 'Un mes que elijo…' },
@@ -124,7 +115,7 @@ export function Tablero() {
           <SeccionCampanias t={t} />
           <SeccionConsultas t={t} />
           <SeccionPlata t={t} />
-          <SeccionLlamadas s={t.llamadas} onReintentar={recargar} />
+          <SeccionLlamadas n={5} s={t.llamadas} onReintentar={recargar} />
           <p className="text-xs text-muted-foreground">
             Fuera de todos los números: {t.excluidas.pruebas} registros de prueba, {t.excluidas.colegas} colegas y {t.excluidas.repetidas} pedidos repetidos.
             Meta: gasto sin impuestos; USD al dólar blue de cada día.
