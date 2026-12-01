@@ -148,9 +148,9 @@ más. Con mouse, desde 768 px los controles pueden medir 36 px y los campos usar
 ### Requirement: Identidad visual existente
 Las pantallas SHALL usar únicamente los colores, tipografía, radios e íconos que la
 plataforma ya define, y ningún significado SHALL depender solo del color. En una lista, la
-etapa de un proceso SHALL mostrarse como dato neutro (punto gris y texto, sin fondo de
-color): el color en una fila queda para lo vencido (rojo) y lo de hoy (color de la marca),
-siempre acompañado de texto e ícono.
+etapa SHALL mostrarse como punto del color de su columna del tablero (gris si no es columna) y
+su nombre, sin fondo; el resto del color de una fila queda para lo vencido (rojo) y lo de hoy
+(color de la marca), con texto e ícono.
 
 #### Scenario: Resultado de llamada
 - **WHEN** se muestra una llamada en la línea de tiempo
@@ -170,7 +170,7 @@ siempre acompañado de texto e ícono.
 
 #### Scenario: Etapa en una lista
 - **WHEN** se muestra un proceso en Coordinada en una fila del CRM o de Contactos
-- **THEN** la etapa se ve con un punto gris y el texto "Coordinada", sin fondo azul
+- **THEN** la etapa se ve con un punto del color de la columna Coordinada del tablero y el texto "Coordinada", sin fondo
 
 #### Scenario: Seguimiento sin movimiento en una fila
 - **WHEN** una fila muestra un seguimiento sin movimiento
@@ -310,16 +310,15 @@ nombra. El detalle de cada una vive en las specs de `crm-ficha-y-llamadas`,
 - **THEN** la columna derecha de la ficha muestra el bloque "Tasaciones agendadas"; si no tiene ninguna, el bloque no aparece
 
 ### Requirement: Fila de proceso
-Toda lista de procesos o de personas del módulo CRM SHALL usar la misma fila: avatar con
-iniciales, nombre con un renglón secundario, un tercer renglón opcional con ícono para la
-tasación cercana, y las columnas etapa, último contacto, próximo paso y, si la vista lo pide,
-asesor. Toda la fila SHALL ser un único enlace, sin botones adentro (con el modo de
+Toda lista de procesos o de personas del CRM SHALL usar la misma fila: avatar con iniciales,
+nombre con un renglón secundario, un tercer renglón opcional para la tasación cercana, y las
+columnas etapa, próximo paso, último contacto y, si la vista lo pide, asesor y cuándo entró. Toda la fila SHALL ser un único enlace, sin botones adentro (con el modo de
 selección activo pasa a ser un único botón que la marca), y leerse como tabla cuando entran
 las columnas y como tarjeta cuando no.
 
 #### Scenario: Una sola forma de fila
 - **WHEN** se comparan las filas del CRM de la coordinación, del asesor, del dueño y de Contactos
-- **THEN** usan la misma pieza, con el mismo orden de datos: persona, etapa (o proceso), último contacto, próximo paso y asesor
+- **THEN** usan la misma pieza, con el mismo orden de datos: persona, etapa (o proceso), próximo paso, último contacto, asesor y, en el CRM, cuándo entró
 
 #### Scenario: Datos de la fila
 - **WHEN** se mira una fila
@@ -327,7 +326,7 @@ las columnas y como tarjeta cuando no.
 
 #### Scenario: Fila en el celular
 - **WHEN** se mira una fila a 390 px
-- **THEN** se ve como tarjeta, con "Último contacto", "Próximo paso" y "Asesor" escritos a la izquierda de cada dato, sin texto cortado
+- **THEN** se ve como tarjeta, con "Próximo paso", "Último contacto", "Asesor" y, en el CRM, "Entró" escritos a la izquierda de cada dato, sin texto cortado
 
 ### Requirement: Barra de etapas
 La cantidad de procesos por etapa SHALL mostrarse como una barra chica y secundaria: botones
