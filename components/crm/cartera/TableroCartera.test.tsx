@@ -56,7 +56,7 @@ describe('el tablero', () => {
     expect(within(tarjeta).getAllByRole('link')).toHaveLength(1)
     expect(tarjeta).toHaveTextContent('Llamada 2')
     expect(tarjeta).toHaveTextContent(/Vencida hace 2 h/)
-    expect(tarjeta).toHaveTextContent('Entró hace 1 h')
+    expect(tarjeta).toHaveTextContent('Entró hoy 9:05')
     expect(tarjeta.querySelector('[data-estado="vencida"]')).not.toBeNull()
   })
 

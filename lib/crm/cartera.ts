@@ -2,6 +2,7 @@
 // sin base y sin reloj propio (`ahora` llega por parámetro). El servidor arma las filas con
 // esto y el navegador solo filtra, agrupa y ordena (D4): así la ficha, el CRM, Contactos y
 // (más adelante) el Inicio dicen lo mismo de la misma persona.
+import { direccionReal } from './direccion-real'
 import { procesoEnVista, type Vista } from './cartera-vista'
 import { estaAbierto, etapaCRM, type EtapaCRM } from './etapas'
 import { diasDeCalendarioEntre, enArgentina, instanteDesdeAR } from './horario-laboral'
@@ -589,7 +590,7 @@ export function textoBusqueda(s: string): string {
 
 function textoDeLaFila(f: FilaComun): string {
   const digitos = (f.telefono ?? '').replace(/\D/g, '')
-  return textoBusqueda([f.nombre, f.telefono, digitos, f.email, f.direccion, f.propiedad].filter(Boolean).join(' '))
+  return textoBusqueda([f.nombre, f.telefono, digitos, f.email, direccionReal(f.direccion), f.propiedad].filter(Boolean).join(' '))
 }
 
 function entroEnElRango(f: FilaComun, filtros: FiltrosCartera, ahora: Date): boolean {
