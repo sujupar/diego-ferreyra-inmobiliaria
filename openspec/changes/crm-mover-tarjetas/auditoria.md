@@ -16,3 +16,17 @@
 | 10 | Medio | `KeyboardSensor` y anuncios en inglés | Sin `KeyboardSensor` (teclado = "Mover"); anuncios en español |
 | 11 | Bajo | Tras la visita sigue a crear la tasación | Aceptado y documentado (D6) |
 | 12 | Bajo | Destinos sin columna; Deshacer; Descartar fuera de pantalla | `destinos` filtra; "Deshacer" con `undo-lost`; zona fija abajo |
+
+## Revisión de código (4.2)
+
+Sin bugs críticos; verificado: el cuerpo de coordinar coincide con el formulario, `desde` contra `etapaCRM`, el link no tapa los botones, soltar no abre la ficha, el menú y la zona no se recortan, sin doble envío.
+
+| # | Sev. | Hallazgo | Qué se hizo |
+|---|---|---|---|
+| 1 | Media | `handleLost` de la página traga el 403; "Mover" visible para el rol `agent` | `handleLost` muestra el error; "Mover" solo para admin, dueño, coordinador y asesor |
+| 2 | Media-baja | Menú y ventana pelean por el foco | La ventana se abre después de cerrar el menú; el menú no devuelve el foco |
+| 3 | Baja-media | Tras "Deshacer" queda la nota del descarte | Se saca si es lo último de las notas (si no, queda: no se toca lo ajeno) |
+| 4 | Baja | Asesor dado de baja precargado en el selector | Se vacía si no está en la lista |
+| 5 | Baja | `desde in NOMBRE_ETAPA` acepta `toString` | `Object.hasOwn` |
+| 6 | Baja | Cualquier error de `getDeal` era 404 | Solo `PGRST116`; el resto, 500 |
+| 7 | Baja | El `DragOverlay` duplicaba link y "Mover" | Sin controles, `aria-hidden` e `inert` |
