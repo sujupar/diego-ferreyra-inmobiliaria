@@ -2880,3 +2880,15 @@ Change archivado en `openspec/changes/archive/2026-11-27-crm-inicio/` (auditorí
 - **La "dirección" de ~360 de ~500 procesos abiertos NO es una dirección:** el embudo guarda "Solicitud de tasación — {nombre}" / "Clase Gratuita — {nombre}" y la importación de GHL "[Importado GHL] {nombre}" (`property_address` es NOT NULL). `lib/crm/direccion-real.ts` (`direccionReal`) los vacía para MOSTRAR y para BUSCAR; el dato guardado no se toca. Cualquier pantalla nueva que muestre `direccion` de un proceso tiene que pasar por ahí.
 - **El color de cada etapa vive en `lib/crm/color-etapa.ts`**: lo usan la rayita de la columna del tablero y el punto de la fila. No duplicarlo.
 - **"Entró"** (`cuandoEntro` en `formato-fecha.ts`) es el mismo texto en la lista y en la tarjeta.
+
+---
+
+## Video de bienvenida de tasación (`/t/<código>`) — en producción 2026-12-01
+
+Change OpenSpec `tasacion-video-bienvenida` (PR #103). El primer WhatsApp a quien pide una tasación lleva un enlace PERSONAL a `inmodf.com.ar/t/<código>`, con el video de Diego, medido por persona (`video_bienvenida_enlaces` + `video_view_state` con `anon_id = bv:<código>`). Panel en `/metrics`; marca en la cartera del CRM.
+
+- **Plantilla elegida por el dueño: `tasacion_video_ahorro_v1`, que Meta aprobó como MARKETING** (por "ahorrar miles de dólares"). Se decidió usarla igual, con este respaldo: si Meta la frena (131049/131050, llega por el webhook de estados), a esa persona le sale sola `tasacion_llamada_v1` (`lib/video-bienvenida/respaldo.ts`). Se activa con `WHATSAPP_TEMPLATE_TASACION` en Netlify; sin la variable no sale nada con video. **Revisar a la semana** cuántos envíos frenó Meta: si son muchos, pasar a `tasacion_video_sobria_v1` (UTILITY). `scripts/create-whatsapp-template-tasacion-video.ts` sin flags muestra el estado (su "recomendación" solo mira UTILITY: ignorarla mientras la decisión sea la de marketing).
+- **Los textos de la página** viven en `lib/video-bienvenida/contenido.ts` (titular, valor, referencias, CTA a Instagram). Las referencias son los testimonios REALES de `funnel_testimonials`; no inventar otros.
+- **El video arranca solo SIN sonido** (`autoplaySilenciado` en `FunnelClickToPlayVideo`): los celulares solo permiten autoplay mudo. Lo mudo NO se mide; al tocar "Tocá para escucharlo" vuelve a 0 con sonido y recién ahí cuenta como reproducción. "Qué pasa ahora" aparece a los 30 s reproducidos (mudos incluidos).
+- **Probar un envío real:** `scripts/probar-bienvenida-envio.ts enviar <plantilla> <tel E.164 sin +>` (con `--require ./scripts/precarga-server-only.cjs`); `… borrar` limpia el contacto `[TEST]`.
+- **Gotcha de deploy:** el merge con `gh pr merge --merge` queda a nombre de `sujupar <…noreply…>` y Netlify NO lo despliega. Fusionar con `--rebase`/`--squash` o empujar después un commit de `Sujupar <redstyle50@gmail.com>`.

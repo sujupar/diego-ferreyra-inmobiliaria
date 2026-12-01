@@ -69,7 +69,7 @@
 
 - [x] 6.1 `scripts/create-whatsapp-template-tasacion-video.ts`: crea A y B, y después informa estado y categoría
 - [x] 6.2 Pedidas el 2026-11-27 (ids 978556478338439 y 2431256954304362), UTILITY / PENDING; registrar la categoría con la que queden aprobadas
-- [ ] 6.3 Sincronizar los cuerpos aprobados (`scripts/sincronizar-cuerpos-plantillas.ts`)
+- [x] 6.3 Sincronizar los cuerpos aprobados (`scripts/sincronizar-cuerpos-plantillas.ts`)
 
 ## 7. QA
 
@@ -78,7 +78,7 @@
   - la ficha (copiar y crear);
   - la marca en la cartera;
   - el panel.
-- [ ] 7.2 Envío por script (`scripts/probar-bienvenida-envio.ts`, llama al manejador) al número
+- [x] 7.2 Envío por script (`scripts/probar-bienvenida-envio.ts`, llama al manejador) al número
   de Julián con un contacto `[TEST]`: llega el WhatsApp con video. Abrir el enlace, mirar
   40 s, ver aparecer el bloque de Paula y que aparezca en la ficha y en la cartera. Que la
   vista previa del enlace no sume una apertura. Borrar los datos de prueba.
@@ -87,7 +87,7 @@
 
 ## 8. Despliegue
 
-- [ ] 8.1 Merge a `main`; verificar en producción que `/t/<código de prueba>` abre y que el envío sigue con la plantilla de hoy
+- [x] 8.1 Merge a `main`; verificar en producción que `/t/<código de prueba>` abre y que el envío sigue con la plantilla de hoy
 - [ ] 8.2 Con la plantilla aprobada: `WHATSAPP_TEMPLATE_TASACION` en Netlify y `CAMBIO_DESDE` con la fecha; verificar el primer envío real en `whatsapp_messages`
 - [ ] 8.3 CLAUDE.md: sección del video de bienvenida (plantillas, clave de video, cómo cambiar el video editado); archivar el change
 
