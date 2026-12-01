@@ -18,44 +18,55 @@ pide (`canAccessDeal` existe y lo usa `PUT /api/deals/[id]`).
 ## Decisions
 
 ### D1. Reglas puras en `lib/crm/mover-tarjeta.ts`
-`movimiento(desde: EtapaCRM, hacia: EtapaCRM | 'descartar')` → `'coordinar' | 'no_realizada'
-| 'reagendar' | 'visita' | 'entregar' | 'seguimiento' | 'descartar' | null`, con la tabla de
-la spec. `destinos(desde, columnas)` → los destinos permitidos que están en el tablero de esa
-vista, más `'descartar'`. `puedeMover(rol)` = `pipeline.advance` (coordinar además pide
-`pipeline.schedule`, que tienen los mismos roles hoy: se verifica igual).
+- `movimiento(desde, hacia)` → `'coordinar' | 'no_realizada' | 'entregar' | 'descartar'`
+  (se hacen en la ventana), `'visita' | 'reagendar' | 'seguimiento'` (llevan al proceso), o
+  `null` (no se hace).
+- `destinos(desde, columnas)`: los movimientos posibles que son columna de la vista, más
+  `'descartar'`.
+- `faltaParaCoordinar(deal)`: con `validarDatosCliente` (nombre, teléfono, email, nombre ≠
+  dirección) y las demás reglas del `POST /api/deals` (dirección, tipo, "otro" con texto,
+  barrio, ambientes); devuelve la lista de textos. `coordinarEnVentana(deal)` es falso si es
+  clase gratuita, no tiene persona o le falta algo.
+- `puedeMover(rol)` = `pipeline.advance`; el selector de asesor solo con `puedeReasignarAsesor`.
 
-### D2. Ventana `MoverTarjeta`
-Un solo diálogo (`components/ui/dialog`) con el contenido según el movimiento. Al abrir lee el
-proceso (`GET /api/deals/[id]`) cuando hace falta: coordinar (precarga y qué falta), entregar
-(¿hay tasación vinculada?), reagendar (fecha actual). Llamadas: coordinar → `POST /api/deals`
-con el mismo cuerpo que `FormCoordinarTasacion` y `from_deal_id`; no_realizada / entregar /
-seguimiento / descartar → `advance` con `stage` y `notes`; reagendar → `PUT` de fecha y
-después `advance` a `scheduled`. Visita y "faltan datos" no llaman a nada: enlaces. Las
-respuestas se leen con `leerJson`; el 422 de datos incompletos y cualquier error se muestran
-con su texto. Al terminar bien: cierra, aviso "Marcela Ibáñez pasó a Coordinada" y la cartera
-se vuelve a pedir (`alReintentar`): la tarjeta aparece en su columna nueva con datos reales,
-sin mover nada "en optimista".
+### D2. Ruta `advance` (con tests)
+1. `puedeCerrarProceso({ id, role, puedeAvanzar: true }, deal)` (la regla de la ficha; deja
+   afuera al rol viejo `agent`) → 403 si no.
+2. `desde?: EtapaCRM`: si viene y `etapaCRM(deal) !== desde` → 409 `YA_CAMBIO_DE_ETAPA`
+   ("El proceso cambió: actualizá el tablero"). No es atómico (lectura y escritura separadas);
+   la ventana es de milisegundos y el peor caso es el de hoy.
+3. `nota?: string`: se agrega debajo de las notas (`previas + '\n\n' + nota`), como
+   `notasParaConvertir`. `notes` (reemplazo) sigue para la página del proceso.
 
-### D3. Arrastre
-`DndContext` de `@dnd-kit/core` en `TableroCartera` (solo la vista de computadora). Cada
-tarjeta tiene un asa (botón con ícono de agarre, `aria-label="Mover a {nombre}"`) que es el
-`useDraggable`; el `<Link>` sigue abriendo la ficha. Cada columna es `useDroppable`; al
-arrastrar aparece la zona "Descartar". `PointerSensor` con distancia mínima de 6 px y
-`KeyboardSensor`. Soltar en un destino permitido abre la ventana; en uno no permitido, aviso
-con "Abrir el proceso". `DragOverlay` muestra la tarjeta mientras se arrastra.
-El botón "Mover" (en la tarjeta, todas las pantallas) abre un menú con los destinos de D1.
+### D3. Ventana `MoverTarjeta`
+Un diálogo por movimiento. Al abrir lee el proceso (`GET /api/deals/[id]`): coordinar (qué
+falta, precarga), entregar (¿tasación vinculada?). Llamadas: coordinar → `POST /api/deals`
+con el MISMO cuerpo que `FormCoordinarTasacion` (`from_deal_id`, `contact_*` del contacto,
+datos de la propiedad del proceso); no_realizada / entregar → `advance` con `stage` y `desde`
+(sin `notes`); descartar → `advance` con `stage: 'lost'`, `desde` y `nota: "Descartado desde
+el tablero: {motivo}"`. 422 → texto y "Completar datos" (`/pipeline/[id]?editContact=1`).
+Visita / reagendar / seguimiento / falta para coordinar → enlaces (`?visita=1`,
+`/pipeline/[id]`, `/pipeline/new?deal=`). Al terminar bien: aviso (con "Deshacer" tras
+descartar, `POST …/undo-lost`) y la cartera se vuelve a pedir.
 
-### D4. Ruta `advance`
-Después de `requirePermission('pipeline.advance')`, `canAccessDeal(user, id)` → 403 si no.
-Con test.
+### D4. Tarjeta y arrastre
+La tarjeta pasa a ser un `<div>` con el nombre como `<Link>` que cubre la tarjeta (`::after`),
+y al costado, como hermanos, el asa (`aria-hidden`, `tabIndex=-1`: solo puntero) y el botón
+"Mover" (menú con los destinos). Un solo link por tarjeta. `DndContext` con `PointerSensor`
+(distancia 6 px), sin `KeyboardSensor` (el teclado usa "Mover"); anuncios en español.
+Columnas `useDroppable`; al arrastrar aparece "Descartar" fija abajo. `DragOverlay`.
 
 ### D5. Quién ve los controles
-Asa, "Mover" y zona Descartar solo si `puedeMover(rol)` y no se está mirando "Ver como" a otra
-persona (el dueño mirando la vista de un asesor ve, no mueve).
+Asa, "Mover" y Descartar solo con `puedeMover(rol)` y sin "Ver como" a otra persona.
+
+### D6. Fuera de este change
+Seguimiento y reagendar en la ventana (crean tarea / piden fecha con su propia lógica en la
+página del proceso); volver al tablero después de cargar la visita (hoy sigue a crear la
+tasación).
 
 ## Risks / Trade-offs
 
-- Coordinar desde la ventana omite el formulario largo cuando los datos ya están: es lo que
-  pidió el dueño en la maqueta; si falta algo, se va al formulario de siempre.
+- Coordinar desde la ventana omite el formulario largo solo cuando los datos ya están y pasan
+  las mismas validaciones que el servidor; si no, se va al formulario de siempre.
 - La recarga tras mover trae toda la cartera (~1 s); se prefirió a un cambio optimista que
   podría mostrar algo que el servidor rechazó.
