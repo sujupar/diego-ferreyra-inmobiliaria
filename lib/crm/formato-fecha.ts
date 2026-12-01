@@ -84,10 +84,18 @@ export function paraCuando(fecha: string, hora: string, ahora: Date): string {
 /**
  * "Tarea creada sola · …" en la línea de tiempo, que se lee días después: futura → "mañana
  * 10:00"; ya pasada → el día y la hora exactos ("mié 25 nov, 10:20"), nunca "ahora" ni "hace
- * N" (crm-cadencia-paula, revisión de código 1). Sin hora: desde las 9:00 (todo el día).
+ * N" (crm-cadencia-paula, revisión de código 1). Sin hora: "mañana, todo el día" o "mar 24
+ * nov, todo el día", nunca una hora inventada (crm-recordatorios-diez, auditoría 1.2).
  */
 export function vencimientoEnHistorial(fecha: string, hora: string | null, ahora: Date): string {
-  const h = (hora ?? '09:00').slice(0, 5)
+  if (!hora) {
+    const hoy = enArgentina(ahora).fecha
+    if (fecha === hoy) return 'hoy, todo el día'
+    const manana = enArgentina(new Date(instanteDesdeAR(hoy, '12:00').getTime() + 86_400_000)).fecha
+    if (fecha === manana) return 'mañana, todo el día'
+    return /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? `${diaCorto(fecha)}, todo el día` : fecha
+  }
+  const h = hora.slice(0, 5)
   try {
     if (instanteDesdeAR(fecha, h).getTime() > ahora.getTime()) return cuandoEs(fecha, h, ahora)
   } catch {

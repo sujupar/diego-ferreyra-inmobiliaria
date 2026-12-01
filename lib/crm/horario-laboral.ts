@@ -8,7 +8,7 @@ export const ZONA_AR = 'America/Argentina/Buenos_Aires'
 // El horario de la coordinación (dueño, 2026-11-28, crm-cadencia-paula): Paula llama de 10 a
 // 14. Lo leen la cadencia (día hábil siguiente, WhatsApp "ya"), la tarea de entrada de un
 // lead y `minutosHabilesEntre` (las esperas "hábiles" del Inicio, el CRM y Métricas). Las
-// tareas "todo el día" NO: avisan desde las 9:00 (`HORA_AVISO_TODO_EL_DIA` en agenda.ts).
+// tareas "todo el día" NO: avisan desde `HORA_AVISO_TODO_EL_DIA` (agenda.ts), otra decisión.
 export const HORARIO_LABORAL = { dias: [1, 2, 3, 4, 5], inicio: '10:00', fin: '14:00' } as const
 
 export interface FechaHoraAR {
