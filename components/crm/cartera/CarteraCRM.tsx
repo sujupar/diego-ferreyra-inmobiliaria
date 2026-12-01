@@ -23,6 +23,8 @@ import { estaAbierto, type EtapaCRM } from '@/lib/crm/etapas'
 import { leerJson } from '@/lib/crm/leer-json'
 import type { DatosCartera } from '@/lib/supabase/cartera'
 import { cn } from '@/lib/utils'
+import { hasPermission } from '@/lib/auth/roles'
+import type { Role } from '@/types/auth.types'
 import { CampoSelect } from '../ui/CampoSelect'
 import { BarraEtapas } from './BarraEtapas'
 import { AvisoVerComo, CabeceraCartera, SelectorVerComo } from './CabeceraCartera'
@@ -346,6 +348,8 @@ export function VistaCartera(p: PropsVistaCartera) {
           claveDatos={claveLista}
           claveFiltros={JSON.stringify({ ...filtros, ver: '' })}
           alVerEnLista={(etapa) => aplicar({ modo: 'lista', etapa })}
+          // crm-mover-tarjetas (D5): mueve quien puede avanzar procesos, en su propia vista.
+          mover={hasPermission(p.rol as Role, 'pipeline.advance') && !persona ? { rol: p.rol, alMovido: p.alReintentar } : null}
         />
       </>
     )

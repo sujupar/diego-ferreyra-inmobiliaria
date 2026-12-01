@@ -5,9 +5,13 @@
 // Desde `md`, una fila de columnas que se recorre con el teclado; debajo de `md`, un grupo
 // de botones (uno por etapa) y una sola columna a lo ancho.
 
-import { useMemo, useState } from 'react'
+import { createContext, useContext, useId, useMemo, useState } from 'react'
+import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import Link from 'next/link'
-import { AlertTriangle, CalendarDays, Clock, LayoutGrid, List, RefreshCw } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, CalendarDays, Clock, GripVertical, LayoutGrid, List, RefreshCw, Trash2 } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { destinos, type Destino } from '@/lib/crm/mover-tarjeta'
+import { MoverTarjeta, textoDestino } from './MoverTarjeta'
 import type { FilaCartera, FiltrosCartera } from '@/lib/crm/cartera'
 import type { Vista } from '@/lib/crm/cartera-vista'
 import { datoAsesor, datoProximo, hrefDeFila, iniciales, miles, NOMBRE_ORIGEN, subtituloDeFila } from '@/lib/crm/cartera-pantalla'
@@ -151,28 +155,77 @@ function ProximoDeTarjeta({ fila, ahora }: { fila: FilaCartera; ahora: Date }) {
   )
 }
 
-export function TarjetaProceso({ fila, ahora, volver, conAsesor }: { fila: FilaCartera; ahora: Date; volver: string; conAsesor: boolean }) {
+/** Lo que necesitan las tarjetas para ofrecer "Mover" (crm-mover-tarjetas, D4 y D5). null = no se mueve. */
+interface Mover {
+  columnas: EtapaCRM[]
+  alMover: (fila: FilaCartera, destino: Destino) => void
+}
+const ContextoMover = createContext<Mover | null>(null)
+
+function BotonMover({ fila }: { fila: FilaCartera }) {
+  const mover = useContext(ContextoMover)
+  if (!mover) return null
+  const opciones = destinos(fila.etapa, mover.columnas)
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`Mover a ${fila.nombre}`}
+        className="relative z-10 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-texto-suave hover:bg-accent hover:text-foreground md:raton:size-8"
+      >
+        <ArrowLeftRight aria-hidden className="size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel>Pasar a…</DropdownMenuLabel>
+        {opciones.map((d) => (
+          <DropdownMenuItem key={d} onSelect={() => mover.alMover(fila, d)} className={cn(d === 'descartar' && 'text-destructive-texto')}>
+            {textoDestino(d)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/**
+ * La tarjeta es un <div>: el enlace a la ficha va en el nombre y cubre toda la tarjeta
+ * (`after:absolute`), y el asa y "Mover" son botones HERMANOS, encima (auditoría 9). Un solo
+ * link por tarjeta; su descripción es el próximo paso, así un lector de pantalla oye lo vencido.
+ */
+function Tarjeta({ fila, ahora, volver, conAsesor, asa, fantasma }: { fila: FilaCartera; ahora: Date; volver: string; conAsesor: boolean; asa?: React.ReactNode; fantasma?: boolean }) {
   const tiempo = tiempoDeLaTarjeta(fila, ahora)
   const asesor = datoAsesor(fila)
   const sub = subtituloDeFila(fila, 'cartera')
+  const idPaso = useId()
   return (
-    // Sin aria-label: el nombre accesible es toda la tarjeta (nombre, próximo paso, vencimiento),
-    // así un lector de pantalla también oye lo vencido (revisión de código 4).
-    <Link
-      href={hrefDeFila(fila, volver)}
+    <div
       data-tarjeta={fila.id}
-      className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 text-inherit no-underline shadow-sm outline-none hover:border-brand/40 hover:shadow-md focus-visible:outline-2 focus-visible:outline-brand"
+      className={cn(
+        'relative flex flex-col gap-2 rounded-xl border border-border bg-card p-3 shadow-sm hover:border-brand/40 hover:shadow-md has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-brand',
+        fantasma && 'opacity-40',
+      )}
     >
       <span className="flex items-start gap-2.5">
         <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-semibold text-brand">
           {iniciales(fila.nombre) || '·'}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold leading-tight">{fila.nombre}</span>
+          <Link
+            href={hrefDeFila(fila, volver)}
+            aria-describedby={idPaso}
+            className="block text-sm font-semibold leading-tight text-inherit no-underline outline-none after:absolute after:inset-0 after:rounded-xl after:content-['']"
+          >
+            {fila.nombre}
+          </Link>
           {sub && <span className="mt-0.5 block text-xs leading-snug text-texto-suave">{sub}</span>}
         </span>
+        <span className="-mr-1.5 -mt-1.5 flex shrink-0 items-center">
+          {asa}
+          <BotonMover fila={fila} />
+        </span>
       </span>
-      <ProximoDeTarjeta fila={fila} ahora={ahora} />
+      <span id={idPaso} className="flex flex-col">
+        <ProximoDeTarjeta fila={fila} ahora={ahora} />
+      </span>
       {/* Se acomoda en dos renglones si no entra: la etiqueta y el asesor nunca se parten (QA a 1280 px). */}
       <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-texto-suave">
         <span>{tiempo ?? ''}</span>
@@ -184,8 +237,37 @@ export function TarjetaProceso({ fila, ahora, volver, conAsesor }: { fila: FilaC
           {conAsesor && asesor.tipo === 'sin' && <span className="font-medium text-destructive-texto">Sin asesor</span>}
         </span>
       </span>
-    </Link>
+    </div>
   )
+}
+
+function TarjetaArrastrable(p: { fila: FilaCartera; ahora: Date; volver: string; conAsesor: boolean }) {
+  const { setNodeRef, setActivatorNodeRef, listeners, attributes, isDragging } = useDraggable({ id: p.fila.id, data: { fila: p.fila } })
+  const asa = (
+    // Solo puntero: con el teclado se usa "Mover" (D4).
+    <button
+      type="button"
+      ref={setActivatorNodeRef}
+      {...attributes}
+      {...listeners}
+      aria-hidden
+      tabIndex={-1}
+      className="relative z-10 hidden size-8 cursor-grab touch-none items-center justify-center rounded-md text-texto-suave hover:bg-accent active:cursor-grabbing md:inline-flex"
+    >
+      <GripVertical className="size-4" />
+    </button>
+  )
+  return (
+    <div ref={setNodeRef}>
+      <Tarjeta {...p} fantasma={isDragging} asa={asa} />
+    </div>
+  )
+}
+
+export function TarjetaProceso(p: { fila: FilaCartera; ahora: Date; volver: string; conAsesor: boolean; arrastrable?: boolean }) {
+  const mover = useContext(ContextoMover)
+  if (p.arrastrable && mover) return <TarjetaArrastrable fila={p.fila} ahora={p.ahora} volver={p.volver} conAsesor={p.conAsesor} />
+  return <Tarjeta fila={p.fila} ahora={p.ahora} volver={p.volver} conAsesor={p.conAsesor} />
 }
 
 // ── Una columna ──────────────────────────────────────────────────────────────────────────
@@ -197,6 +279,8 @@ function Columna({
   conAsesor,
   idTitulo,
   ancha,
+  refSoltar,
+  resaltada,
 }: {
   col: ColumnaTablero
   ahora: Date
@@ -204,13 +288,20 @@ function Columna({
   conAsesor: boolean
   idTitulo: string
   ancha?: boolean
+  refSoltar?: (el: HTMLElement | null) => void
+  resaltada?: boolean
 }) {
   const [cuantas, setCuantas] = useState(TARJETAS_POR_VEZ)
   const [cuantosTrabados, setCuantosTrabados] = useState(0)
   const faltan = col.tarjetas.length - cuantas
   const faltanTrabados = col.trabados.length - cuantosTrabados
   return (
-    <section aria-labelledby={idTitulo} className={cn('flex min-w-0 flex-col gap-2', ancha ? 'w-full' : 'w-[268px] shrink-0')} data-columna={col.etapa}>
+    <section
+      ref={refSoltar}
+      aria-labelledby={idTitulo}
+      className={cn('flex min-w-0 flex-col gap-2 rounded-xl', ancha ? 'w-full' : 'w-[268px] shrink-0', resaltada && 'bg-brand-soft/40 outline-2 outline-dashed outline-brand/50')}
+      data-columna={col.etapa}
+    >
       <h2 id={idTitulo} className="flex items-center gap-2 px-1 text-sm font-semibold">
         {NOMBRE_ETAPA[col.etapa]}
         <span className="rounded-full bg-muted px-2 text-xs font-normal text-texto-suave">{miles(col.total)}</span>
@@ -220,7 +311,7 @@ function Columna({
       <ul className="flex flex-col gap-2">
         {col.tarjetas.slice(0, cuantas).map((f) => (
           <li key={f.id}>
-            <TarjetaProceso fila={f} ahora={ahora} volver={volver} conAsesor={conAsesor} />
+            <TarjetaProceso fila={f} ahora={ahora} volver={volver} conAsesor={conAsesor} arrastrable={!ancha} />
           </li>
         ))}
       </ul>
@@ -236,7 +327,7 @@ function Columna({
             <ul className="flex flex-col gap-2 opacity-80">
               {col.trabados.slice(0, cuantosTrabados).map((f) => (
                 <li key={f.id}>
-                  <TarjetaProceso fila={f} ahora={ahora} volver={volver} conAsesor={conAsesor} />
+                  <TarjetaProceso fila={f} ahora={ahora} volver={volver} conAsesor={conAsesor} arrastrable={!ancha} />
                 </li>
               ))}
             </ul>
@@ -262,6 +353,35 @@ function Columna({
   )
 }
 
+/** Una columna que recibe tarjetas al arrastrar (solo computadora). */
+function ColumnaSoltable(p: { col: ColumnaTablero; ahora: Date; volver: string; conAsesor: boolean; idTitulo: string }) {
+  const { setNodeRef, isOver } = useDroppable({ id: p.col.etapa })
+  return <Columna {...p} refSoltar={setNodeRef} resaltada={isOver} />
+}
+
+function ZonaDescartar() {
+  const { setNodeRef, isOver } = useDroppable({ id: 'descartar' })
+  return (
+    <div
+      ref={setNodeRef}
+      className={cn(
+        'fixed bottom-4 left-1/2 z-50 flex w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-destructive/50 bg-card px-4 py-3 text-sm font-medium text-destructive-texto shadow-lg',
+        isOver && 'bg-destructive-suave',
+      )}
+      data-descartar
+    >
+      <Trash2 aria-hidden className="size-4" /> Soltar acá para descartar
+    </div>
+  )
+}
+
+const ANUNCIOS = {
+  onDragStart: () => 'Se levantó la tarjeta.',
+  onDragOver: ({ over }: { over: { id: string | number } | null }) => (over ? `Sobre ${String(over.id) === 'descartar' ? 'Descartar' : NOMBRE_ETAPA[over.id as EtapaCRM] ?? over.id}.` : 'Fuera de las columnas.'),
+  onDragEnd: ({ over }: { over: { id: string | number } | null }) => (over ? 'Se soltó la tarjeta.' : 'La tarjeta volvió a su lugar.'),
+  onDragCancel: () => 'La tarjeta volvió a su lugar.',
+}
+
 // ── El tablero ───────────────────────────────────────────────────────────────────────────
 
 export function TableroCartera({
@@ -276,6 +396,7 @@ export function TableroCartera({
   claveDatos,
   claveFiltros,
   alVerEnLista,
+  mover,
 }: {
   /** Ya filtradas (sin la etapa). */
   filas: FilaCartera[]
@@ -292,12 +413,40 @@ export function TableroCartera({
    *  datos (cada 5 min) NO la reinicia: plegaría lo que la persona desplegó (revisión 5). */
   claveFiltros: string
   alVerEnLista: (etapa: FiltrosCartera['etapa']) => void
+  /** crm-mover-tarjetas (D5): quién mueve; sin esto el tablero es solo para mirar. */
+  mover?: { rol: string; alMovido: () => void } | null
 }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `claveDatos` resume filas, etapas, vista y orden
   const columnas = useMemo(() => armarTablero(filas, etapas, vista, orden, ahora), [claveDatos])
   const [elegida, setElegida] = useState<EtapaCRM | null>(null)
+  const [moviendo, setMoviendo] = useState<{ fila: FilaCartera; destino: Destino } | null>(null)
+  const [arrastrando, setArrastrando] = useState<FilaCartera | null>(null)
+  const sensores = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   const movil = columnas.find((c) => c.etapa === elegida) ?? columnas[0]
+  const contexto = useMemo<Mover | null>(
+    () => (mover ? { columnas: etapas, alMover: (fila, destino) => setMoviendo({ fila, destino }) } : null),
+    [mover, etapas],
+  )
+  const alSoltar = (e: DragEndEvent) => {
+    setArrastrando(null)
+    const fila = e.active.data.current?.fila as FilaCartera | undefined
+    const destino = e.over?.id as Destino | undefined
+    if (!fila || !destino || destino === fila.etapa) return
+    setMoviendo({ fila, destino })
+  }
+  const escritorio = (
+    <div className="flex min-w-max items-start gap-3.5">
+      {columnas.map((c) =>
+        mover ? (
+          <ColumnaSoltable key={`${claveFiltros}|${c.etapa}`} col={c} ahora={ahora} volver={volver} conAsesor={conAsesor} idTitulo={`col-${c.etapa}`} />
+        ) : (
+          <Columna key={`${claveFiltros}|${c.etapa}`} col={c} ahora={ahora} volver={volver} conAsesor={conAsesor} idTitulo={`col-${c.etapa}`} />
+        ),
+      )}
+    </div>
+  )
   return (
+    <ContextoMover.Provider value={contexto}>
     <div className="flex flex-col gap-3" data-tablero>
       {/* Celular: una etapa por vez. */}
       <div className="flex flex-col gap-3 md:hidden">
@@ -321,11 +470,21 @@ export function TableroCartera({
       </div>
       {/* Computadora: todas las columnas, con scroll horizontal recorrible con el teclado. */}
       <div role="region" aria-label="Tablero de procesos por etapa" tabIndex={0} className="hidden overflow-x-auto pb-2 outline-none focus-visible:outline-2 focus-visible:outline-brand md:block">
-        <div className="flex min-w-max items-start gap-3.5">
-          {columnas.map((c) => (
-            <Columna key={`${claveFiltros}|${c.etapa}`} col={c} ahora={ahora} volver={volver} conAsesor={conAsesor} idTitulo={`col-${c.etapa}`} />
-          ))}
-        </div>
+        {mover ? (
+          <DndContext
+            sensors={sensores}
+            accessibility={{ announcements: ANUNCIOS, screenReaderInstructions: { draggable: 'Para mover una tarjeta con el teclado, usá el botón Mover.' } }}
+            onDragStart={(e) => setArrastrando((e.active.data.current?.fila as FilaCartera) ?? null)}
+            onDragCancel={() => setArrastrando(null)}
+            onDragEnd={alSoltar}
+          >
+            {escritorio}
+            {arrastrando && <ZonaDescartar />}
+            <DragOverlay>{arrastrando ? <div className="w-[268px] rotate-[-2deg] shadow-xl"><Tarjeta fila={arrastrando} ahora={ahora} volver={volver} conAsesor={conAsesor} /></div> : null}</DragOverlay>
+          </DndContext>
+        ) : (
+          escritorio
+        )}
       </div>
       {fuera.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-texto-suave" data-fuera>
@@ -340,6 +499,10 @@ export function TableroCartera({
           ))}
         </p>
       )}
+      {moviendo && mover && (
+        <MoverTarjeta fila={moviendo.fila} destino={moviendo.destino} rol={mover.rol} alCerrar={() => setMoviendo(null)} alHecho={mover.alMovido} />
+      )}
     </div>
+    </ContextoMover.Provider>
   )
 }

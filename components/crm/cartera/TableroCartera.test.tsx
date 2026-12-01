@@ -48,8 +48,12 @@ describe('el tablero', () => {
   it('la tarjeta: nombre, propiedad, próximo paso vencido con texto, cuándo entró, y abre la ficha', () => {
     montar(datosPrueba({ filas: [filaPrueba({ id: 'r', nombre: 'Rubén Castiglione', creadoEn: ar('2026-12-02', '09:05'), proximo: pasoPrueba('2026-12-02', '08:40') })] }))
     const region = screen.getByRole('region', { name: 'Tablero de procesos por etapa' })
-    const tarjeta = within(region).getByRole('link', { name: /Rubén Castiglione/ })
-    expect(tarjeta.getAttribute('href')).toMatch(/^\/contacts\//)
+    const enlace = within(region).getByRole('link', { name: /Rubén Castiglione/ })
+    expect(enlace.getAttribute('href')).toMatch(/^\/contacts\//)
+    // El enlace es el nombre (cubre la tarjeta) y su descripción es el próximo paso.
+    expect(document.getElementById(enlace.getAttribute('aria-describedby')!)).toHaveTextContent(/Vencida hace 2 h/)
+    const tarjeta = enlace.closest('[data-tarjeta]') as HTMLElement
+    expect(within(tarjeta).getAllByRole('link')).toHaveLength(1)
     expect(tarjeta).toHaveTextContent('Llamada 2')
     expect(tarjeta).toHaveTextContent(/Vencida hace 2 h/)
     expect(tarjeta).toHaveTextContent('Entró hace 1 h')
