@@ -2809,6 +2809,21 @@ Change archivado en `openspec/changes/archive/2026-11-27-crm-inicio/` (auditorí
 - **Errores y reintentos:** un reel que falla (IA, descarga, subida) queda `error` en `radar_vistos` y **se reintenta en las corridas siguientes durante 7 días** desde el primer error (`DIAS_REINTENTO_ERROR`; un error repetido no renueva `visto_at`); después se abandona. Tras 3 fallas **seguidas** de la IA la corrida deja de clasificar y publicar; si hubo candidatos y **todas** las llamadas a la IA fallaron, cierra `error` con `paso='ia'` ("Claude no respondió: ¿límite del plan o sesión de `claude` cerrada?") y avisa el vigilante. Una cuenta que falla igual cuenta como revisada (no se queda primera en la cola; una descubierta se apaga a la 4ª sin destacados, una semilla nunca).
 - **Cómo lee Instagram:** las rutas v1 de perfil, feed y búsqueda (`web_profile_info`, `feed/user`, `topsearch`, `fbsearch/web/top_serp`) dan **404 con sesión válida** (verificado 2026-11-28). Perfil, reels y búsqueda se leen **navegando** y capturando las respuestas GraphQL de la propia web (`x-fb-friendly-name`); comentarios, explorar y `media/info` siguen por v1 con `fetch` desde la página. Tabla completa en `radar/README.md`. Si un parser tira "forma inesperada", Instagram cambió la forma: recapturar con `capturar` y ajustar.
 - **Gotchas aprendidos:** (1) `correr-diario.sh` se actualiza a sí mismo con `git merge` mientras bash lo está leyendo → todo va dentro de `main()` y el archivo termina en UNA línea `main "$@"; exit $?`; si después de esa línea hay algo, bash lee bytes del archivo nuevo y ejecuta basura. (2) launchd no hereda el PATH de la terminal: el plist pone uno que incluye `~/.local/bin` (ahí vive `claude`) y Homebrew; un binario nuevo que use el radar hay que sumarlo ahí o llamarlo por ruta absoluta. (3) `git fetch` sin red colgaba la corrida: va con `GIT_TERMINAL_PROMPT=0` y corte por velocidad baja.
+- **Olas (tendencias) y vía rápida (2026-12-01):**
+  - **Qué es una ola:** un grupo de reels que se repiten en varias cuentas (un mismo tema o formato). La IA los agrupa en UNA llamada (`radar/ia/agrupar.ts`), pero la **decisión la toma el código** (`radar/olas/verificar.ts`): hacen falta ≥ `olas_min_cuentas` cuentas distintas dentro de `olas_dias`, contadas por `publicado_at`. Una ola de tema exige esa cantidad de cuentas `inmobiliario_ar`. Una ola nueva que comparte más del 50 % de sus reels con una oculta se descarta. Una ola activa pasa a `terminada` cuando su reel más nuevo es más viejo que `olas_dias`, aunque la IA siga citándola.
+  - **Dónde se ve:** la franja "Olas" arriba de `/referencias`, solo cuando hay olas activas. API: `GET /api/radar-olas` y `POST /api/radar-olas/[id]/ocultar`. Una ola oculta **nunca vuelve**.
+  - **Tablas:** `radar_olas` (estado `activa|terminada|oculta`; `shortcodes` y `cuentas` solo crecen; `ejemplos` ≤ 3 videos/fotos bajados al bucket `video-refs` como `radar/<sc>.mp4/.jpg`; `ejemplos_limpios_at` marca la retención ya hecha). `radar_clasificados`: una fila por reel clasificado (upsert), incluye `tema_detalle`; se backfilleó desde `video_refs` con `fuente='radar'`. `radar_vistos` y `marcarVisto` NO cambiaron.
+  - **Retención:** 30 días después de `terminada`/`oculta` se borran los videos de ejemplo. Nunca se borra un `.jpg` ni un video referenciado por `video_refs` o por una ola activa.
+  - **Paso `olas`:** corre después de `publicar` y antes de `limpiar`. Cualquier falla suya deja la corrida `parcial` —nunca `error` ni `frenada`— y no escribe nada a medias.
+  - **Vía rápida:** hasta `VIA_RAPIDA_MAX` (5) cuentas nuevas de Explorar, las de reel más fuerte primero, se miden el mismo día en vez de esperar la rotación.
+  - **Fechas:** SIEMPRE por `publicado_at`, nunca por cuándo el radar lo vio.
+  - **Ajustar umbrales** (valores de ejemplo):
+    ```sql
+    UPDATE radar_config SET valor='10'::jsonb WHERE clave='olas_dias';
+    UPDATE radar_config SET valor='3'::jsonb WHERE clave='olas_min_cuentas';
+    ```
+  - **Trampa:** `scripts/apply-radar-referencias-pg.ts` exigía exactamente 9 claves en `radar_config`; hoy hay 11, así que ahora chequea `>= 9`. No volver a un número exacto.
+  - **Migración:** `20261201000001_radar_olas.sql`, aplicada con `scripts/apply-radar-olas-pg.ts` (verifica y aborta si algo no cuadra).
 
 ## CRM — Tablero de tarjetas (PR #110, 2026-11-28)
 
