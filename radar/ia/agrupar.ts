@@ -34,9 +34,12 @@ Escribí en castellano rioplatense. Respondé SOLO un JSON con esta forma exacta
 {"grupos": [{"ola_id": null, "tipo": "tema", "titulo": "...", "resumen": "...", "preguntas_gente": "...", "adaptacion_diego": "...", "reels": [1, 2, 3]}]}`
 }
 
+/** Texto que viene de afuera: una sola línea, para que no pueda imitar la estructura del pedido. */
+const unaLinea = (t: string) => t.replace(/\s+/g, ' ').trim()
+
 function lineaOla(o: OlaGuardada, conId: boolean): string {
-  const id = conId ? `[id: ${o.id}] ` : ''
-  return `- ${id}(${o.tipo}) ${o.titulo}: ${o.resumen}`
+  const id = conId ? `[id: ${unaLinea(o.id)}] ` : ''
+  return `- ${id}(${o.tipo}) ${unaLinea(o.titulo)}: ${unaLinea(o.resumen)}`
 }
 
 export function entradaAgrupar(
@@ -47,16 +50,16 @@ export function entradaAgrupar(
   const bloques: string[] = []
   const lineas = reels.map((r, i) => {
     const partes = [
-      `${i + 1}. @${r.cuenta}`,
-      `tema_detalle: ${r.temaDetalle}`,
+      `${i + 1}. @${unaLinea(r.cuenta)}`,
+      `tema_detalle: ${unaLinea(r.temaDetalle)}`,
       `categoría: ${r.categoria}`,
     ]
-    if (r.formato) partes.push(`formato: ${r.formato}`)
+    if (r.formato) partes.push(`formato: ${unaLinea(r.formato)}`)
     partes.push(`multiplicador: ${r.multiplicador === null ? 'sin medición' : formatoMultiplicador(r.multiplicador)}`)
     partes.push(`fecha: ${diaBA(new Date(r.publicadoAt))}`)
     const coms = r.comentarios
       .slice(0, MAX_COMENTARIOS)
-      .map((c) => `   - ${c.slice(0, MAX_LARGO_COMENTARIO)}`)
+      .map((c) => `   - ${unaLinea(c).slice(0, MAX_LARGO_COMENTARIO)}`)
     return [partes.join(' | '), ...(coms.length ? ['   comentarios:', ...coms] : [])].join('\n')
   })
   bloques.push(`Reels de los últimos 7 días:\n${lineas.length ? lineas.join('\n') : '(ninguno)'}`)
