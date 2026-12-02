@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { writeFileSync, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { bajarYSubir, filasParaLimpiar, limpiarRetencion, type FilaRetencion } from './medios'
+import { bajarYSubir, ejemplosParaLimpiar, filasParaLimpiar, limpiarRetencion, type FilaRetencion } from './medios'
 
 const AHORA = new Date('2026-11-28T12:00:00Z')
 const fila = (o: Partial<FilaRetencion>): FilaRetencion => ({
@@ -36,13 +36,71 @@ describe('limpiarRetencion', () => {
       from: (t: string) =>
         t === 'video_refs'
           ? { select: () => ({ eq: () => ({ not: () => Promise.resolve({ data: filas, error: null }) }) }), update }
-          : undefined,
+          : t === 'radar_olas'
+            ? { select: () => Promise.resolve({ data: [], error: null }) }
+            : undefined,
       storage: { from: () => ({ remove }) },
     }
     expect(await limpiarRetencion(sb)).toBe(1)
     expect(remove).toHaveBeenCalledWith(['radar/AAAAA.mp4'])
     expect(update).toHaveBeenCalledWith({ video_storage_path: null })
     expect(inFn).toHaveBeenCalledWith('id', ['a'])
+  })
+})
+
+describe('ejemplosParaLimpiar', () => {
+  const ola = (o: Partial<Parameters<typeof ejemplosParaLimpiar>[0][number]>) => ({
+    id: 'o1', estado: 'terminada' as const, updated_at: '2026-10-28T00:00:00Z', // hace 31 días
+    ejemplos: ['AAAAA'], ejemplos_limpios_at: null, ...o,
+  })
+  const ninguno = new Set<string>()
+  it('terminada de hace 31 días: se limpia', () =>
+    expect(ejemplosParaLimpiar([ola({})], ninguno, AHORA)).toEqual({ ids: ['o1'], shortcodes: ['AAAAA'] }))
+  it('terminada de hace 29 días: no', () =>
+    expect(ejemplosParaLimpiar([ola({ updated_at: '2026-10-30T12:00:00Z' })], ninguno, AHORA)).toEqual({ ids: [], shortcodes: [] }))
+  it('oculta vieja: sí', () =>
+    expect(ejemplosParaLimpiar([ola({ estado: 'oculta' })], ninguno, AHORA).shortcodes).toEqual(['AAAAA']))
+  it('shortcode en video_refs: no se borra, pero la ola se marca', () =>
+    expect(ejemplosParaLimpiar([ola({})], new Set(['AAAAA']), AHORA)).toEqual({ ids: ['o1'], shortcodes: [] }))
+  it('shortcode que es ejemplo de una activa: no se borra', () =>
+    expect(
+      ejemplosParaLimpiar([ola({}), ola({ id: 'o2', estado: 'activa', updated_at: '2026-11-27T00:00:00Z' })], ninguno, AHORA),
+    ).toEqual({ ids: ['o1'], shortcodes: [] }))
+  it('ya marcada: se saltea', () =>
+    expect(ejemplosParaLimpiar([ola({ ejemplos_limpios_at: '2026-11-01T00:00:00Z' })], ninguno, AHORA)).toEqual({ ids: [], shortcodes: [] }))
+  it('una activa vieja nunca se limpia', () =>
+    expect(ejemplosParaLimpiar([ola({ estado: 'activa' })], ninguno, AHORA)).toEqual({ ids: [], shortcodes: [] }))
+  it('deduplica shortcodes entre olas', () =>
+    expect(
+      ejemplosParaLimpiar([ola({}), ola({ id: 'o2', ejemplos: ['AAAAA', 'BBBBB'] })], ninguno, AHORA).shortcodes,
+    ).toEqual(['AAAAA', 'BBBBB']))
+})
+
+describe('limpiarRetencion: videos de ejemplo de olas viejas', () => {
+  it('borra el .mp4 (nunca el .jpg), marca la ola y suma al total', async () => {
+    const remove = vi.fn().mockResolvedValue({ error: null })
+    const updIn = vi.fn().mockResolvedValue({ error: null })
+    const updOla = vi.fn().mockReturnValue({ in: updIn })
+    const olas = [
+      { id: 'o1', estado: 'terminada', updated_at: '2026-10-01T00:00:00Z', ejemplos: ['AAAAA', 'BBBBB', 'raro/../x'], ejemplos_limpios_at: null },
+    ]
+    const sb: any = {
+      from: (t: string) =>
+        t === 'video_refs'
+          ? {
+              select: (cols: string) =>
+                cols === 'ig_shortcode'
+                  ? { in: () => Promise.resolve({ data: [{ ig_shortcode: 'BBBBB' }], error: null }) }
+                  : { eq: () => ({ not: () => Promise.resolve({ data: [], error: null }) }) },
+            }
+          : { select: () => Promise.resolve({ data: olas, error: null }), update: updOla },
+      storage: { from: () => ({ remove }) },
+    }
+    expect(await limpiarRetencion(sb)).toBe(1)
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(remove).toHaveBeenCalledWith(['radar/AAAAA.mp4'])
+    expect(updOla.mock.calls[0][0]).toHaveProperty('ejemplos_limpios_at')
+    expect(updIn).toHaveBeenCalledWith('id', ['o1'])
   })
 })
 

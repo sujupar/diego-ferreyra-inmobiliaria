@@ -7,7 +7,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { supabaseAdmin } from './db'
+import { refsExistentes, supabaseAdmin } from './db'
+import type { EstadoOla } from './olas/tipos'
 
 const execFileP = promisify(execFile)
 
@@ -15,6 +16,7 @@ const BUCKET = 'video-refs'
 const TIMEOUT_MS = 120_000
 const RE_SHORTCODE = /^[A-Za-z0-9_-]{5,40}$/
 const DIAS_RETENCION = 120
+const DIAS_RETENCION_OLAS = 30
 
 const ytdlp = () => process.env.RADAR_YTDLP_BIN ?? '/opt/homebrew/bin/yt-dlp'
 const ffmpeg = () => process.env.RADAR_FFMPEG_BIN ?? '/opt/homebrew/bin/ffmpeg'
@@ -130,6 +132,41 @@ export function filasParaLimpiar(filas: FilaRetencion[], ahora: Date = new Date(
   })
 }
 
+export type OlaRetencion = {
+  id: string
+  estado: EstadoOla
+  updated_at: string
+  ejemplos: string[]
+  ejemplos_limpios_at: string | null
+}
+
+/**
+ * Olas viejas cuyos videos de ejemplo hay que borrar. Califica una ola `terminada` u `oculta`,
+ * sin marcar y con `updated_at` de hace MÁS de 30 días. Sus shortcodes se borran salvo que
+ * estén en `video_refs` o sean ejemplo de una ola `activa`. La ola se marca igual aunque todos
+ * queden protegidos (así no se reevalúa todos los días).
+ */
+export function ejemplosParaLimpiar(
+  olas: OlaRetencion[],
+  enVideoRefs: Set<string>,
+  ahora: Date,
+): { ids: string[]; shortcodes: string[] } {
+  const corte = ahora.getTime() - DIAS_RETENCION_OLAS * 86_400_000
+  const deActivas = new Set(olas.filter((o) => o.estado === 'activa').flatMap((o) => o.ejemplos))
+  const ids: string[] = []
+  const shortcodes = new Set<string>()
+  for (const o of olas) {
+    if (o.estado !== 'terminada' && o.estado !== 'oculta') continue
+    if (o.ejemplos_limpios_at) continue
+    if (!(new Date(o.updated_at).getTime() < corte)) continue
+    ids.push(o.id)
+    for (const sc of o.ejemplos) {
+      if (!enVideoRefs.has(sc) && !deActivas.has(sc)) shortcodes.add(sc)
+    }
+  }
+  return { ids, shortcodes: [...shortcodes] }
+}
+
 /** Borra del Storage los videos que ya no sirven y anula la columna. Devuelve cuántos. */
 export async function limpiarRetencion(sb: SupabaseClient = supabaseAdmin()): Promise<number> {
   const { data, error } = await sb
@@ -154,5 +191,30 @@ export async function limpiarRetencion(sb: SupabaseClient = supabaseAdmin()): Pr
     if (errU) throw new Error(`retención: no se pudo anular la columna: ${errU.message}`)
     borradas += lote.length
   }
-  return borradas
+
+  // Videos de ejemplo de olas viejas. Los shortcodes quedan en `ejemplos` (la portada sigue
+  // sirviendo): la ola se marca con `ejemplos_limpios_at` para no repetir el borrado.
+  const { data: dataOlas, error: errO } = await sb
+    .from('radar_olas')
+    .select('id, estado, updated_at, ejemplos, ejemplos_limpios_at')
+  if (errO) throw new Error(`retención: no se pudo leer radar_olas: ${errO.message}`)
+  const olas = ((dataOlas ?? []) as OlaRetencion[]).map((o) => ({ ...o, ejemplos: o.ejemplos ?? [] }))
+  const candidatos = olas.filter((o) => o.estado !== 'activa' && !o.ejemplos_limpios_at).flatMap((o) => o.ejemplos)
+  const enVideoRefs = candidatos.length ? await refsExistentes(candidatos, sb) : new Set<string>()
+  const { ids, shortcodes } = ejemplosParaLimpiar(olas, enVideoRefs, new Date())
+
+  // Nunca se arma una ruta de Storage con un string raro.
+  const rutas = shortcodes.filter((sc) => RE_SHORTCODE.test(sc)).map((sc) => `radar/${sc}.mp4`)
+  for (let i = 0; i < rutas.length; i += 50) {
+    const { error: errR } = await sb.storage.from(BUCKET).remove(rutas.slice(i, i + 50))
+    if (errR) throw new Error(`retención: no se pudo borrar videos de olas: ${errR.message}`)
+  }
+  if (ids.length) {
+    const { error: errM } = await sb
+      .from('radar_olas')
+      .update({ ejemplos_limpios_at: new Date().toISOString() })
+      .in('id', ids)
+    if (errM) throw new Error(`retención: no se pudo marcar las olas: ${errM.message}`)
+  }
+  return borradas + rutas.length
 }
