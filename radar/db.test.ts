@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { configDesdeFilas, cuentaComoVisto, cuentasParaRevisar, diaBA, DIAS_REINTENTO_ERROR, marcarVisto, semanaPublicada, vistos, ordenarCuentas, rotarBusquedas, soloMetricas, upsertVideoRef, guardarClasificado, completarFormato, terminadoHoy, yaCorrioHoy, type CuentaARevisar } from './db'
+import { configDesdeFilas, cuentaComoVisto, cuentasParaRevisar, diaBA, DIAS_REINTENTO_ERROR, marcarVisto, semanaPublicada, vistos, ordenarCuentas, rotarBusquedas, soloMetricas, upsertVideoRef, guardarClasificado, completarFormato, leerVentana, leerClasificados, leerOlas, guardarOla, terminarOlas, terminadoHoy, yaCorrioHoy, type CuentaARevisar } from './db'
 
 describe('diaBA', () => {
   it('usa el día de Buenos Aires, no el UTC', () => {
@@ -82,7 +82,7 @@ function sbFalso(respuestas: { maybeSingle?: unknown; select?: unknown[] }) {
       ops.push({ tabla, op, arg: args[0], args })
       return b
     }
-    for (const op of ['select', 'eq', 'in', 'order', 'limit', 'update', 'insert', 'upsert', 'gte']) b[op] = encadenar(op)
+    for (const op of ['select', 'eq', 'in', 'order', 'limit', 'update', 'insert', 'upsert', 'gte', 'neq']) b[op] = encadenar(op)
     b.maybeSingle = async () => ({ data: respuestas.maybeSingle ?? null, error: null })
     b.then = (ok: (v: unknown) => unknown) => ok({ data: respuestas.select ?? [], error: null })
     return b
@@ -309,5 +309,86 @@ describe('semanaPublicada', () => {
     await semanaPublicada(new Date('2026-11-28T12:00:00Z'), sb)
     const ins = ops.filter((o) => o.op === 'in').map((o) => o.args[1])
     expect(ins).toEqual([['inmobiliario_ar'], ['inmobiliario_otro_pais', 'formato_otro_rubro']])
+  })
+})
+
+describe('olas en la base', () => {
+  const filaClas = (sc: string, extra: Record<string, unknown> = {}) => ({
+    ig_shortcode: sc, cuenta: '@Ana', categoria: 'inmobiliario_ar', tema_categoria: 'impuestos', tema_detalle: 'sellos',
+    multiplicador: '4.5', vistas: '12000', publicado_at: '2026-11-30T12:00:00Z', comentarios: ['a', 3, 'b'], formato: null, ...extra,
+  })
+
+  it('leerVentana filtra no_sirve y la fecha, ordena de más nueva a más vieja y limita', async () => {
+    const { sb, ops } = sbFalso({ select: [filaClas('A1')] })
+    const desde = new Date('2026-11-24T00:00:00Z')
+    const r = await leerVentana(desde, sb)
+    expect(ops.find((o) => o.op === 'neq')?.args).toEqual(['categoria', 'no_sirve'])
+    expect(ops.find((o) => o.op === 'gte')?.args).toEqual(['publicado_at', desde.toISOString()])
+    expect(ops.find((o) => o.op === 'order')?.args).toEqual(['publicado_at', { ascending: false }])
+    expect(ops.find((o) => o.op === 'limit')?.arg).toBe(200)
+    expect(r).toEqual([{
+      shortcode: 'A1', cuenta: 'ana', categoria: 'inmobiliario_ar', temaCategoria: 'impuestos', temaDetalle: 'sellos',
+      multiplicador: 4.5, vistas: 12000, publicadoAt: '2026-11-30T12:00:00Z', comentarios: ['a', 'b'], formato: null,
+    }])
+  })
+
+  it('el mapeo deja null los numéricos null y [] si comentarios no es lista', async () => {
+    const { sb } = sbFalso({ select: [filaClas('A1', { multiplicador: null, vistas: null, comentarios: null })] })
+    const [r] = await leerVentana(new Date(), sb)
+    expect(r.multiplicador).toBeNull()
+    expect(r.vistas).toBeNull()
+    expect(r.comentarios).toEqual([])
+  })
+
+  it('leerClasificados va por lotes de 100 y no consulta con la lista vacía', async () => {
+    const { sb, ops } = sbFalso({ select: [] })
+    await leerClasificados(Array.from({ length: 250 }, (_, i) => `S${i}`), sb)
+    expect(ops.filter((o) => o.op === 'in')).toHaveLength(3)
+    const vacio = sbFalso({})
+    expect(await leerClasificados([], vacio.sb)).toEqual([])
+    expect(vacio.ops).toHaveLength(0)
+  })
+
+  it('leerOlas filtra por estado y mapea', async () => {
+    const { sb, ops } = sbFalso({ select: [{ id: 'o1', tipo: 'tema', titulo: 'T', resumen: 'R', estado: 'activa', shortcodes: null, ejemplos: ['x'], cuentas: 4, ultima_vez: '2026-11-30T00:00:00Z' }] })
+    const r = await leerOlas(['activa', 'oculta'], sb)
+    expect(ops.find((o) => o.op === 'in')?.args).toEqual(['estado', ['activa', 'oculta']])
+    expect(r).toEqual([{ id: 'o1', tipo: 'tema', titulo: 'T', resumen: 'R', estado: 'activa', shortcodes: [], ejemplos: ['x'], cuentas: 4, ultimaVez: '2026-11-30T00:00:00Z' }])
+  })
+
+  const decidida = {
+    id: null as string | null, tipo: 'tema' as const, titulo: 'T', resumen: 'R', preguntasGente: 'P', adaptacionDiego: 'A',
+    shortcodes: ['A1'], ejemplos: ['A1'], cuentas: 3, primeraVez: '2026-11-28T00:00:00Z', ultimaVez: '2026-11-30T00:00:00Z', cuentasUltimos3Dias: 2,
+  }
+
+  it('guardarOla sin id inserta activa y devuelve el id nuevo', async () => {
+    const { sb, ops } = sbFalso({ select: [{ id: 'nueva-1' }] })
+    expect(await guardarOla(decidida, 'run-1', sb)).toBe('nueva-1')
+    const fila = ops.find((o) => o.op === 'insert')!.arg as Record<string, unknown>
+    expect(fila).toMatchObject({
+      estado: 'activa', run_id: 'run-1', preguntas_gente: 'P', adaptacion_diego: 'A', primera_vez: '2026-11-28T00:00:00Z',
+      ultima_vez: '2026-11-30T00:00:00Z', cuentas_ultimos_3_dias: 2, shortcodes: ['A1'],
+    })
+    expect(typeof fila.updated_at).toBe('string')
+    expect(ops.some((o) => o.op === 'update')).toBe(false)
+  })
+
+  it('guardarOla con id actualiza filtrando por estado activa, y devuelve el id aunque no matchee', async () => {
+    const { sb, ops } = sbFalso({ select: [] })
+    expect(await guardarOla({ ...decidida, id: 'o1' }, 'run-1', sb)).toBe('o1')
+    expect(ops.filter((o) => o.op === 'eq').map((o) => o.args)).toEqual([['id', 'o1'], ['estado', 'activa']])
+    const fila = ops.find((o) => o.op === 'update')!.arg as Record<string, unknown>
+    expect(typeof fila.updated_at).toBe('string')
+    expect(ops.some((o) => o.op === 'insert')).toBe(false)
+  })
+
+  it('terminarOlas actualiza solo las activas y con lista vacía no llama a la base', async () => {
+    const { sb, ops } = sbFalso({})
+    await terminarOlas(['o1', 'o2'], sb)
+    expect((ops.find((o) => o.op === 'update')!.arg as Record<string, unknown>).estado).toBe('terminada')
+    expect(ops.find((o) => o.op === 'eq')?.args).toEqual(['estado', 'activa'])
+    const vacio = sbFalso({})
+    await terminarOlas([], vacio.sb)
+    expect(vacio.ops).toHaveLength(0)
   })
 })

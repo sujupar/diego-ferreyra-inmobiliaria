@@ -7,6 +7,8 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Clasificacion, ConfigRadar, CuentaPerfil, MedicionCuenta } from './tipos'
+import type { EstadoOla, OlaGuardada, ReelVentana } from './olas/tipos'
+import type { OlaDecidida } from './olas/verificar'
 
 let cliente: SupabaseClient | null = null
 
@@ -517,4 +519,116 @@ export async function guardarClasificado(f: FilaClasificado, sb: SupabaseClient 
 export async function completarFormato(shortcode: string, formato: string, sb: SupabaseClient = sb0()): Promise<void> {
   const { error } = await sb.from('radar_clasificados').update({ formato }).eq('ig_shortcode', shortcode)
   falla(`no se pudo guardar el formato de ${shortcode}`, error)
+}
+
+
+// ---------- olas (tendencias) ----------
+
+const COLUMNAS_VENTANA =
+  'ig_shortcode, cuenta, categoria, tema_categoria, tema_detalle, multiplicador, vistas, publicado_at, comentarios, formato'
+
+/** Tope de reels que se le mandan a la IA. Es el mismo valor que MAX_REELS_AGRUPAR (radar/ia/agrupar.ts),
+ *  duplicado acá porque agrupar.ts importa db.ts y un import acá armaría un ciclo. Se pasa por parámetro. */
+const LIMITE_VENTANA = 200
+
+const numONull = (v: unknown): number | null => (v == null ? null : Number(v))
+
+function aReelVentana(f: Record<string, unknown>): ReelVentana {
+  return {
+    shortcode: f.ig_shortcode as string,
+    cuenta: sinArroba(f.cuenta as string),
+    categoria: f.categoria as ReelVentana['categoria'],
+    temaCategoria: (f.tema_categoria as ReelVentana['temaCategoria']) ?? null,
+    temaDetalle: (f.tema_detalle as string) ?? '',
+    multiplicador: numONull(f.multiplicador),
+    vistas: numONull(f.vistas),
+    publicadoAt: f.publicado_at as string,
+    comentarios: Array.isArray(f.comentarios) ? f.comentarios.filter((c): c is string => typeof c === 'string') : [],
+    formato: (f.formato as string | null) ?? null,
+  }
+}
+
+/** Reels clasificados (menos los "no sirve") publicados desde `desde`, los más nuevos primero. */
+export async function leerVentana(desde: Date, sb: SupabaseClient = sb0(), limite = LIMITE_VENTANA): Promise<ReelVentana[]> {
+  const { data, error } = await sb
+    .from('radar_clasificados')
+    .select(COLUMNAS_VENTANA)
+    .neq('categoria', 'no_sirve')
+    .gte('publicado_at', desde.toISOString())
+    .order('publicado_at', { ascending: false })
+    .limit(limite)
+  falla('no se pudo leer la ventana de clasificados', error)
+  return ((data ?? []) as Array<Record<string, unknown>>).map(aReelVentana)
+}
+
+/** Clasificados por shortcode (los reels viejos de olas activas que ya no están en la ventana). */
+export async function leerClasificados(shortcodes: string[], sb: SupabaseClient = sb0()): Promise<ReelVentana[]> {
+  const out: ReelVentana[] = []
+  for (const lote of lotes(shortcodes)) {
+    const { data, error } = await sb.from('radar_clasificados').select(COLUMNAS_VENTANA).in('ig_shortcode', lote)
+    falla('no se pudieron leer los clasificados', error)
+    out.push(...((data ?? []) as Array<Record<string, unknown>>).map(aReelVentana))
+  }
+  return out
+}
+
+export async function leerOlas(estados: EstadoOla[], sb: SupabaseClient = sb0()): Promise<OlaGuardada[]> {
+  const { data, error } = await sb
+    .from('radar_olas')
+    .select('id, tipo, titulo, resumen, estado, shortcodes, ejemplos, cuentas, ultima_vez')
+    .in('estado', estados)
+  falla('no se pudieron leer las olas', error)
+  return ((data ?? []) as Array<Record<string, unknown>>).map((f) => ({
+    id: f.id as string,
+    tipo: f.tipo as OlaGuardada['tipo'],
+    titulo: f.titulo as string,
+    resumen: f.resumen as string,
+    estado: f.estado as EstadoOla,
+    shortcodes: (f.shortcodes as string[] | null) ?? [],
+    ejemplos: (f.ejemplos as string[] | null) ?? [],
+    cuentas: Number(f.cuentas ?? 0),
+    ultimaVez: f.ultima_vez as string,
+  }))
+}
+
+/** Inserta una ola nueva (id null) o actualiza una existente. El update filtra por `estado='activa'`
+ *  para no pisar una que Julián ocultó mientras corría el radar: si no matchea nada, no es error
+ *  (devuelve el id igual y lo loguea quien llama). */
+export async function guardarOla(o: OlaDecidida, runId: string, sb: SupabaseClient = sb0()): Promise<string> {
+  const fila = {
+    tipo: o.tipo,
+    titulo: o.titulo,
+    resumen: o.resumen,
+    preguntas_gente: o.preguntasGente,
+    adaptacion_diego: o.adaptacionDiego,
+    shortcodes: o.shortcodes,
+    ejemplos: o.ejemplos,
+    cuentas: o.cuentas,
+    primera_vez: o.primeraVez,
+    ultima_vez: o.ultimaVez,
+    cuentas_ultimos_3_dias: o.cuentasUltimos3Dias,
+    run_id: runId,
+    updated_at: new Date().toISOString(),
+  }
+  if (o.id === null) {
+    const { data, error } = await sb.from('radar_olas').insert({ ...fila, estado: 'activa' }).select('id')
+    falla(`no se pudo guardar la ola "${o.titulo}"`, error)
+    const id = (data as Array<{ id: string }> | null)?.[0]?.id
+    if (!id) throw new Error(`no se pudo guardar la ola "${o.titulo}": la base no devolvió el id`)
+    return id
+  }
+  const { error } = await sb.from('radar_olas').update(fila).eq('id', o.id).eq('estado', 'activa').select('id')
+  falla(`no se pudo actualizar la ola "${o.titulo}"`, error)
+  return o.id
+}
+
+/** Marca como terminadas las olas activas indicadas (una oculta o ya terminada no se toca). */
+export async function terminarOlas(ids: string[], sb: SupabaseClient = sb0()): Promise<void> {
+  if (ids.length === 0) return
+  const { error } = await sb
+    .from('radar_olas')
+    .update({ estado: 'terminada', updated_at: new Date().toISOString() })
+    .in('id', ids)
+    .eq('estado', 'activa')
+  falla('no se pudieron terminar las olas', error)
 }
