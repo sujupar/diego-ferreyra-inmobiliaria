@@ -60,6 +60,19 @@ describe('el tablero', () => {
     expect(tarjeta.querySelector('[data-estado="vencida"]')).not.toBeNull()
   })
 
+  it('la tarjeta de una solicitud muestra la etiqueta del video de bienvenida', () => {
+    montar(datosPrueba({ filas: [
+      filaPrueba({ id: 'g', nombre: 'Gabriel Ruiz', video: { texto: 'No abrió el video', estado: 'no_abrio' } }),
+      filaPrueba({ id: 'v', nombre: 'Vera Paz', video: { texto: '▶ Vio 40 %', estado: 'vio' } }),
+      filaPrueba({ id: 's', nombre: 'Sin Video' }),
+    ] }))
+    const region = screen.getByRole('region', { name: 'Tablero de procesos por etapa' })
+    const tarjeta = (n: string) => within(region).getByRole('link', { name: new RegExp(n) }).closest('[data-tarjeta]') as HTMLElement
+    expect(tarjeta('Gabriel Ruiz').querySelector('[data-video-bienvenida="no_abrio"]')).toHaveTextContent('No abrió el video')
+    expect(tarjeta('Vera Paz').querySelector('[data-video-bienvenida="vio"]')).toHaveTextContent('▶ Vio 40 %')
+    expect(tarjeta('Sin Video').querySelector('[data-video-bienvenida]')).toBeNull()
+  })
+
   it('20 por vez con "Ver N más"; los trabados plegados al pie se despliegan', async () => {
     const muchas = Array.from({ length: 23 }, (_, i) => filaPrueba({ etapa: 'seguimiento', nombre: `Seg ${i}`, creadoEn: ar('2026-11-20', '10:00') }))
     const trabado = filaPrueba({ etapa: 'seguimiento', nombre: 'Viejo Trabado', creadoEn: ar('2026-08-01', '10:00'), ultimoContacto: null, anteriorAlRegistro: true })

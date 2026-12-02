@@ -222,6 +222,13 @@ function Tarjeta({ fila, ahora, volver, conAsesor, asa, fantasma, sinControles }
         <ProximoDeTarjeta fila={fila} ahora={ahora} />
       </span>
       {fila.etapa === 'solicitud' && fila.llamadas !== null && <LlamadasDeTarjeta fila={fila} llamadas={fila.llamadas} />}
+      {/* Video de bienvenida (tasacion-video-bienvenida, D6): el servidor solo la arma en las
+          solicitudes abiertas. Gris neutro, como en la Lista: el rojo queda para lo vencido. */}
+      {fila.video && (
+        <span className="text-xs leading-snug text-texto-suave" data-video-bienvenida={fila.video.estado}>
+          {fila.video.texto}
+        </span>
+      )}
       {/* Se acomoda en dos renglones si no entra: la etiqueta y el asesor nunca se parten (QA a 1280 px). */}
       <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-texto-suave">
         <span>{tiempo ?? ''}</span>
