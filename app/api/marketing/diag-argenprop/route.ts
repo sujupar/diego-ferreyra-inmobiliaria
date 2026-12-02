@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { requireAuth } from '@/lib/auth/require-role'
+import { getUser } from '@/lib/auth/get-user'
+import { hasPermission } from '@/lib/auth/roles'
 import { resolveCredentials } from '@/lib/portals/credentials'
 import type { Database } from '@/types/database.types'
 
@@ -10,11 +11,15 @@ import type { Database } from '@/types/database.types'
  * GET /api/marketing/diag-argenprop?login=1   → además intenta el login real
  *
  * NO devuelve valores de credenciales, solo booleanos de presencia.
+ * Acceso: admin y dueño (`settings.manage`); JSON 401/403 (huecos-accesos-y-reporte, D2).
  */
 export async function GET(req: Request) {
+  const user = await getUser()
+  if (!user) return NextResponse.json({ error: 'Se venció la sesión. Volvé a entrar.' }, { status: 401 })
+  if (!hasPermission(user.profile.role, 'settings.manage')) {
+    return NextResponse.json({ error: 'No tenés permiso para ver este diagnóstico.' }, { status: 403 })
+  }
   try {
-    const user = await requireAuth()
-    if (user.profile.role === 'abogado') return NextResponse.json({ error: 'forbidden' }, { status: 403 })
 
     const env = process.env
     const present = {

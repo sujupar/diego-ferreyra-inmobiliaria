@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Send, Loader2 } from 'lucide-react'
+import { rangoDelBoton } from '@/lib/marketing/fechas-reporte'
 
 type Variant = 'daily' | 'weekly' | 'monthly'
 
@@ -28,29 +29,9 @@ export function SendTestReport() {
     setResult(null)
 
     try {
-      const today = new Date()
-      let dateFrom: string
-      let dateTo: string
-      let type: Variant
-
-      if (variant === 'daily') {
-        const yesterday = new Date(today); yesterday.setUTCDate(today.getUTCDate() - 1)
-        dateFrom = yesterday.toISOString().slice(0, 10)
-        dateTo = dateFrom
-        type = 'daily'
-      } else if (variant === 'weekly') {
-        const to = new Date(today); to.setUTCDate(today.getUTCDate() - 1)
-        const from = new Date(to); from.setUTCDate(to.getUTCDate() - 6)
-        dateFrom = from.toISOString().slice(0, 10)
-        dateTo = to.toISOString().slice(0, 10)
-        type = 'weekly'
-      } else {
-        const to = new Date(today); to.setUTCDate(today.getUTCDate() - 1)
-        const from = new Date(today); from.setUTCDate(today.getUTCDate() - 30)
-        dateFrom = from.toISOString().slice(0, 10)
-        dateTo = to.toISOString().slice(0, 10)
-        type = 'monthly'
-      }
+      // En hora de Argentina (huecos-accesos-y-reporte, D3).
+      const type: Variant = variant
+      const { dateFrom, dateTo } = rangoDelBoton(variant, new Date())
 
       const res = await fetch('/api/marketing/reports', {
         method: 'POST',
