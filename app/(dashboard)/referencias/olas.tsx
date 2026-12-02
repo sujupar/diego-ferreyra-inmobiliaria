@@ -78,7 +78,7 @@ function DetalleOla({
 
   return (
     <Dialog open={!!ola} onOpenChange={(abierto) => { if (!abierto) onClose() }}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-3xl max-h-[90dvh] overflow-y-auto">
         {ola && (
           <>
             <DialogHeader>
@@ -88,7 +88,7 @@ function DetalleOla({
               </DialogDescription>
             </DialogHeader>
 
-            <div className="space-y-4">
+            <div className="space-y-4 min-w-0">
               <Bloque titulo="De qué se trata" texto={ola.resumen} />
               <Bloque titulo="Qué pregunta la gente" texto={ola.preguntas_gente} />
               <Bloque titulo="Cómo la tomaría Diego" texto={ola.adaptacion_diego} />
@@ -111,7 +111,7 @@ function DetalleOla({
                           <div className="w-40 aspect-[9/16] rounded-lg bg-muted" aria-hidden />
                         )}
                         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                          <span className="truncate">@{e.cuenta}</span>
+                          <span className="truncate">{e.cuenta}</span>
                           <MultBadge m={e.multiplicador} />
                         </p>
                       </li>
@@ -126,7 +126,7 @@ function DetalleOla({
                   <ul className="divide-y rounded-lg border">
                     {ola.reels.map((r) => (
                       <li key={r.shortcode} className="flex items-center gap-2 px-3 py-2 text-sm">
-                        <span className="font-medium truncate">@{r.cuenta}</span>
+                        <span className="font-medium truncate">{r.cuenta}</span>
                         <MultBadge m={r.multiplicador} />
                         <span className="text-xs text-muted-foreground">{fechaCorta(r.publicado_at)}</span>
                         {esHttp(r.url) && (
