@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { CuentaARevisar } from './db'
 import { candadoArchivo, correr, estadoTrasRevision, listaDelDia, VIA_RAPIDA_MAX, MAX_CLASIFICACIONES, MAX_CUENTAS_NUEVAS, MENSAJE_IA, MENSAJE_SESION, UMBRAL_FALLAS_IA, type ClienteIG, type DbRadar, type Deps } from './correr'
 import { BloqueoInstagram, ErrorHttpInstagram } from './instagram/bloqueo'
+import type { GrupoIA, ReelVentana } from './olas/tipos'
 import type { Analisis, Clasificacion, ConfigRadar, CuentaPerfil, ReelCrudo } from './tipos'
 
 const AHORA = new Date('2026-11-28T12:00:00Z')
@@ -63,6 +64,7 @@ function armar(o: {
   vistos?: string[]
   existentes?: string[]
   yaCorrio?: boolean
+  ventana?: ReelVentana[]
 } = {}) {
   const reels = o.reels ?? { ana: ['V1', 'V2'], beto: ['V3'] }
   const cliente = {
@@ -94,6 +96,11 @@ function armar(o: {
     upsertVideoRef: vi.fn<DbRadar['upsertVideoRef']>(async () => 'insertada'),
     guardarClasificado: vi.fn<DbRadar['guardarClasificado']>(async () => undefined),
     completarFormato: vi.fn<DbRadar['completarFormato']>(async () => undefined),
+    leerVentana: vi.fn<DbRadar['leerVentana']>(async () => o.ventana ?? []),
+    leerClasificados: vi.fn<DbRadar['leerClasificados']>(async () => []),
+    leerOlas: vi.fn<DbRadar['leerOlas']>(async () => []),
+    guardarOla: vi.fn<DbRadar['guardarOla']>(async (x) => x.id ?? 'ola-nueva'),
+    terminarOlas: vi.fn<DbRadar['terminarOlas']>(async () => undefined),
   }
   const borrados: string[] = []
   const candado = { tomar: vi.fn(() => true), soltar: vi.fn() }
@@ -111,6 +118,7 @@ function armar(o: {
       mp4Local: `/tmp-radar/medios-${codigo}/video.mp4`,
     })),
     limpiarRetencion: vi.fn<Deps['limpiarRetencion']>(async () => 0),
+    agrupar: vi.fn<Deps['agrupar']>(async () => [] as GrupoIA[]),
     candado,
     rutaTmp: mkdtempSync(join(tmpdir(), 'radar-correr-')),
     ahora: () => AHORA,
@@ -514,6 +522,80 @@ describe('correr: fallas de la IA y de cuentas', () => {
     cliente.perfil.mockRejectedValueOnce(new Error('x'))
     await correr({ ...OPTS, seco: true }, deps)
     expect(db.anotarFalloCuenta).not.toHaveBeenCalled()
+  })
+})
+
+describe('correr: paso olas', () => {
+  /** Ventana con 3 cuentas distintas: alcanza para consultar a la IA. */
+  const VENTANA: ReelVentana[] = ['o1', 'o2', 'o3'].map((s, i) => ({
+    shortcode: s, cuenta: `c${i}`, categoria: 'inmobiliario_ar', temaCategoria: 'impuestos', temaDetalle: 'sellos',
+    multiplicador: 5 - i, vistas: 1000, publicadoAt: diasAtras(1), comentarios: [], formato: null,
+  }))
+  const GRUPO: GrupoIA = { olaId: null, tipo: 'tema', titulo: 'Sellos', resumen: 'r', preguntasGente: 'p', adaptacionDiego: 'a', reels: [1, 2, 3] }
+
+  it('guarda las olas después de publicar, baja sus ejemplos con las mismas cookies y loguea el resumen', async () => {
+    const { deps, db, d, cliente } = armar({ ventana: VENTANA })
+    d.agrupar.mockResolvedValue([GRUPO])
+    const r = await correr(OPTS, deps)
+    expect(r).toEqual({ estado: 'ok', publicadas: 3 })
+    expect(db.guardarOla).toHaveBeenCalledWith(expect.objectContaining({ titulo: 'Sellos', ejemplos: ['o1', 'o2', 'o3'] }), 'run-1')
+    expect(d.bajarYSubir.mock.calls.map((c) => c[0]).slice(3)).toEqual(['o1', 'o2', 'o3'])
+    expect(cliente.cookiesNetscape).toHaveBeenCalledTimes(1)
+    const cookiesUsadas = new Set(d.bajarYSubir.mock.calls.map((c) => c[1]))
+    expect(cookiesUsadas.size).toBe(1)
+    expect(d.log).toHaveBeenCalledWith('olas: 1 guardadas, 0 terminadas')
+    // el paso va antes de la limpieza
+    expect(db.guardarOla.mock.invocationCallOrder[0]).toBeLessThan(d.limpiarRetencion.mock.invocationCallOrder[0])
+  })
+
+  it('(a) si agrupar tira, la corrida queda parcial en el paso olas y lo publicado se mantiene', async () => {
+    const { deps, db, d } = armar({ ventana: VENTANA })
+    d.agrupar.mockRejectedValue(new Error('claude: exit 1'))
+    const r = await correr(OPTS, deps)
+    expect(r).toEqual({ estado: 'parcial', publicadas: 3 })
+    expect(db.upsertVideoRef).toHaveBeenCalledTimes(3)
+    expect(db.guardarOla).not.toHaveBeenCalled()
+    expect(db.terminarOlas).not.toHaveBeenCalled()
+    expect(db.cerrarCorrida).toHaveBeenCalledWith('run-1', 'parcial', 'olas', expect.anything(), expect.stringContaining('claude: exit 1'))
+    // no se tocó el cortacircuito de la IA
+    expect(db.cerrarCorrida.mock.calls[0][4]).not.toContain('fallas seguidas')
+    expect(d.limpiarRetencion).toHaveBeenCalled()
+  })
+
+  it('(b) si la IA ya estaba cortada, no se llama a agrupar', async () => {
+    const { deps, d } = armar({ reels: { ana: ['V1', 'V2', 'V3'], beto: ['V4', 'V5'] }, ventana: VENTANA })
+    d.clasificar.mockRejectedValue(new Error('claude: exit 1'))
+    await correr(OPTS, deps)
+    expect(d.agrupar).not.toHaveBeenCalled()
+  })
+
+  it('(c) la falla de olas no cuenta como IA muerta: sin otras llamadas a la IA queda parcial, no error', async () => {
+    const { deps, db, d } = armar({ existentes: ['V1', 'V2', 'V3'], ventana: VENTANA })
+    d.agrupar.mockRejectedValue(new Error('claude: límite'))
+    const r = await correr(OPTS, deps)
+    expect(d.clasificar).not.toHaveBeenCalled()
+    expect(r.estado).toBe('parcial')
+    expect(db.cerrarCorrida).toHaveBeenCalledWith('run-1', 'parcial', 'olas', expect.anything(), expect.anything())
+  })
+
+  it('un freno de Instagram dentro del paso olas deja la corrida parcial, no frenada', async () => {
+    const { deps, db, d } = armar({ existentes: ['V1', 'V2', 'V3'], ventana: VENTANA })
+    d.agrupar.mockResolvedValue([GRUPO])
+    d.bajarYSubir.mockRejectedValue(new BloqueoInstagram('desafio', 'challenge'))
+    const r = await correr(OPTS, deps)
+    expect(r.estado).toBe('parcial')
+    expect(db.guardarOla).not.toHaveBeenCalled()
+    expect(db.cerrarCorrida).toHaveBeenCalledWith('run-1', 'parcial', 'olas', expect.anything(), expect.stringContaining('challenge'))
+  })
+
+  it('en seco agrupa pero no guarda olas ni baja ejemplos', async () => {
+    const { deps, db, d } = armar({ ventana: VENTANA })
+    d.agrupar.mockResolvedValue([GRUPO])
+    await correr({ ...OPTS, seco: true }, deps)
+    expect(d.agrupar).toHaveBeenCalled()
+    expect(db.guardarOla).not.toHaveBeenCalled()
+    expect(d.bajarYSubir).not.toHaveBeenCalled()
+    expect(d.log).toHaveBeenCalledWith('OLA nueva "Sellos" — 3 cuentas')
   })
 })
 

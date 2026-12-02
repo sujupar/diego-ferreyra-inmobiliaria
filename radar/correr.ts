@@ -1,7 +1,7 @@
 // La corrida diaria del radar, de punta a punta:
 // candado → ¿ya corrió hoy? → corrida → Instagram → descubrir cuentas → medir cada cuenta
 // contra su mediana → clasificar candidatos con IA → mezcla 80/20 → bajar/subir + análisis
-// a fondo → video_refs → limpieza de retención → cerrar la corrida.
+// a fondo → video_refs → olas (tendencias) → limpieza de retención → cerrar la corrida.
 //
 // Reglas que manda este archivo (no los módulos de abajo):
 // - Un freno de Instagram (BloqueoInstagram) para TODO, en cualquier paso. No se reintenta.
@@ -16,6 +16,9 @@
 // - Presupuesto de IA del plan de Julian: como mucho MAX_CLASIFICACIONES por corrida; los
 //   candidatos que no entran NO se marcan vistos (los mira la corrida siguiente).
 // - En seco no se escribe NADA en Supabase ni se sube nada: solo se imprime lo que haría.
+// - El paso de olas es accesorio: CUALQUIER falla suya (incluido un freno de Instagram al bajar
+//   ejemplos) deja la corrida `parcial`, nunca `error` ni frenada, y no cuenta para el
+//   cortacircuito de la IA.
 // - Siempre se cierra el navegador, se borra el archivo de cookies y se suelta el candado.
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -28,6 +31,8 @@ import { armarFilaVideoRef } from './filas'
 import { BloqueoInstagram, ErrorHttpInstagram } from './instagram/bloqueo'
 import { medirCuenta } from './medicion'
 import { elegirPublicables, type Aprobado } from './mezcla'
+import { pasoOlas } from './olas/paso'
+import type { GrupoIA, OlaGuardada, ReelVentana } from './olas/tipos'
 import type { Analisis, Clasificacion, CuentaPerfil, MedicionCuenta, ReelCrudo } from './tipos'
 
 /** Tope de llamadas a `clasificar` por corrida (presupuesto del plan de Claude de Julian). */
@@ -108,6 +113,11 @@ export type DbRadar = Pick<
   | 'upsertVideoRef'
   | 'guardarClasificado'
   | 'completarFormato'
+  | 'leerVentana'
+  | 'leerClasificados'
+  | 'leerOlas'
+  | 'guardarOla'
+  | 'terminarOlas'
 >
 
 export interface Candado {
@@ -132,6 +142,7 @@ export interface Deps {
   transcribir(mp4: string, destino: string): Promise<string>
   bajarYSubir(shortcode: string, cookiesPath: string): Promise<{ videoPath: string; portadaPath: string | null; mp4Local: string }>
   limpiarRetencion(): Promise<number>
+  agrupar(reels: ReelVentana[], activas: OlaGuardada[], ocultas: OlaGuardada[], minCuentas: number): Promise<GrupoIA[]>
   candado: Candado
   /** Carpeta de temporales del radar (~/.radar-referencias/tmp). */
   rutaTmp: string
@@ -263,6 +274,23 @@ export async function correr(
     if (!seco) {
       runId = await db.crearCorrida(opts.version ?? '?')
       corridaAbierta = true
+    }
+    /** Archivo de cookies de Instagram para yt-dlp: se crea la primera vez y lo reusan publicar y olas. */
+    const obtenerCookies = async (): Promise<string> => {
+      if (cookies) return cookies
+      if (!cliente) throw new Error('no hay sesión de Instagram para sacar las cookies')
+      mkdirSync(deps.rutaTmp, { recursive: true, mode: 0o700 })
+      const ruta = join(deps.rutaTmp, `cookies-${process.pid}.txt`)
+      cookies = ruta // se anota antes de escribir: si falla a medias, el finally igual lo borra
+      try {
+        await cliente.cookiesNetscape(ruta)
+      } catch (e) {
+        // Que la próxima llamada lo reintente en vez de devolver un archivo a medias.
+        deps.borrar(ruta)
+        cookies = null
+        throw e
+      }
+      return ruta
     }
     paso = 'config'
     const cfg = await db.leerConfig()
@@ -547,13 +575,7 @@ export async function correr(
         const dirFrames = join(deps.rutaTmp, `frames-${codigo}`)
         let mp4Local: string | null = null
         try {
-          if (!cookies) {
-            mkdirSync(deps.rutaTmp, { recursive: true, mode: 0o700 })
-            const ruta = join(deps.rutaTmp, `cookies-${process.pid}.txt`)
-            cookies = ruta // se anota antes de escribir: si falla a medias, el finally igual lo borra
-            await cliente.cookiesNetscape(ruta)
-          }
-          const medios = await deps.bajarYSubir(codigo, cookies)
+          const medios = await deps.bajarYSubir(codigo, await obtenerCookies())
           mp4Local = medios.mp4Local
           const frames = await deps.extraerFrames(medios.mp4Local, dirFrames, FRAMES_POR_REEL)
           const transcripcion = await deps.transcribir(medios.mp4Local, dirFrames)
@@ -585,6 +607,32 @@ export async function correr(
           deps.borrar(dirFrames)
           if (mp4Local) deps.borrar(dirname(mp4Local))
         }
+      }
+    }
+
+    // ---- olas ----
+    paso = 'olas'
+    if (ia.cortada) {
+      log('la IA está cortada: las olas se buscan en la próxima corrida')
+    } else {
+      // Accesorio: atrapa TODO (también un freno de Instagram) y la corrida queda parcial.
+      try {
+        const r = await pasoOlas({
+          db,
+          agrupar: deps.agrupar,
+          bajarYSubir: deps.bajarYSubir,
+          borrar: deps.borrar,
+          obtenerCookies,
+          cfg,
+          runId,
+          seco,
+          ahora: deps.ahora(),
+          log,
+        })
+        if (!seco) log(`olas: ${r.guardadas} guardadas, ${r.terminadas} terminadas`)
+      } catch (e) {
+        anotar(`olas: ${msg(e)}`)
+        log(`el paso de olas falló: ${msg(e)}`)
       }
     }
 
@@ -662,6 +710,7 @@ export function depsReales(): Deps {
     transcribir: async (mp4, destino) => (await import('./ia/insumos-video')).transcribir(mp4, destino),
     bajarYSubir: async (codigo, cookies) => (await import('./medios')).bajarYSubir(codigo, cookies),
     limpiarRetencion: async () => (await import('./medios')).limpiarRetencion(),
+    agrupar: async (...a) => (await import('./ia/agrupar')).agrupar(...a),
     candado: candadoArchivo(join(base, 'radar.lock')),
     rutaTmp: join(base, 'tmp'),
     ahora: () => new Date(),
