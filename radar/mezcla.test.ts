@@ -10,7 +10,7 @@ const cfg: ConfigRadar = {
 let n = 0
 function ap(categoria: Categoria, puntaje = 8, multiplicador = 5): Aprobado {
   n++
-  return { shortcode: `s${n}`, multiplicador, clas: { categoria, tema: 'otro', puntaje, razon: '' } }
+  return { shortcode: `s${n}`, multiplicador, clas: { categoria, tema: 'otro', puntaje, razon: '', temaDetalle: 'detalle' } }
 }
 const lote = (c: Categoria, cant: number) => Array.from({ length: cant }, () => ap(c))
 const esInmob = (a: Aprobado) => a.clas.categoria === 'inmobiliario_ar'

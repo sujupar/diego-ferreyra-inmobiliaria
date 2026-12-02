@@ -6,7 +6,7 @@
 // probarla con un doble.
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import type { ConfigRadar, CuentaPerfil, MedicionCuenta } from './tipos'
+import type { Clasificacion, ConfigRadar, CuentaPerfil, MedicionCuenta } from './tipos'
 
 let cliente: SupabaseClient | null = null
 
@@ -477,4 +477,44 @@ export async function upsertVideoRef(fila: Record<string, unknown>, sb: Supabase
   const { error: e3 } = await sb.from('video_refs').insert(fila)
   falla(`no se pudo guardar la referencia ${shortcode}`, e3)
   return 'insertada'
+}
+
+
+// ---------- clasificaciones (insumo de las olas) ----------
+
+export interface FilaClasificado {
+  shortcode: string
+  cuenta: string
+  clas: Clasificacion
+  multiplicador: number | null
+  vistas: number | null
+  publicadoAt: string
+  comentarios: string[]
+}
+
+const MAX_COMENTARIOS_GUARDADOS = 10
+
+/** Guarda la clasificación de un reel (publicado o no) para detectar olas. Upsert por shortcode: re-correr no duplica. */
+export async function guardarClasificado(f: FilaClasificado, sb: SupabaseClient = sb0()): Promise<void> {
+  const fila = {
+    ig_shortcode: f.shortcode,
+    cuenta: sinArroba(f.cuenta),
+    categoria: f.clas.categoria,
+    tema_categoria: f.clas.tema,
+    tema_detalle: f.clas.temaDetalle,
+    puntaje: f.clas.puntaje,
+    multiplicador: f.multiplicador == null ? null : Math.round(f.multiplicador * 100) / 100,
+    vistas: f.vistas,
+    publicado_at: f.publicadoAt,
+    comentarios: f.comentarios.slice(0, MAX_COMENTARIOS_GUARDADOS),
+    clasificado_at: new Date().toISOString(),
+  }
+  const { error } = await sb.from('radar_clasificados').upsert(fila, { onConflict: 'ig_shortcode' })
+  falla(`no se pudo guardar la clasificación de ${f.shortcode}`, error)
+}
+
+/** El formato lo calcula el análisis, que solo corre para los publicados: se completa después. */
+export async function completarFormato(shortcode: string, formato: string, sb: SupabaseClient = sb0()): Promise<void> {
+  const { error } = await sb.from('radar_clasificados').update({ formato }).eq('ig_shortcode', shortcode)
+  falla(`no se pudo guardar el formato de ${shortcode}`, error)
 }

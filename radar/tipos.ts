@@ -71,6 +71,8 @@ export interface Clasificacion {
   tema: TemaCategoria
   puntaje: number
   razon: string
+  /** Frase corta y concreta del tema ("suba del impuesto de sellos en PBA"), no la categoría. */
+  temaDetalle: string
 }
 
 export interface Analisis {

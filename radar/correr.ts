@@ -88,6 +88,8 @@ export type DbRadar = Pick<
   | 'ejemplosNoSirve'
   | 'refsExistentes'
   | 'upsertVideoRef'
+  | 'guardarClasificado'
+  | 'completarFormato'
 >
 
 export interface Candado {
@@ -156,7 +158,7 @@ export function filaMetricas(
   baseN: number,
   perfil: CuentaPerfil,
 ): Record<string, unknown> {
-  const clasVacia: Clasificacion = { categoria: 'formato_otro_rubro', tema: 'otro', puntaje: 0, razon: '' }
+  const clasVacia: Clasificacion = { categoria: 'formato_otro_rubro', tema: 'otro', puntaje: 0, razon: '', temaDetalle: '' }
   const anVacio: Analisis = { tema: '', gancho: '', formato: '', por_que: '', comentarios_analisis: '', adaptacion_diego: '', transcripcion: '' }
   const completa = armarFilaVideoRef(reel, base, baseN, perfil, clasVacia, anVacio, { videoPath: null, portadaPath: null }, RUN_SECO)
   const out: Record<string, unknown> = { ig_shortcode: completa.ig_shortcode }
@@ -451,6 +453,22 @@ export async function correr(
         await marcar(c, 'error', `clasificación: ${msg(e)}`)
         continue
       }
+      if (!seco) {
+        // Accesorio: alimenta la detección de olas. Si falla, se loguea y el reel sigue (no vuelve parcial la corrida).
+        try {
+          await db.guardarClasificado({
+            shortcode: c.reel.shortcode,
+            cuenta: c.perfil.usuario,
+            clas,
+            multiplicador: c.reel.multiplicador,
+            vistas: c.reel.vistas,
+            publicadoAt: c.reel.publicadoAt,
+            comentarios,
+          })
+        } catch (e) {
+          log(`${c.reel.shortcode}: no se pudo guardar la clasificación (${msg(e)})`)
+        }
+      }
       if (esInmobiliario(clas) && c.cuenta.rubro !== 'inmobiliario' && !seco) {
         // Accesorio: si falla, se anota en el log y el reel sigue su camino.
         try {
@@ -517,6 +535,11 @@ export async function correr(
           iaOk()
           const fila = armarFilaVideoRef(a.reel, a.base, a.baseN, a.perfil, a.clas, an, medios, runId)
           await db.upsertVideoRef(fila)
+          try {
+            await db.completarFormato(codigo, an.formato)
+          } catch (e) {
+            log(`${codigo}: no se pudo guardar el formato (${msg(e)})`)
+          }
           await marcar(a, 'publicado', null)
           cont.publicadas++
           log(`publicada ${codigo} (@${a.perfil.usuario})`)

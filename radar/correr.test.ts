@@ -54,7 +54,7 @@ const cuenta = (usuario: string, extra: Partial<CuentaARevisar> = {}): CuentaARe
   ...extra,
 })
 
-const CLAS_OK: Clasificacion = { categoria: 'inmobiliario_ar', tema: 'creditos', puntaje: 8, razon: 'sirve' }
+const CLAS_OK: Clasificacion = { categoria: 'inmobiliario_ar', tema: 'creditos', puntaje: 8, razon: 'sirve', temaDetalle: 'tasas de créditos UVA' }
 const AN: Analisis = { tema: 't', gancho: 'g', formato: 'f', por_que: 'p', comentarios_analisis: 'c', adaptacion_diego: 'a', transcripcion: '' }
 
 function armar(o: {
@@ -92,6 +92,8 @@ function armar(o: {
     ejemplosNoSirve: vi.fn<DbRadar['ejemplosNoSirve']>(async () => [] as string[]),
     refsExistentes: vi.fn<DbRadar['refsExistentes']>(async () => new Set(o.existentes ?? [])),
     upsertVideoRef: vi.fn<DbRadar['upsertVideoRef']>(async () => 'insertada'),
+    guardarClasificado: vi.fn<DbRadar['guardarClasificado']>(async () => undefined),
+    completarFormato: vi.fn<DbRadar['completarFormato']>(async () => undefined),
   }
   const borrados: string[] = []
   const candado = { tomar: vi.fn(() => true), soltar: vi.fn() }
@@ -234,7 +236,7 @@ describe('correr', () => {
   it(`respeta el tope de ${MAX_CLASIFICACIONES} clasificaciones y no marca vistos los que quedan afuera`, async () => {
     const virales = Array.from({ length: 50 }, (_, i) => `X${i}`)
     const { deps, d, db } = armar({ reels: { ana: virales }, cuentas: [cuenta('ana')] })
-    d.clasificar.mockResolvedValue({ categoria: 'no_sirve', tema: 'otro', puntaje: 1, razon: 'no' } as Clasificacion)
+    d.clasificar.mockResolvedValue({ categoria: 'no_sirve', tema: 'otro', puntaje: 1, razon: 'no', temaDetalle: 'baile' } as Clasificacion)
     await correr(OPTS, deps)
     expect(d.clasificar).toHaveBeenCalledTimes(MAX_CLASIFICACIONES)
     expect(db.marcarVisto).toHaveBeenCalledTimes(MAX_CLASIFICACIONES)
@@ -256,7 +258,7 @@ describe('correr', () => {
     const { deps, d, db } = armar()
     d.clasificar.mockImplementation(async (reel) =>
       reel.shortcode === 'V1'
-        ? ({ categoria: 'no_sirve', tema: 'otro', puntaje: 2, razon: 'baile' }) as Clasificacion
+        ? ({ categoria: 'no_sirve', tema: 'otro', puntaje: 2, razon: 'baile', temaDetalle: 'baile' }) as Clasificacion
         : reel.shortcode === 'V2'
           ? { ...CLAS_OK, puntaje: 4 }
           : CLAS_OK,
@@ -265,6 +267,52 @@ describe('correr', () => {
     expect(r.publicadas).toBe(1)
     expect(db.marcarVisto).toHaveBeenCalledWith(expect.objectContaining({ shortcode: 'V1', resultado: 'descartado_relevancia', motivo: 'baile' }))
     expect(db.marcarVisto).toHaveBeenCalledWith(expect.objectContaining({ shortcode: 'V2', resultado: 'bajo_umbral' }))
+  })
+
+  it('guarda cada clasificación (también la no_sirve) con los comentarios que vio la IA', async () => {
+    const { deps, d, db } = armar()
+    d.clasificar.mockImplementation(async (reel) =>
+      reel.shortcode === 'V1' ? ({ ...CLAS_OK, categoria: 'no_sirve', puntaje: 1 } as Clasificacion) : CLAS_OK,
+    )
+    await correr(OPTS, deps)
+    expect(db.guardarClasificado).toHaveBeenCalledTimes(d.clasificar.mock.calls.length)
+    const v1 = db.guardarClasificado.mock.calls.map((c) => c[0]).find((f) => f.shortcode === 'V1')!
+    expect(v1.clas.categoria).toBe('no_sirve')
+    expect(v1.comentarios).toEqual(d.clasificar.mock.calls.find((c) => c[0].shortcode === 'V1')![2])
+    expect(v1.comentarios).toEqual(['un comentario'])
+    expect(v1.cuenta).toBe('ana')
+  })
+
+  it('si guardarClasificado falla, la corrida sigue, publica y NO queda parcial', async () => {
+    const { deps, db } = armar()
+    db.guardarClasificado.mockRejectedValue(new Error('caída'))
+    const r = await correr(OPTS, deps)
+    expect(r.estado).toBe('ok')
+    expect(r.publicadas).toBeGreaterThan(0)
+    const logs = (deps.log as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]))
+    expect(logs.some((l) => l.includes('no se pudo guardar la clasificación'))).toBe(true)
+  })
+
+  it('cada reel publicado completa su formato', async () => {
+    const { deps, db } = armar()
+    const r = await correr(OPTS, deps)
+    expect(db.completarFormato).toHaveBeenCalledTimes(r.publicadas)
+    expect(db.completarFormato).toHaveBeenCalledWith('V1', AN.formato)
+  })
+
+  it('si completarFormato falla, igual se publica y no queda parcial', async () => {
+    const { deps, db } = armar()
+    db.completarFormato.mockRejectedValue(new Error('caída'))
+    const r = await correr(OPTS, deps)
+    expect(r.estado).toBe('ok')
+    expect(r.publicadas).toBeGreaterThan(0)
+  })
+
+  it('en seco no guarda clasificaciones ni formatos', async () => {
+    const { deps, db } = armar()
+    await correr({ ...OPTS, seco: true }, deps)
+    expect(db.guardarClasificado).not.toHaveBeenCalled()
+    expect(db.completarFormato).not.toHaveBeenCalled()
   })
 
   it('(e) en seco no escribe en Supabase ni sube nada', async () => {

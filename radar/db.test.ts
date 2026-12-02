@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { configDesdeFilas, cuentaComoVisto, cuentasParaRevisar, diaBA, DIAS_REINTENTO_ERROR, marcarVisto, semanaPublicada, vistos, ordenarCuentas, rotarBusquedas, soloMetricas, upsertVideoRef, terminadoHoy, yaCorrioHoy, type CuentaARevisar } from './db'
+import { configDesdeFilas, cuentaComoVisto, cuentasParaRevisar, diaBA, DIAS_REINTENTO_ERROR, marcarVisto, semanaPublicada, vistos, ordenarCuentas, rotarBusquedas, soloMetricas, upsertVideoRef, guardarClasificado, completarFormato, terminadoHoy, yaCorrioHoy, type CuentaARevisar } from './db'
 
 describe('diaBA', () => {
   it('usa el día de Buenos Aires, no el UTC', () => {
@@ -104,6 +104,46 @@ describe('upsertVideoRef', () => {
     const upd = ops.find((o) => o.op === 'update')?.arg as Record<string, unknown>
     expect(Object.keys(upd).sort()).toEqual(['updated_at', 'vistas'])
     expect(ops.some((o) => o.op === 'insert')).toBe(false)
+  })
+})
+
+describe('guardarClasificado', () => {
+  const f = {
+    shortcode: 'ABC12',
+    cuenta: '@ana',
+    clas: { categoria: 'inmobiliario_ar' as const, tema: 'impuestos' as const, puntaje: 8, razon: 'r', temaDetalle: 'suba de sellos en PBA' },
+    multiplicador: 4.567,
+    vistas: 12000,
+    publicadoAt: '2026-11-30T12:00:00Z',
+    comentarios: Array.from({ length: 15 }, (_, i) => `c${i}`),
+  }
+  it('hace upsert por ig_shortcode con la cuenta sin @, multiplicador a 2 decimales y 10 comentarios', async () => {
+    const { sb, ops } = sbFalso({})
+    await guardarClasificado(f, sb)
+    const op = ops.find((o) => o.op === 'upsert')!
+    expect(op.tabla).toBe('radar_clasificados')
+    expect(op.args[1]).toEqual({ onConflict: 'ig_shortcode' })
+    const fila = op.arg as Record<string, unknown>
+    expect(fila).toMatchObject({
+      ig_shortcode: 'ABC12', cuenta: 'ana', categoria: 'inmobiliario_ar', tema_categoria: 'impuestos',
+      tema_detalle: 'suba de sellos en PBA', puntaje: 8, multiplicador: 4.57, vistas: 12000, publicado_at: '2026-11-30T12:00:00Z',
+    })
+    expect((fila.comentarios as string[]).length).toBe(10)
+    expect(typeof fila.clasificado_at).toBe('string')
+  })
+  it('un multiplicador null queda null', async () => {
+    const { sb, ops } = sbFalso({})
+    await guardarClasificado({ ...f, multiplicador: null }, sb)
+    expect((ops.find((o) => o.op === 'upsert')!.arg as Record<string, unknown>).multiplicador).toBeNull()
+  })
+})
+
+describe('completarFormato', () => {
+  it('actualiza solo el formato de ese shortcode', async () => {
+    const { sb, ops } = sbFalso({})
+    await completarFormato('ABC12', 'pizarra', sb)
+    expect(ops.find((o) => o.op === 'update')).toMatchObject({ tabla: 'radar_clasificados', arg: { formato: 'pizarra' } })
+    expect(ops.find((o) => o.op === 'eq')?.args).toEqual(['ig_shortcode', 'ABC12'])
   })
 })
 
