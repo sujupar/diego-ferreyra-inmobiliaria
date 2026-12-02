@@ -11,6 +11,7 @@ import type { VideoRefConUrls as VideoRef } from '@/lib/video-refs/repo'
 import { textoAlerta, textoUltima, type EstadoRadar } from '@/lib/video-refs/estado-radar'
 import { estabilizarUrls, type CacheUrls } from '@/lib/video-refs/urls-estables'
 import Detalle from './detalle'
+import Olas from './olas'
 
 type Rango = 'hoy' | 'semana' | 'todas'
 const RANGOS: { id: Rango; label: string }[] = [
@@ -169,6 +170,7 @@ export default function Grilla() {
 
   return (
     <section className="space-y-4">
+      {!archivo && <Olas />}
       {!archivo && radar && <Cartel radar={radar} />}
       {archivo && (
         <p className="text-sm text-muted-foreground">
