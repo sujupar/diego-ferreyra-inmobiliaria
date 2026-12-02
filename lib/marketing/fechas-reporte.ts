@@ -1,4 +1,6 @@
-// Las fechas del envío manual del reporte del embudo (reportes-envio-permiso, D2). Puro.
+// Las fechas del envío manual del reporte del embudo (reportes-envio-permiso, D2). Puro: lo
+// usa también el botón, en el navegador.
+import { hoyArgentina, sumarDias } from '@/lib/metrics/panel/rango'
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/
 /** Tope del período: más que eso es una lectura enorme a Meta para un email (auditoría 5). */
@@ -19,4 +21,17 @@ export function fechasDelPedido(dateFrom: unknown, dateTo: unknown): { from?: st
   if (!esFecha(to) || dateFrom > to) return null
   const dias = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${dateFrom}T00:00:00Z`)) / 86_400_000
   return dias > MAX_DIAS ? null : { from: dateFrom, to }
+}
+
+export type VarianteBoton = 'daily' | 'weekly' | 'monthly'
+
+/**
+ * El período de cada botón, en hora de Argentina (huecos-accesos-y-reporte, D3). Con la hora
+ * UTC, entre las 21 y las 24 "ayer" daba hoy. Diario: ayer; semanal: 7 días que terminan ayer;
+ * mensual: 30 días que terminan ayer.
+ */
+export function rangoDelBoton(v: VarianteBoton, ahora: Date): { dateFrom: string; dateTo: string } {
+  const ayer = sumarDias(hoyArgentina(ahora), -1)
+  const dias = v === 'daily' ? 1 : v === 'weekly' ? 7 : 30
+  return { dateFrom: sumarDias(ayer, -(dias - 1)), dateTo: ayer }
 }

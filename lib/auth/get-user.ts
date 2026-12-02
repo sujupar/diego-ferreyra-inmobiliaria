@@ -40,14 +40,15 @@ async function leerUsuario(): Promise<UserWithProfile | null> {
   // Check for impersonation
   const impersonateId = cookieStore.get(IMPERSONATE_COOKIE)?.value
   if (impersonateId && impersonateId !== user.id) {
-    // Verify real user is admin/dueno
+    // Quien mira tiene que ser admin/dueño Y seguir activo (huecos-accesos-y-reporte, D1): si
+    // no, la cookie se ignora y el camino normal de abajo lo trata como sin sesión.
     const { data: realProfile } = await adminClient
       .from('profiles')
-      .select('role')
+      .select('role, is_active')
       .eq('id', user.id)
       .single()
 
-    if (realProfile && ['admin', 'dueno'].includes(realProfile.role)) {
+    if (realProfile && ['admin', 'dueno'].includes(realProfile.role) && realProfile.is_active !== false) {
       // Return impersonated user's profile
       const { data: impersonatedProfile } = await adminClient
         .from('profiles')
@@ -78,8 +79,9 @@ async function leerUsuario(): Promise<UserWithProfile | null> {
   // Enforce is_active a nivel getUser(): un usuario desactivado se trata como no
   // autenticado en TODO consumidor (getUser directo + requireAuth). Sin esto, las
   // ~rutas que llaman getUser() sin requireAuth dejaban entrar a cuentas dadas de baja.
-  // (La rama de impersonación arriba NO pasa por acá: solo un admin/dueno activo la
-  // alcanza, y puede necesitar impersonar una cuenta inactiva para diagnosticar.)
+  // (La rama de impersonación arriba NO pasa por acá: solo un admin/dueno ACTIVO la
+  // alcanza —se verifica arriba—, y puede necesitar impersonar una cuenta inactiva para
+  // diagnosticar.)
   if ((profile as Profile).is_active === false) return null
 
   return {

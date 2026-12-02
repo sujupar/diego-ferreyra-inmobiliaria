@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
-import { getUser, isImpersonating } from '@/lib/auth/get-user'
+import { getUser } from '@/lib/auth/get-user'
 import { hasPermission } from '@/lib/auth/roles'
 import { UserMenu } from '@/components/auth/UserMenu'
 import { ImpersonationBanner } from '@/components/auth/ImpersonationBanner'
@@ -23,14 +23,17 @@ export default async function DashboardLayout({
 }: {
     children: React.ReactNode
 }) {
-    const [user, impersonating, notifSettings, cookieStore] = await Promise.all([
+    const [user, notifSettings, cookieStore] = await Promise.all([
         getUser(),
-        isImpersonating(),
         // Soft-fail: si la tabla no existe (env nuevo), no rompemos el layout.
         getNotificationSettings().catch(() => null),
         cookies(),
     ])
     if (!user) redirect('/login')
+    // La franja de "viendo como" sale de lo que DEVOLVIÓ getUser, no de que exista la cookie: a un
+    // asesor con una cookie vieja (o a un admin al que le bajaron el rol) se le ignora y no debe
+    // ver una franja con su propio nombre (huecos-accesos-y-reporte, auditoría 3).
+    const impersonating = !!user._impersonatedBy
     const testModeActive = !!notifSettings?.test_mode_enabled
     // La cookie guarda los strings "true"/"false". Se lee en el servidor para que
     // el menú se dibuje ya colapsado o abierto, sin parpadeo en la primera pintura.

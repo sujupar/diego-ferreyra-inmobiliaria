@@ -79,3 +79,15 @@ describe('fechasDelPedido', () => {
     expect(fechasDelPedido(undefined, '2026-11-30')).toBeNull()
   })
 })
+
+describe('rangoDelBoton (huecos-accesos-y-reporte)', () => {
+  it('de noche en Argentina (ya es otro día en UTC) sigue siendo ayer', async () => {
+    const { rangoDelBoton } = await import('@/lib/marketing/fechas-reporte')
+    const nocheAR = new Date('2026-12-02T01:30:00Z') // martes 1/12, 22:30 en Argentina
+    expect(rangoDelBoton('daily', nocheAR)).toEqual({ dateFrom: '2026-11-30', dateTo: '2026-11-30' })
+    expect(rangoDelBoton('weekly', nocheAR)).toEqual({ dateFrom: '2026-11-24', dateTo: '2026-11-30' })
+    expect(rangoDelBoton('monthly', nocheAR)).toEqual({ dateFrom: '2026-11-01', dateTo: '2026-11-30' })
+    const mananaAR = new Date('2026-12-01T12:00:00Z') // martes 1/12, 9:00
+    expect(rangoDelBoton('daily', mananaAR)).toEqual({ dateFrom: '2026-11-30', dateTo: '2026-11-30' })
+  })
+})

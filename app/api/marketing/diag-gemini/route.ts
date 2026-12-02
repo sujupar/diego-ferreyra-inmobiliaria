@@ -9,10 +9,12 @@
  * Útil cuando el wizard v2 se atasca en "paso 4 sin avatares" para
  * verificar empíricamente si Gemini está accesible desde el deploy.
  *
- * Acceso: cualquier usuario autenticado que NO sea abogado.
+ * Acceso: admin y dueño (`settings.manage`, los que ven "Herramientas"); JSON 401/403
+ * (huecos-accesos-y-reporte, D2).
  */
 import { NextResponse } from 'next/server'
-import { requireAuth } from '@/lib/auth/require-role'
+import { getUser } from '@/lib/auth/get-user'
+import { hasPermission } from '@/lib/auth/roles'
 
 function maskKey(key: string | undefined): string {
   if (!key) return 'MISSING'
@@ -21,11 +23,12 @@ function maskKey(key: string | undefined): string {
 }
 
 export async function GET() {
+  const user = await getUser()
+  if (!user) return NextResponse.json({ error: 'Se venció la sesión. Volvé a entrar.' }, { status: 401 })
+  if (!hasPermission(user.profile.role, 'settings.manage')) {
+    return NextResponse.json({ error: 'No tenés permiso para ver este diagnóstico.' }, { status: 403 })
+  }
   try {
-    const user = await requireAuth()
-    if (user.profile.role === 'abogado') {
-      return NextResponse.json({ error: 'forbidden' }, { status: 403 })
-    }
 
     const apiKey = process.env.GEMINI_API_KEY
     const textModel = process.env.GEMINI_TEXT_MODEL ?? 'gemini-2.5-flash'

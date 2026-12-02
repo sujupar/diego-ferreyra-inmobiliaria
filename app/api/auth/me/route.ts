@@ -1,38 +1,18 @@
 import { NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
-import { createClient } from '@/lib/supabase/server'
-import { createClient as createSupabaseClient } from '@supabase/supabase-js'
-import { leerSesion } from '@/lib/auth/sesion'
+import { getUser } from '@/lib/auth/get-user'
 
+/**
+ * GET /api/auth/me — quién mira y con qué rol (lo leen ~15 pantallas del navegador).
+ * Usa `getUser`, la MISMA regla que el servidor (huecos-accesos-y-reporte, auditoría 1): antes
+ * repetía la lógica de "ver como" sin mirar si quien mira sigue activo, y sin "ver como" nunca
+ * miraba `is_active`. Ahora un usuario dado de baja recibe 401, con o sin "ver como".
+ */
 export async function GET() {
   try {
-    const cookieStore = await cookies()
-    const supabase = createClient(cookieStore)
-
-    const user = await leerSesion(supabase)
+    const user = await getUser()
     if (!user) return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-
-    // Check impersonation
-    const impersonateId = cookieStore.get('impersonate_user_id')?.value
-
-    const adminClient = createSupabaseClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    )
-
-    let targetId = user.id
-    if (impersonateId) {
-      // Verify real user is admin/dueno
-      const { data: realProfile } = await adminClient.from('profiles').select('role').eq('id', user.id).single()
-      if (realProfile && ['admin', 'dueno'].includes(realProfile.role)) {
-        targetId = impersonateId
-      }
-    }
-
-    const { data: profile } = await adminClient.from('profiles').select('id, role, full_name').eq('id', targetId).single()
-    if (!profile) return NextResponse.json({ error: 'Perfil no encontrado' }, { status: 404 })
-
-    return NextResponse.json({ id: profile.id, role: profile.role, full_name: profile.full_name })
+    const { id, role, full_name } = user.profile
+    return NextResponse.json({ id, role, full_name })
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Error' }, { status: 500 })
   }

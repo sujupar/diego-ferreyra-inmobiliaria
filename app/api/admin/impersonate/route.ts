@@ -28,11 +28,12 @@ export async function POST(request: NextRequest) {
     const adminClient = getAdminClient()
     const { data: profile } = await adminClient
       .from('profiles')
-      .select('role')
+      .select('role, is_active')
       .eq('id', user.id)
       .single()
 
-    if (!profile || !['admin', 'dueno'].includes(profile.role)) {
+    // Activo además de admin/dueño (huecos-accesos-y-reporte, auditoría 2).
+    if (!profile || !['admin', 'dueno'].includes(profile.role) || profile.is_active === false) {
       return NextResponse.json({ error: 'Solo admin/dueno puede impersonar' }, { status: 403 })
     }
 
