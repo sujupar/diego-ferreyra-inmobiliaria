@@ -8,7 +8,7 @@ vi.mock('@/lib/auth/get-user', () => ({
 vi.mock('@supabase/supabase-js', () => ({
   createClient: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }), single: async () => ({ data: null, error: null }) }) }) }) }),
 }))
-vi.mock('@/lib/portals/credentials', () => ({ resolveCredentials: vi.fn(async () => null) }))
+vi.mock('@/lib/portals/credentials', () => ({ resolveCredentials: vi.fn(async () => ({ enabled: false, ap: null })) }))
 
 import { GET as gemini } from './route'
 import { GET as argenprop } from '../diag-argenprop/route'
@@ -42,7 +42,7 @@ describe('diagnósticos de Gemini y Argenprop', () => {
   it('admin y dueño pasan', async () => {
     for (const rol of ['admin', 'dueno']) {
       estado.role = rol
-      for (const pedir of llamadas) expect([401, 403]).not.toContain((await pedir()).status)
+      for (const pedir of llamadas) expect((await pedir()).status).toBe(200)
     }
   })
 })
