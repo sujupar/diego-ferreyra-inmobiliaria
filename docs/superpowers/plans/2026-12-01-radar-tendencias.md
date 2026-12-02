@@ -35,7 +35,7 @@
 
 ---
 
-### Tarea 1: Migración, config y script de aplicación
+### Task 1: Migración, config y script de aplicación
 
 **Files:**
 - Create: `supabase/migrations/20261201000001_radar_olas.sql`
@@ -89,7 +89,7 @@
 
 ---
 
-### Tarea 2: `clasificar` devuelve `tema_detalle` y la corrida guarda cada clasificación
+### Task 2: `clasificar` devuelve `tema_detalle` y la corrida guarda cada clasificación
 
 **Files:**
 - Modify: `radar/tipos.ts` (`Clasificacion` suma `temaDetalle: string`)
@@ -125,7 +125,7 @@
 
 ---
 
-### Tarea 3: Vía rápida de Explorar
+### Task 3: Vía rápida de Explorar
 
 **Files:**
 - Modify: `radar/correr.ts`
@@ -150,7 +150,7 @@
 
 ---
 
-### Tarea 4: Consulta de IA que agrupa (`agrupar`)
+### Task 4: Consulta de IA que agrupa (`agrupar`)
 
 **Files:**
 - Create: `radar/olas/tipos.ts`
@@ -198,7 +198,7 @@
 
 ---
 
-### Tarea 5: Verificación de grupos en código (`verificar.ts`)
+### Task 5: Verificación de grupos en código (`verificar.ts`)
 
 **Files:**
 - Create: `radar/olas/verificar.ts`
@@ -248,7 +248,7 @@
 
 ---
 
-### Tarea 6: Lecturas y escrituras de olas en la base
+### Task 6: Lecturas y escrituras de olas en la base
 
 **Files:**
 - Modify: `radar/db.ts`
@@ -271,7 +271,7 @@
 
 ---
 
-### Tarea 7: Paso "olas" en la corrida, con ejemplos descargados
+### Task 7: Paso "olas" en la corrida, con ejemplos descargados
 
 **Files:**
 - Create: `radar/olas/paso.ts`
@@ -304,7 +304,7 @@
 
 ---
 
-### Tarea 8: Retención de los videos de ejemplo
+### Task 8: Retención de los videos de ejemplo
 
 **Files:**
 - Modify: `radar/medios.ts`
@@ -325,7 +325,7 @@
 
 ---
 
-### Tarea 9: API de olas para la plataforma
+### Task 9: API de olas para la plataforma
 
 **Files:**
 - Create: `lib/radar-olas/tipos.ts` (`OlaVista`, el tipo que devuelve la API)
@@ -361,7 +361,7 @@
 
 ---
 
-### Tarea 10: Franja "Olas" en `/referencias`
+### Task 10: Franja "Olas" en `/referencias`
 
 **Files:**
 - Create: `lib/radar-olas/vista.ts` (puras: `creciendo(o: OlaVista): boolean`, `textoCuentas(o: OlaVista): string` → `"5 cuentas · desde el 24 nov"`)
@@ -390,7 +390,7 @@
 
 ---
 
-### Tarea 11: Documentación
+### Task 11: Documentación
 
 **Files:**
 - Modify: `CLAUDE.md` (sección del radar de referencias)
