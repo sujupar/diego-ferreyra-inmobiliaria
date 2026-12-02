@@ -5,7 +5,7 @@ import type { ConfigRadar, ReelCrudo } from './tipos'
 const AHORA = new Date('2026-11-28T12:00:00Z')
 const CFG: ConfigRadar = {
   multiplicadorMin: 3, diasMax: 30, vistasMin: 20_000, reelsBase: 24, diasMaduro: 7,
-  puntajeMin: 6, topeDiario: 10, topeCuentas: 50, topeReels: 20,
+  puntajeMin: 6, topeDiario: 10, topeCuentas: 50, topeReels: 20, olasDias: 7, olasMinCuentas: 3,
 }
 const haceDias = (d: number) => new Date(AHORA.getTime() - d * 86_400_000).toISOString()
 let n = 0

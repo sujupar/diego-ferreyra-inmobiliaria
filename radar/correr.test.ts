@@ -17,7 +17,7 @@ const CFG: ConfigRadar = {
   puntajeMin: 6,
   topeDiario: 10,
   topeCuentas: 25,
-  topeReels: 300,
+  topeReels: 300, olasDias: 7, olasMinCuentas: 3,
 }
 
 const diasAtras = (d: number) => new Date(AHORA.getTime() - d * 86_400_000).toISOString()

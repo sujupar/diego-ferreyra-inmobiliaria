@@ -46,7 +46,7 @@ async function main() {
     exigir(visibles.n === 0, `hay ${visibles.n} filas openclaw sin ocultar`)
 
     const { rows: [cfg] } = await c.query(`SELECT count(*)::int AS n FROM public.radar_config`)
-    exigir(cfg.n === 9, `radar_config tiene ${cfg.n} filas, esperaba 9`)
+    exigir(cfg.n >= 9, `radar_config tiene ${cfg.n} filas, esperaba al menos 9`)
 
     const { rows: [bq] } = await c.query(
       `SELECT public, file_size_limit, allowed_mime_types FROM storage.buckets WHERE id='video-refs'`)

@@ -61,6 +61,8 @@ const CLAVES_CONFIG: Record<keyof ConfigRadar, string> = {
   topeDiario: 'tope_diario',
   topeCuentas: 'tope_cuentas',
   topeReels: 'tope_reels',
+  olasDias: 'olas_dias',
+  olasMinCuentas: 'olas_min_cuentas',
 }
 
 /** Arma la config desde las filas de `radar_config`. Falta una clave o no es número → error (nunca un default mudo). */

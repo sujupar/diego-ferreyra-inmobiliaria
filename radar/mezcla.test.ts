@@ -4,7 +4,7 @@ import type { Categoria, ConfigRadar } from './tipos'
 
 const cfg: ConfigRadar = {
   multiplicadorMin: 3, diasMax: 14, vistasMin: 1000, reelsBase: 10, diasMaduro: 3,
-  puntajeMin: 6, topeDiario: 10, topeCuentas: 50, topeReels: 100,
+  puntajeMin: 6, topeDiario: 10, topeCuentas: 50, topeReels: 100, olasDias: 7, olasMinCuentas: 3,
 }
 
 let n = 0

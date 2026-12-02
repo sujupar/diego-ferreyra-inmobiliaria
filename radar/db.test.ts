@@ -14,12 +14,16 @@ describe('configDesdeFilas', () => {
   const filas = [
     ['multiplicador_min', 3], ['dias_max', 30], ['vistas_min', 20000], ['reels_base', 24], ['dias_maduro', 3],
     ['puntaje_min', 6], ['tope_diario', 10], ['tope_cuentas', 25], ['tope_reels', 300],
+    ['olas_dias', 7], ['olas_min_cuentas', 3],
   ].map(([clave, valor]) => ({ clave: clave as string, valor }))
   it('mapea las claves de radar_config', () => {
     expect(configDesdeFilas(filas)).toEqual({
       multiplicadorMin: 3, diasMax: 30, vistasMin: 20000, reelsBase: 24, diasMaduro: 3,
-      puntajeMin: 6, topeDiario: 10, topeCuentas: 25, topeReels: 300,
+      puntajeMin: 6, topeDiario: 10, topeCuentas: 25, topeReels: 300, olasDias: 7, olasMinCuentas: 3,
     })
+  })
+  it('sin olas_dias es error, no un default', () => {
+    expect(() => configDesdeFilas(filas.filter((f) => f.clave !== 'olas_dias'))).toThrow('radar_config: falta o no es número la clave "olas_dias"')
   })
   it('una clave faltante es error, nunca un default mudo', () => {
     expect(() => configDesdeFilas(filas.filter((f) => f.clave !== 'tope_diario'))).toThrow(/tope_diario/)
