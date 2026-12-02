@@ -67,7 +67,7 @@ INSERT INTO public.radar_clasificados
   (ig_shortcode, cuenta, categoria, tema_categoria, tema_detalle, puntaje, multiplicador,
    vistas, publicado_at, comentarios, formato)
 SELECT ig_shortcode, ltrim(cuenta, '@'), categoria, tema_categoria, coalesce(tema, ''), puntaje,
-       multiplicador, vistas, coalesce(fecha_video::timestamptz, created_at), '[]'::jsonb, formato
+       multiplicador, vistas, coalesce((fecha_video + time '12:00') AT TIME ZONE 'America/Argentina/Buenos_Aires', created_at), '[]'::jsonb, formato
 FROM public.video_refs
-WHERE fuente = 'radar' AND ig_shortcode IS NOT NULL AND categoria IS NOT NULL
+WHERE fuente = 'radar' AND ig_shortcode IS NOT NULL AND categoria IS NOT NULL AND cuenta IS NOT NULL
 ON CONFLICT (ig_shortcode) DO NOTHING;

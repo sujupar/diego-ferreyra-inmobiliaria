@@ -52,7 +52,7 @@ async function main() {
 
     const { rows: [esperados] } = await c.query(
       `SELECT count(*)::int AS n FROM public.video_refs
-       WHERE fuente='radar' AND ig_shortcode IS NOT NULL AND categoria IS NOT NULL`)
+       WHERE fuente='radar' AND ig_shortcode IS NOT NULL AND categoria IS NOT NULL AND cuenta IS NOT NULL`)
     const { rows: [clas] } = await c.query(`SELECT count(*)::int AS n FROM public.radar_clasificados`)
     exigir(clas.n >= esperados.n, `radar_clasificados=${clas.n} < reels del radar publicados=${esperados.n}`)
 
