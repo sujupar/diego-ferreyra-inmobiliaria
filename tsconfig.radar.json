@@ -6,6 +6,8 @@
     "radar/**/*.ts",
     "lib/video-refs/**/*.ts",
     "app/api/video-refs/**/*.ts",
+    "lib/radar-olas/**/*.ts",
+    "app/api/radar-olas/**/*.ts",
     "app/api/cron/radar-watchdog/**/*.ts",
     "app/(dashboard)/referencias/**/*.tsx"
   ]

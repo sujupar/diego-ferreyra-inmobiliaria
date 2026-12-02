@@ -31,6 +31,16 @@ node --import tsx radar/cli.ts login
 node --import tsx radar/cli.ts capturar <usuario> [--reels=N] [--guardar]
 ```
 
+## Pasos de una corrida
+
+`correr` ejecuta en orden: `config → sesion → descubrir → medir → clasificar → mezcla → publicar → olas → limpiar`.
+
+- `medir` incluye la **vía rápida**: en `descubrir`, Explorar corre PRIMERO (antes de las búsquedas) y aporta hasta 5 de las 15 cuentas nuevas (`VIA_RAPIDA_MAX` y `MAX_CUENTAS_NUEVAS` en `radar/correr.ts`), las de reel más fuerte primero; esas se miden el mismo día. Las búsquedas llenan el resto del cupo.
+- `olas` (`radar/olas/paso.ts`): una sola llamada a la IA (`radar/ia/agrupar.ts`); la decisión la toma el código (`radar/olas/verificar.ts`). Si falla, la corrida queda `parcial` y no se escribe nada a medias.
+- `limpiar`: retención de los videos de ejemplo de olas (30 días después de `terminada`/`oculta`).
+
+Fechas de olas y reels: siempre por `publicado_at`. Ajustes de `olas_dias` y `olas_min_cuentas`: ver CLAUDE.md, sección del radar.
+
 ## Cómo lee Instagram (verificado en vivo el 2026-11-28)
 
 La web de Instagram ya **no** responde las rutas v1 clásicas de perfil, feed y búsqueda

@@ -8,7 +8,7 @@ const reel: ReelCrudo & { multiplicador: number } = {
   esReel: true, multiplicador: 6.46,
 }
 const perfil: CuentaPerfil = { usuario: 'inmo', igUserId: '9', seguidores: 12_000 }
-const clas: Clasificacion = { categoria: 'inmobiliario_ar', tema: 'impuestos', puntaje: 8, razon: 'r' }
+const clas: Clasificacion = { categoria: 'inmobiliario_ar', tema: 'impuestos', puntaje: 8, razon: 'r', temaDetalle: 'detalle' }
 const an: Analisis = {
   tema: 'Sellos', gancho: 'g', formato: 'f', por_que: 'p', comentarios_analisis: 'c',
   adaptacion_diego: 'a', transcripcion: 't',

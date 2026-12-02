@@ -11,26 +11,46 @@ const perfil: CuentaPerfil = { usuario: 'inmo_ar', igUserId: '9', seguidores: 12
 
 describe('parsearClasificacion', () => {
   it('acepta un JSON válido', () => {
-    const r = parsearClasificacion('{"categoria":"inmobiliario_ar","tema":"impuestos","puntaje":8,"razon":"sirve"}')
-    expect(r).toEqual({ categoria: 'inmobiliario_ar', tema: 'impuestos', puntaje: 8, razon: 'sirve' })
+    const r = parsearClasificacion('{"categoria":"inmobiliario_ar","tema":"impuestos","puntaje":8,"razon":"sirve","tema_detalle":"suba de sellos en PBA"}')
+    expect(r).toEqual({ categoria: 'inmobiliario_ar', tema: 'impuestos', puntaje: 8, razon: 'sirve', temaDetalle: 'suba de sellos en PBA' })
   })
   it('tira ante texto no JSON', () => {
     expect(() => parsearClasificacion('hola')).toThrow()
   })
   it('tira ante categoría fuera del enum', () => {
-    expect(() => parsearClasificacion('{"categoria":"x","tema":"otro","puntaje":5,"razon":"r"}')).toThrow()
+    expect(() => parsearClasificacion('{"categoria":"x","tema":"otro","puntaje":5,"razon":"r","tema_detalle":"algo concreto"}')).toThrow()
   })
   it('redondea el puntaje a entero (la columna es smallint)', () => {
-    expect(parsearClasificacion('{"categoria":"inmobiliario_ar","tema":"otro","puntaje":7.5,"razon":"r"}').puntaje).toBe(8)
-    expect(parsearClasificacion('{"categoria":"inmobiliario_ar","tema":"otro","puntaje":6.2,"razon":"r"}').puntaje).toBe(6)
+    expect(parsearClasificacion('{"categoria":"inmobiliario_ar","tema":"otro","puntaje":7.5,"razon":"r","tema_detalle":"algo concreto"}').puntaje).toBe(8)
+    expect(parsearClasificacion('{"categoria":"inmobiliario_ar","tema":"otro","puntaje":6.2,"razon":"r","tema_detalle":"algo concreto"}').puntaje).toBe(6)
   })
   it('tira ante puntaje fuera de 0–10', () => {
-    expect(() => parsearClasificacion('{"categoria":"no_sirve","tema":"otro","puntaje":11,"razon":"r"}')).toThrow()
-    expect(() => parsearClasificacion('{"categoria":"no_sirve","tema":"otro","puntaje":-1,"razon":"r"}')).toThrow()
+    expect(() => parsearClasificacion('{"categoria":"no_sirve","tema":"otro","puntaje":11,"razon":"r","tema_detalle":"algo concreto"}')).toThrow()
+    expect(() => parsearClasificacion('{"categoria":"no_sirve","tema":"otro","puntaje":-1,"razon":"r","tema_detalle":"algo concreto"}')).toThrow()
+  })
+})
+
+describe('parsearClasificacion: tema_detalle', () => {
+  const base = '{"categoria":"inmobiliario_ar","tema":"impuestos","puntaje":8,"razon":"r"'
+  it('lo devuelve como temaDetalle', () => {
+    expect(parsearClasificacion(`${base},"tema_detalle":"suba de sellos en PBA"}`).temaDetalle).toBe('suba de sellos en PBA')
+  })
+  it('si falta o viene vacío, NO falla: queda vacío (no puede frenar la publicación)', () => {
+    expect(parsearClasificacion(`${base}}`).temaDetalle).toBe('')
+    expect(parsearClasificacion(`${base},"tema_detalle":"  "}`).temaDetalle).toBe('')
+    expect(parsearClasificacion(`${base},"tema_detalle":7}`).temaDetalle).toBe('')
+  })
+  it('recorta a 120 caracteres', () => {
+    expect(parsearClasificacion(`${base},"tema_detalle":"${'a'.repeat(200)}"}`).temaDetalle).toHaveLength(120)
   })
 })
 
 describe('promptClasificacion', () => {
+  it('pide tema_detalle con su ejemplo', () => {
+    const p = promptClasificacion([])
+    expect(p).toContain('"tema_detalle"')
+    expect(p).toContain('"suba del impuesto de sellos en PBA", no "impuestos"')
+  })
   it('incluye los ejemplos que el equipo marcó como no sirve', () => {
     expect(promptClasificacion(['glow up de pelo'])).toContain('glow up de pelo')
   })

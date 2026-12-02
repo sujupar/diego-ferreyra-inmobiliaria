@@ -36,6 +36,10 @@ export interface ConfigRadar {
   topeDiario: number
   topeCuentas: number
   topeReels: number
+  /** Días sin reels nuevos para que una ola pase a terminada. */
+  olasDias: number
+  /** Cuentas distintas mínimas para que un grupo sea una ola. */
+  olasMinCuentas: number
 }
 
 export interface MedicionCuenta {
@@ -67,6 +71,8 @@ export interface Clasificacion {
   tema: TemaCategoria
   puntaje: number
   razon: string
+  /** Frase corta y concreta del tema ("suba del impuesto de sellos en PBA"), no la categoría. */
+  temaDetalle: string
 }
 
 export interface Analisis {

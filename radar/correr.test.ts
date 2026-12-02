@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { CuentaARevisar } from './db'
-import { candadoArchivo, correr, estadoTrasRevision, MAX_CLASIFICACIONES, MAX_CUENTAS_NUEVAS, MENSAJE_IA, MENSAJE_SESION, UMBRAL_FALLAS_IA, type ClienteIG, type DbRadar, type Deps } from './correr'
+import { candadoArchivo, correr, estadoTrasRevision, listaDelDia, VIA_RAPIDA_MAX, MAX_CLASIFICACIONES, MAX_CUENTAS_NUEVAS, MENSAJE_IA, MENSAJE_SESION, UMBRAL_FALLAS_IA, type ClienteIG, type DbRadar, type Deps } from './correr'
 import { BloqueoInstagram, ErrorHttpInstagram } from './instagram/bloqueo'
+import type { GrupoIA, ReelVentana } from './olas/tipos'
 import type { Analisis, Clasificacion, ConfigRadar, CuentaPerfil, ReelCrudo } from './tipos'
 
 const AHORA = new Date('2026-11-28T12:00:00Z')
@@ -17,7 +18,7 @@ const CFG: ConfigRadar = {
   puntajeMin: 6,
   topeDiario: 10,
   topeCuentas: 25,
-  topeReels: 300,
+  topeReels: 300, olasDias: 7, olasMinCuentas: 3,
 }
 
 const diasAtras = (d: number) => new Date(AHORA.getTime() - d * 86_400_000).toISOString()
@@ -54,7 +55,7 @@ const cuenta = (usuario: string, extra: Partial<CuentaARevisar> = {}): CuentaARe
   ...extra,
 })
 
-const CLAS_OK: Clasificacion = { categoria: 'inmobiliario_ar', tema: 'creditos', puntaje: 8, razon: 'sirve' }
+const CLAS_OK: Clasificacion = { categoria: 'inmobiliario_ar', tema: 'creditos', puntaje: 8, razon: 'sirve', temaDetalle: 'tasas de créditos UVA' }
 const AN: Analisis = { tema: 't', gancho: 'g', formato: 'f', por_que: 'p', comentarios_analisis: 'c', adaptacion_diego: 'a', transcripcion: '' }
 
 function armar(o: {
@@ -63,6 +64,7 @@ function armar(o: {
   vistos?: string[]
   existentes?: string[]
   yaCorrio?: boolean
+  ventana?: ReelVentana[]
 } = {}) {
   const reels = o.reels ?? { ana: ['V1', 'V2'], beto: ['V3'] }
   const cliente = {
@@ -91,7 +93,15 @@ function armar(o: {
     semanaPublicada: vi.fn<DbRadar['semanaPublicada']>(async () => ({ inmobiliarias: 0, otras: 0 })),
     ejemplosNoSirve: vi.fn<DbRadar['ejemplosNoSirve']>(async () => [] as string[]),
     refsExistentes: vi.fn<DbRadar['refsExistentes']>(async () => new Set(o.existentes ?? [])),
+    refsConVideo: vi.fn<DbRadar['refsConVideo']>(async () => new Set<string>()),
     upsertVideoRef: vi.fn<DbRadar['upsertVideoRef']>(async () => 'insertada'),
+    guardarClasificado: vi.fn<DbRadar['guardarClasificado']>(async () => undefined),
+    completarFormato: vi.fn<DbRadar['completarFormato']>(async () => undefined),
+    leerVentana: vi.fn<DbRadar['leerVentana']>(async () => o.ventana ?? []),
+    leerClasificados: vi.fn<DbRadar['leerClasificados']>(async () => []),
+    leerOlas: vi.fn<DbRadar['leerOlas']>(async () => []),
+    guardarOla: vi.fn<DbRadar['guardarOla']>(async (x) => x.id ?? 'ola-nueva'),
+    terminarOlas: vi.fn<DbRadar['terminarOlas']>(async () => undefined),
   }
   const borrados: string[] = []
   const candado = { tomar: vi.fn(() => true), soltar: vi.fn() }
@@ -109,6 +119,7 @@ function armar(o: {
       mp4Local: `/tmp-radar/medios-${codigo}/video.mp4`,
     })),
     limpiarRetencion: vi.fn<Deps['limpiarRetencion']>(async () => 0),
+    agrupar: vi.fn<Deps['agrupar']>(async () => [] as GrupoIA[]),
     candado,
     rutaTmp: mkdtempSync(join(tmpdir(), 'radar-correr-')),
     ahora: () => AHORA,
@@ -234,7 +245,7 @@ describe('correr', () => {
   it(`respeta el tope de ${MAX_CLASIFICACIONES} clasificaciones y no marca vistos los que quedan afuera`, async () => {
     const virales = Array.from({ length: 50 }, (_, i) => `X${i}`)
     const { deps, d, db } = armar({ reels: { ana: virales }, cuentas: [cuenta('ana')] })
-    d.clasificar.mockResolvedValue({ categoria: 'no_sirve', tema: 'otro', puntaje: 1, razon: 'no' } as Clasificacion)
+    d.clasificar.mockResolvedValue({ categoria: 'no_sirve', tema: 'otro', puntaje: 1, razon: 'no', temaDetalle: 'baile' } as Clasificacion)
     await correr(OPTS, deps)
     expect(d.clasificar).toHaveBeenCalledTimes(MAX_CLASIFICACIONES)
     expect(db.marcarVisto).toHaveBeenCalledTimes(MAX_CLASIFICACIONES)
@@ -256,7 +267,7 @@ describe('correr', () => {
     const { deps, d, db } = armar()
     d.clasificar.mockImplementation(async (reel) =>
       reel.shortcode === 'V1'
-        ? ({ categoria: 'no_sirve', tema: 'otro', puntaje: 2, razon: 'baile' }) as Clasificacion
+        ? ({ categoria: 'no_sirve', tema: 'otro', puntaje: 2, razon: 'baile', temaDetalle: 'baile' }) as Clasificacion
         : reel.shortcode === 'V2'
           ? { ...CLAS_OK, puntaje: 4 }
           : CLAS_OK,
@@ -265,6 +276,52 @@ describe('correr', () => {
     expect(r.publicadas).toBe(1)
     expect(db.marcarVisto).toHaveBeenCalledWith(expect.objectContaining({ shortcode: 'V1', resultado: 'descartado_relevancia', motivo: 'baile' }))
     expect(db.marcarVisto).toHaveBeenCalledWith(expect.objectContaining({ shortcode: 'V2', resultado: 'bajo_umbral' }))
+  })
+
+  it('guarda cada clasificación (también la no_sirve) con los comentarios que vio la IA', async () => {
+    const { deps, d, db } = armar()
+    d.clasificar.mockImplementation(async (reel) =>
+      reel.shortcode === 'V1' ? ({ ...CLAS_OK, categoria: 'no_sirve', puntaje: 1 } as Clasificacion) : CLAS_OK,
+    )
+    await correr(OPTS, deps)
+    expect(db.guardarClasificado).toHaveBeenCalledTimes(d.clasificar.mock.calls.length)
+    const v1 = db.guardarClasificado.mock.calls.map((c) => c[0]).find((f) => f.shortcode === 'V1')!
+    expect(v1.clas.categoria).toBe('no_sirve')
+    expect(v1.comentarios).toEqual(d.clasificar.mock.calls.find((c) => c[0].shortcode === 'V1')![2])
+    expect(v1.comentarios).toEqual(['un comentario'])
+    expect(v1.cuenta).toBe('ana')
+  })
+
+  it('si guardarClasificado falla, la corrida sigue, publica y NO queda parcial', async () => {
+    const { deps, db } = armar()
+    db.guardarClasificado.mockRejectedValue(new Error('caída'))
+    const r = await correr(OPTS, deps)
+    expect(r.estado).toBe('ok')
+    expect(r.publicadas).toBeGreaterThan(0)
+    const logs = (deps.log as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]))
+    expect(logs.some((l) => l.includes('no se pudo guardar la clasificación'))).toBe(true)
+  })
+
+  it('cada reel publicado completa su formato', async () => {
+    const { deps, db } = armar()
+    const r = await correr(OPTS, deps)
+    expect(db.completarFormato).toHaveBeenCalledTimes(r.publicadas)
+    expect(db.completarFormato).toHaveBeenCalledWith('V1', AN.formato)
+  })
+
+  it('si completarFormato falla, igual se publica y no queda parcial', async () => {
+    const { deps, db } = armar()
+    db.completarFormato.mockRejectedValue(new Error('caída'))
+    const r = await correr(OPTS, deps)
+    expect(r.estado).toBe('ok')
+    expect(r.publicadas).toBeGreaterThan(0)
+  })
+
+  it('en seco no guarda clasificaciones ni formatos', async () => {
+    const { deps, db } = armar()
+    await correr({ ...OPTS, seco: true }, deps)
+    expect(db.guardarClasificado).not.toHaveBeenCalled()
+    expect(db.completarFormato).not.toHaveBeenCalled()
   })
 
   it('(e) en seco no escribe en Supabase ni sube nada', async () => {
@@ -303,7 +360,25 @@ describe('correr', () => {
     expect(db.registrarCuentas).toHaveBeenCalledWith(['expl'], 'explorar')
   })
 
-  it(`registra como mucho ${MAX_CUENTAS_NUEVAS} cuentas nuevas por corrida (búsquedas + explorar)`, async () => {
+  it('vía rápida: las cuentas fuertes de Explorar se miden primero, por vistas, y se reserva su lugar', async () => {
+    const { deps, db, cliente } = armar({ cuentas: [cuenta('ana'), cuenta('beto')] })
+    const reel = (c: string, vistas: number): ReelCrudo => ({ ...reelsDe(c, [])[0], cuenta: c, vistas })
+    cliente.explorar.mockResolvedValue([reel('debil', 5000), reel('ygriega', 40000), reel('zeta', 90000)])
+    await correr(OPTS, deps)
+    expect(db.cuentasParaRevisar).toHaveBeenCalledWith(CFG.topeCuentas - 2)
+    const medidas = cliente.perfil.mock.calls.map((c) => c[0])
+    expect(medidas.slice(0, 4)).toEqual(['zeta', 'ygriega', 'ana', 'beto'])
+    expect(medidas).not.toContain('debil')
+  })
+
+  it('vía rápida: si Explorar tira, la lista se pide con el tope entero', async () => {
+    const { deps, db, cliente } = armar()
+    cliente.explorar.mockRejectedValue(new Error('boom'))
+    await correr(OPTS, deps)
+    expect(db.cuentasParaRevisar).toHaveBeenCalledWith(CFG.topeCuentas)
+  })
+
+  it(`registra como mucho ${MAX_CUENTAS_NUEVAS} cuentas nuevas por corrida (explorar + búsquedas)`, async () => {
     const { deps, db, cliente } = armar()
     db.busquedasDeHoy.mockResolvedValue(['t1', 't2', 't3', 't4', 't5', 't6'])
     let n = 0
@@ -312,9 +387,34 @@ describe('correr', () => {
     await correr(OPTS, deps)
     const registradas = db.registrarCuentas.mock.calls.flatMap((c) => c[0])
     expect(registradas).toHaveLength(MAX_CUENTAS_NUEVAS)
-    expect(cliente.buscarCuentas).toHaveBeenCalledTimes(3) // 5 + 5 + 5: corta ahí
-    expect(cliente.explorar).not.toHaveBeenCalled()
-    expect(db.registrarCuentas).not.toHaveBeenCalledWith(expect.anything(), 'explorar')
+    // Explorar va primero y se queda con 1; las búsquedas llenan las 14 restantes (5 + 5 + 4).
+    expect(db.registrarCuentas).toHaveBeenCalledWith(['expl'], 'explorar')
+    expect(cliente.buscarCuentas).toHaveBeenCalledTimes(3)
+  })
+
+  it('vía rápida: Explorar corre ANTES que las búsquedas y se mide aunque las búsquedas solas llenen el cupo', async () => {
+    const { deps, db, cliente } = armar({ cuentas: [cuenta('ana'), cuenta('beto')] })
+    db.busquedasDeHoy.mockResolvedValue(['t1', 't2', 't3', 't4', 't5', 't6'])
+    let n = 0
+    cliente.buscarCuentas.mockImplementation(async () => Array.from({ length: 15 }, () => `u${n++}`))
+    const reel = (c: string, vistas: number): ReelCrudo => ({ ...reelsDe(c, [])[0], cuenta: c, vistas })
+    cliente.explorar.mockResolvedValue([reel('ygriega', 40000), reel('zeta', 90000)])
+    await correr(OPTS, deps)
+    expect(cliente.explorar.mock.invocationCallOrder[0]).toBeLessThan(cliente.buscarCuentas.mock.invocationCallOrder[0])
+    expect(db.registrarCuentas).toHaveBeenCalledWith(['zeta', 'ygriega'], 'explorar')
+    const registradas = db.registrarCuentas.mock.calls.flatMap((c) => c[0])
+    expect(registradas).toHaveLength(MAX_CUENTAS_NUEVAS)
+    expect(db.cuentasParaRevisar).toHaveBeenCalledWith(CFG.topeCuentas - 2)
+    expect(cliente.perfil.mock.calls.slice(0, 2).map((c) => c[0])).toEqual(['zeta', 'ygriega'])
+  })
+
+  it(`vía rápida: Explorar aporta como mucho ${VIA_RAPIDA_MAX} cuentas nuevas (las más fuertes)`, async () => {
+    const { deps, db, cliente } = armar()
+    const reel = (c: string, vistas: number): ReelCrudo => ({ ...reelsDe(c, [])[0], cuenta: c, vistas })
+    cliente.explorar.mockResolvedValue(Array.from({ length: 8 }, (_, i) => reel(`e${i}`, 30000 + i * 1000)))
+    await correr(OPTS, deps)
+    expect(db.registrarCuentas).toHaveBeenCalledWith(['e7', 'e6', 'e5', 'e4', 'e3'], 'explorar')
+    expect(db.cuentasParaRevisar).toHaveBeenCalledWith(CFG.topeCuentas - VIA_RAPIDA_MAX)
   })
 
   it('una cuenta descubierta clasificada como inmobiliaria pasa a rubro inmobiliario', async () => {
@@ -451,6 +551,80 @@ describe('correr: fallas de la IA y de cuentas', () => {
   })
 })
 
+describe('correr: paso olas', () => {
+  /** Ventana con 3 cuentas distintas: alcanza para consultar a la IA. */
+  const VENTANA: ReelVentana[] = ['o1', 'o2', 'o3'].map((s, i) => ({
+    shortcode: s, cuenta: `c${i}`, categoria: 'inmobiliario_ar', temaCategoria: 'impuestos', temaDetalle: 'sellos',
+    multiplicador: 5 - i, vistas: 1000, publicadoAt: diasAtras(1), comentarios: [], formato: null,
+  }))
+  const GRUPO: GrupoIA = { olaId: null, tipo: 'tema', titulo: 'Sellos', resumen: 'r', preguntasGente: 'p', adaptacionDiego: 'a', reels: [1, 2, 3] }
+
+  it('guarda las olas después de publicar, baja sus ejemplos con las mismas cookies y loguea el resumen', async () => {
+    const { deps, db, d, cliente } = armar({ ventana: VENTANA })
+    d.agrupar.mockResolvedValue([GRUPO])
+    const r = await correr(OPTS, deps)
+    expect(r).toEqual({ estado: 'ok', publicadas: 3 })
+    expect(db.guardarOla).toHaveBeenCalledWith(expect.objectContaining({ titulo: 'Sellos', ejemplos: ['o1', 'o2', 'o3'] }), 'run-1')
+    expect(d.bajarYSubir.mock.calls.map((c) => c[0]).slice(3)).toEqual(['o1', 'o2', 'o3'])
+    expect(cliente.cookiesNetscape).toHaveBeenCalledTimes(1)
+    const cookiesUsadas = new Set(d.bajarYSubir.mock.calls.map((c) => c[1]))
+    expect(cookiesUsadas.size).toBe(1)
+    expect(d.log).toHaveBeenCalledWith('olas: 1 guardadas, 0 terminadas')
+    // el paso va antes de la limpieza
+    expect(db.guardarOla.mock.invocationCallOrder[0]).toBeLessThan(d.limpiarRetencion.mock.invocationCallOrder[0])
+  })
+
+  it('(a) si agrupar tira, la corrida queda parcial en el paso olas y lo publicado se mantiene', async () => {
+    const { deps, db, d } = armar({ ventana: VENTANA })
+    d.agrupar.mockRejectedValue(new Error('claude: exit 1'))
+    const r = await correr(OPTS, deps)
+    expect(r).toEqual({ estado: 'parcial', publicadas: 3 })
+    expect(db.upsertVideoRef).toHaveBeenCalledTimes(3)
+    expect(db.guardarOla).not.toHaveBeenCalled()
+    expect(db.terminarOlas).not.toHaveBeenCalled()
+    expect(db.cerrarCorrida).toHaveBeenCalledWith('run-1', 'parcial', 'olas', expect.anything(), expect.stringContaining('claude: exit 1'))
+    // no se tocó el cortacircuito de la IA
+    expect(db.cerrarCorrida.mock.calls[0][4]).not.toContain('fallas seguidas')
+    expect(d.limpiarRetencion).toHaveBeenCalled()
+  })
+
+  it('(b) si la IA ya estaba cortada, no se llama a agrupar', async () => {
+    const { deps, d } = armar({ reels: { ana: ['V1', 'V2', 'V3'], beto: ['V4', 'V5'] }, ventana: VENTANA })
+    d.clasificar.mockRejectedValue(new Error('claude: exit 1'))
+    await correr(OPTS, deps)
+    expect(d.agrupar).not.toHaveBeenCalled()
+  })
+
+  it('(c) la falla de olas no cuenta como IA muerta: sin otras llamadas a la IA queda parcial, no error', async () => {
+    const { deps, db, d } = armar({ existentes: ['V1', 'V2', 'V3'], ventana: VENTANA })
+    d.agrupar.mockRejectedValue(new Error('claude: límite'))
+    const r = await correr(OPTS, deps)
+    expect(d.clasificar).not.toHaveBeenCalled()
+    expect(r.estado).toBe('parcial')
+    expect(db.cerrarCorrida).toHaveBeenCalledWith('run-1', 'parcial', 'olas', expect.anything(), expect.anything())
+  })
+
+  it('un freno de Instagram dentro del paso olas deja la corrida parcial, no frenada', async () => {
+    const { deps, db, d } = armar({ existentes: ['V1', 'V2', 'V3'], ventana: VENTANA })
+    d.agrupar.mockResolvedValue([GRUPO])
+    d.bajarYSubir.mockRejectedValue(new BloqueoInstagram('desafio', 'challenge'))
+    const r = await correr(OPTS, deps)
+    expect(r.estado).toBe('parcial')
+    expect(db.guardarOla).not.toHaveBeenCalled()
+    expect(db.cerrarCorrida).toHaveBeenCalledWith('run-1', 'parcial', 'olas', expect.anything(), expect.stringContaining('challenge'))
+  })
+
+  it('en seco agrupa pero no guarda olas ni baja ejemplos', async () => {
+    const { deps, db, d } = armar({ ventana: VENTANA })
+    d.agrupar.mockResolvedValue([GRUPO])
+    await correr({ ...OPTS, seco: true }, deps)
+    expect(d.agrupar).toHaveBeenCalled()
+    expect(db.guardarOla).not.toHaveBeenCalled()
+    expect(d.bajarYSubir).not.toHaveBeenCalled()
+    expect(d.log).toHaveBeenCalledWith('OLA nueva "Sellos" — 3 cuentas')
+  })
+})
+
 describe('estadoTrasRevision', () => {
   const med = (n: number) => ({ base: 1, baseN: 6, candidatos: Array(n).fill({}), descartados: [] }) as never
   it('una semilla nunca se desactiva sola', () => {
@@ -479,5 +653,24 @@ describe('candadoArchivo', () => {
     writeFileSync(ruta, '999999') // pid que no existe
     expect(c.tomar()).toBe(true)
     expect(readFileSync(ruta, 'utf8')).toBe(String(process.pid))
+  })
+})
+
+describe('listaDelDia', () => {
+  const c = (u: string) => cuenta(u, { origen: 'explorar', rubro: 'otro' })
+  it('pone adelante a lo sumo VIA_RAPIDA_MAX rápidas y sigue con la base', () => {
+    const rapidas = Array.from({ length: 7 }, (_, i) => c(`r${i}`))
+    const base = [cuenta('s1'), cuenta('s2')]
+    const l = listaDelDia(rapidas, base, 25).map((x) => x.usuario)
+    expect(VIA_RAPIDA_MAX).toBe(5)
+    expect(l).toEqual(['r0', 'r1', 'r2', 'r3', 'r4', 's1', 's2'])
+  })
+  it('no duplica las que ya vienen en la base', () => {
+    const l = listaDelDia([c('r0'), c('r1')], [cuenta('r1'), cuenta('s1')], 25).map((x) => x.usuario)
+    expect(l).toEqual(['r0', 'r1', 's1'])
+  })
+  it('nunca pasa del tope', () => {
+    const rapidas = Array.from({ length: 5 }, (_, i) => c(`r${i}`))
+    expect(listaDelDia(rapidas, [cuenta('s1')], 3)).toHaveLength(3)
   })
 })

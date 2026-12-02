@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { configDesdeFilas, cuentaComoVisto, cuentasParaRevisar, diaBA, DIAS_REINTENTO_ERROR, marcarVisto, semanaPublicada, vistos, ordenarCuentas, rotarBusquedas, soloMetricas, upsertVideoRef, terminadoHoy, yaCorrioHoy, type CuentaARevisar } from './db'
+import { configDesdeFilas, cuentaComoVisto, cuentasParaRevisar, diaBA, DIAS_REINTENTO_ERROR, marcarVisto, semanaPublicada, vistos, ordenarCuentas, rotarBusquedas, soloMetricas, upsertVideoRef, guardarClasificado, completarFormato, leerVentana, leerClasificados, refsConVideo, leerOlas, guardarOla, terminarOlas, terminadoHoy, yaCorrioHoy, type CuentaARevisar } from './db'
 
 describe('diaBA', () => {
   it('usa el día de Buenos Aires, no el UTC', () => {
@@ -14,12 +14,16 @@ describe('configDesdeFilas', () => {
   const filas = [
     ['multiplicador_min', 3], ['dias_max', 30], ['vistas_min', 20000], ['reels_base', 24], ['dias_maduro', 3],
     ['puntaje_min', 6], ['tope_diario', 10], ['tope_cuentas', 25], ['tope_reels', 300],
+    ['olas_dias', 7], ['olas_min_cuentas', 3],
   ].map(([clave, valor]) => ({ clave: clave as string, valor }))
   it('mapea las claves de radar_config', () => {
     expect(configDesdeFilas(filas)).toEqual({
       multiplicadorMin: 3, diasMax: 30, vistasMin: 20000, reelsBase: 24, diasMaduro: 3,
-      puntajeMin: 6, topeDiario: 10, topeCuentas: 25, topeReels: 300,
+      puntajeMin: 6, topeDiario: 10, topeCuentas: 25, topeReels: 300, olasDias: 7, olasMinCuentas: 3,
     })
+  })
+  it('sin olas_dias es error, no un default', () => {
+    expect(() => configDesdeFilas(filas.filter((f) => f.clave !== 'olas_dias'))).toThrow('radar_config: falta o no es número la clave "olas_dias"')
   })
   it('una clave faltante es error, nunca un default mudo', () => {
     expect(() => configDesdeFilas(filas.filter((f) => f.clave !== 'tope_diario'))).toThrow(/tope_diario/)
@@ -78,7 +82,7 @@ function sbFalso(respuestas: { maybeSingle?: unknown; select?: unknown[] }) {
       ops.push({ tabla, op, arg: args[0], args })
       return b
     }
-    for (const op of ['select', 'eq', 'in', 'order', 'limit', 'update', 'insert', 'upsert', 'gte']) b[op] = encadenar(op)
+    for (const op of ['select', 'eq', 'in', 'order', 'limit', 'update', 'insert', 'upsert', 'gte', 'neq', 'not']) b[op] = encadenar(op)
     b.maybeSingle = async () => ({ data: respuestas.maybeSingle ?? null, error: null })
     b.then = (ok: (v: unknown) => unknown) => ok({ data: respuestas.select ?? [], error: null })
     return b
@@ -100,6 +104,46 @@ describe('upsertVideoRef', () => {
     const upd = ops.find((o) => o.op === 'update')?.arg as Record<string, unknown>
     expect(Object.keys(upd).sort()).toEqual(['updated_at', 'vistas'])
     expect(ops.some((o) => o.op === 'insert')).toBe(false)
+  })
+})
+
+describe('guardarClasificado', () => {
+  const f = {
+    shortcode: 'ABC12',
+    cuenta: '@ana',
+    clas: { categoria: 'inmobiliario_ar' as const, tema: 'impuestos' as const, puntaje: 8, razon: 'r', temaDetalle: 'suba de sellos en PBA' },
+    multiplicador: 4.567,
+    vistas: 12000,
+    publicadoAt: '2026-11-30T12:00:00Z',
+    comentarios: Array.from({ length: 15 }, (_, i) => `c${i}`),
+  }
+  it('hace upsert por ig_shortcode con la cuenta sin @, multiplicador a 2 decimales y 10 comentarios', async () => {
+    const { sb, ops } = sbFalso({})
+    await guardarClasificado(f, sb)
+    const op = ops.find((o) => o.op === 'upsert')!
+    expect(op.tabla).toBe('radar_clasificados')
+    expect(op.args[1]).toEqual({ onConflict: 'ig_shortcode' })
+    const fila = op.arg as Record<string, unknown>
+    expect(fila).toMatchObject({
+      ig_shortcode: 'ABC12', cuenta: 'ana', categoria: 'inmobiliario_ar', tema_categoria: 'impuestos',
+      tema_detalle: 'suba de sellos en PBA', puntaje: 8, multiplicador: 4.57, vistas: 12000, publicado_at: '2026-11-30T12:00:00Z',
+    })
+    expect((fila.comentarios as string[]).length).toBe(10)
+    expect(typeof fila.clasificado_at).toBe('string')
+  })
+  it('un multiplicador null queda null', async () => {
+    const { sb, ops } = sbFalso({})
+    await guardarClasificado({ ...f, multiplicador: null }, sb)
+    expect((ops.find((o) => o.op === 'upsert')!.arg as Record<string, unknown>).multiplicador).toBeNull()
+  })
+})
+
+describe('completarFormato', () => {
+  it('actualiza solo el formato de ese shortcode', async () => {
+    const { sb, ops } = sbFalso({})
+    await completarFormato('ABC12', 'pizarra', sb)
+    expect(ops.find((o) => o.op === 'update')).toMatchObject({ tabla: 'radar_clasificados', arg: { formato: 'pizarra' } })
+    expect(ops.find((o) => o.op === 'eq')?.args).toEqual(['ig_shortcode', 'ABC12'])
   })
 })
 
@@ -265,5 +309,101 @@ describe('semanaPublicada', () => {
     await semanaPublicada(new Date('2026-11-28T12:00:00Z'), sb)
     const ins = ops.filter((o) => o.op === 'in').map((o) => o.args[1])
     expect(ins).toEqual([['inmobiliario_ar'], ['inmobiliario_otro_pais', 'formato_otro_rubro']])
+  })
+})
+
+describe('olas en la base', () => {
+  const filaClas = (sc: string, extra: Record<string, unknown> = {}) => ({
+    ig_shortcode: sc, cuenta: '@Ana', categoria: 'inmobiliario_ar', tema_categoria: 'impuestos', tema_detalle: 'sellos',
+    multiplicador: '4.5', vistas: '12000', publicado_at: '2026-11-30T12:00:00Z', comentarios: ['a', 3, 'b'], formato: null, ...extra,
+  })
+
+  it('leerVentana filtra no_sirve y la fecha, ordena de más nueva a más vieja y limita', async () => {
+    const { sb, ops } = sbFalso({ select: [filaClas('A1')] })
+    const desde = new Date('2026-11-24T00:00:00Z')
+    const r = await leerVentana(desde, sb)
+    expect(ops.find((o) => o.op === 'neq')?.args).toEqual(['categoria', 'no_sirve'])
+    // Sin tema concreto el reel no sirve para agrupar: se deja afuera de la ventana.
+    expect(ops.filter((o) => o.op === 'neq').map((o) => o.args)).toContainEqual(['tema_detalle', ''])
+    expect(ops.find((o) => o.op === 'gte')?.args).toEqual(['publicado_at', desde.toISOString()])
+    expect(ops.find((o) => o.op === 'order')?.args).toEqual(['publicado_at', { ascending: false }])
+    expect(ops.find((o) => o.op === 'limit')?.arg).toBe(200)
+    expect(r).toEqual([{
+      shortcode: 'A1', cuenta: 'ana', categoria: 'inmobiliario_ar', temaCategoria: 'impuestos', temaDetalle: 'sellos',
+      multiplicador: 4.5, vistas: 12000, publicadoAt: '2026-11-30T12:00:00Z', comentarios: ['a', 'b'], formato: null,
+    }])
+  })
+
+  it('el mapeo deja null los numéricos null y [] si comentarios no es lista', async () => {
+    const { sb } = sbFalso({ select: [filaClas('A1', { multiplicador: null, vistas: null, comentarios: null })] })
+    const [r] = await leerVentana(new Date(), sb)
+    expect(r.multiplicador).toBeNull()
+    expect(r.vistas).toBeNull()
+    expect(r.comentarios).toEqual([])
+  })
+
+  it('refsConVideo: solo referencias del radar con video guardado, por lotes de 100', async () => {
+    const { sb, ops } = sbFalso({ select: [{ ig_shortcode: 'S1' }] })
+    const r = await refsConVideo(Array.from({ length: 150 }, (_, i) => `S${i}`), sb)
+    expect(r).toEqual(new Set(['S1']))
+    expect(ops.filter((o) => o.op === 'in')).toHaveLength(2)
+    expect(ops.filter((o) => o.op === 'eq').map((o) => o.args)).toContainEqual(['fuente', 'radar'])
+    expect(ops.filter((o) => o.op === 'not').map((o) => o.args)).toContainEqual(['video_storage_path', 'is', null])
+    expect(ops.every((o) => o.tabla === 'video_refs')).toBe(true)
+    const vacio = sbFalso({})
+    expect(await refsConVideo([], vacio.sb)).toEqual(new Set())
+    expect(vacio.ops).toHaveLength(0)
+  })
+
+  it('leerClasificados va por lotes de 100 y no consulta con la lista vacía', async () => {
+    const { sb, ops } = sbFalso({ select: [] })
+    await leerClasificados(Array.from({ length: 250 }, (_, i) => `S${i}`), sb)
+    expect(ops.filter((o) => o.op === 'in')).toHaveLength(3)
+    const vacio = sbFalso({})
+    expect(await leerClasificados([], vacio.sb)).toEqual([])
+    expect(vacio.ops).toHaveLength(0)
+  })
+
+  it('leerOlas filtra por estado y mapea', async () => {
+    const { sb, ops } = sbFalso({ select: [{ id: 'o1', tipo: 'tema', titulo: 'T', resumen: 'R', estado: 'activa', shortcodes: null, ejemplos: ['x'], cuentas: 4, ultima_vez: '2026-11-30T00:00:00Z' }] })
+    const r = await leerOlas(['activa', 'oculta'], sb)
+    expect(ops.find((o) => o.op === 'in')?.args).toEqual(['estado', ['activa', 'oculta']])
+    expect(r).toEqual([{ id: 'o1', tipo: 'tema', titulo: 'T', resumen: 'R', estado: 'activa', shortcodes: [], ejemplos: ['x'], cuentas: 4, ultimaVez: '2026-11-30T00:00:00Z' }])
+  })
+
+  const decidida = {
+    id: null as string | null, tipo: 'tema' as const, titulo: 'T', resumen: 'R', preguntasGente: 'P', adaptacionDiego: 'A',
+    shortcodes: ['A1'], ejemplos: ['A1'], cuentas: 3, primeraVez: '2026-11-28T00:00:00Z', ultimaVez: '2026-11-30T00:00:00Z', cuentasUltimos3Dias: 2,
+  }
+
+  it('guardarOla sin id inserta activa y devuelve el id nuevo', async () => {
+    const { sb, ops } = sbFalso({ select: [{ id: 'nueva-1' }] })
+    expect(await guardarOla(decidida, 'run-1', sb)).toBe('nueva-1')
+    const fila = ops.find((o) => o.op === 'insert')!.arg as Record<string, unknown>
+    expect(fila).toMatchObject({
+      estado: 'activa', run_id: 'run-1', preguntas_gente: 'P', adaptacion_diego: 'A', primera_vez: '2026-11-28T00:00:00Z',
+      ultima_vez: '2026-11-30T00:00:00Z', cuentas_ultimos_3_dias: 2, shortcodes: ['A1'],
+    })
+    expect(typeof fila.updated_at).toBe('string')
+    expect(ops.some((o) => o.op === 'update')).toBe(false)
+  })
+
+  it('guardarOla con id actualiza filtrando por estado activa, y devuelve el id aunque no matchee', async () => {
+    const { sb, ops } = sbFalso({ select: [] })
+    expect(await guardarOla({ ...decidida, id: 'o1' }, 'run-1', sb)).toBe('o1')
+    expect(ops.filter((o) => o.op === 'eq').map((o) => o.args)).toEqual([['id', 'o1'], ['estado', 'activa']])
+    const fila = ops.find((o) => o.op === 'update')!.arg as Record<string, unknown>
+    expect(typeof fila.updated_at).toBe('string')
+    expect(ops.some((o) => o.op === 'insert')).toBe(false)
+  })
+
+  it('terminarOlas actualiza solo las activas y con lista vacía no llama a la base', async () => {
+    const { sb, ops } = sbFalso({})
+    await terminarOlas(['o1', 'o2'], sb)
+    expect((ops.find((o) => o.op === 'update')!.arg as Record<string, unknown>).estado).toBe('terminada')
+    expect(ops.find((o) => o.op === 'eq')?.args).toEqual(['estado', 'activa'])
+    const vacio = sbFalso({})
+    await terminarOlas([], vacio.sb)
+    expect(vacio.ops).toHaveLength(0)
   })
 })
