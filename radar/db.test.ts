@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { configDesdeFilas, cuentaComoVisto, cuentasParaRevisar, diaBA, DIAS_REINTENTO_ERROR, marcarVisto, semanaPublicada, vistos, ordenarCuentas, rotarBusquedas, soloMetricas, upsertVideoRef, guardarClasificado, completarFormato, leerVentana, leerClasificados, leerOlas, guardarOla, terminarOlas, terminadoHoy, yaCorrioHoy, type CuentaARevisar } from './db'
+import { configDesdeFilas, cuentaComoVisto, cuentasParaRevisar, diaBA, DIAS_REINTENTO_ERROR, marcarVisto, semanaPublicada, vistos, ordenarCuentas, rotarBusquedas, soloMetricas, upsertVideoRef, guardarClasificado, completarFormato, leerVentana, leerClasificados, refsConVideo, leerOlas, guardarOla, terminarOlas, terminadoHoy, yaCorrioHoy, type CuentaARevisar } from './db'
 
 describe('diaBA', () => {
   it('usa el día de Buenos Aires, no el UTC', () => {
@@ -82,7 +82,7 @@ function sbFalso(respuestas: { maybeSingle?: unknown; select?: unknown[] }) {
       ops.push({ tabla, op, arg: args[0], args })
       return b
     }
-    for (const op of ['select', 'eq', 'in', 'order', 'limit', 'update', 'insert', 'upsert', 'gte', 'neq']) b[op] = encadenar(op)
+    for (const op of ['select', 'eq', 'in', 'order', 'limit', 'update', 'insert', 'upsert', 'gte', 'neq', 'not']) b[op] = encadenar(op)
     b.maybeSingle = async () => ({ data: respuestas.maybeSingle ?? null, error: null })
     b.then = (ok: (v: unknown) => unknown) => ok({ data: respuestas.select ?? [], error: null })
     return b
@@ -323,6 +323,8 @@ describe('olas en la base', () => {
     const desde = new Date('2026-11-24T00:00:00Z')
     const r = await leerVentana(desde, sb)
     expect(ops.find((o) => o.op === 'neq')?.args).toEqual(['categoria', 'no_sirve'])
+    // Sin tema concreto el reel no sirve para agrupar: se deja afuera de la ventana.
+    expect(ops.filter((o) => o.op === 'neq').map((o) => o.args)).toContainEqual(['tema_detalle', ''])
     expect(ops.find((o) => o.op === 'gte')?.args).toEqual(['publicado_at', desde.toISOString()])
     expect(ops.find((o) => o.op === 'order')?.args).toEqual(['publicado_at', { ascending: false }])
     expect(ops.find((o) => o.op === 'limit')?.arg).toBe(200)
@@ -338,6 +340,19 @@ describe('olas en la base', () => {
     expect(r.multiplicador).toBeNull()
     expect(r.vistas).toBeNull()
     expect(r.comentarios).toEqual([])
+  })
+
+  it('refsConVideo: solo referencias del radar con video guardado, por lotes de 100', async () => {
+    const { sb, ops } = sbFalso({ select: [{ ig_shortcode: 'S1' }] })
+    const r = await refsConVideo(Array.from({ length: 150 }, (_, i) => `S${i}`), sb)
+    expect(r).toEqual(new Set(['S1']))
+    expect(ops.filter((o) => o.op === 'in')).toHaveLength(2)
+    expect(ops.filter((o) => o.op === 'eq').map((o) => o.args)).toContainEqual(['fuente', 'radar'])
+    expect(ops.filter((o) => o.op === 'not').map((o) => o.args)).toContainEqual(['video_storage_path', 'is', null])
+    expect(ops.every((o) => o.tabla === 'video_refs')).toBe(true)
+    const vacio = sbFalso({})
+    expect(await refsConVideo([], vacio.sb)).toEqual(new Set())
+    expect(vacio.ops).toHaveLength(0)
   })
 
   it('leerClasificados va por lotes de 100 y no consulta con la lista vacía', async () => {

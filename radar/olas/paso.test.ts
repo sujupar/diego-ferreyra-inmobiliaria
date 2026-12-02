@@ -40,7 +40,7 @@ function armar(o: {
     leerOlas: vi.fn<DbOlas['leerOlas']>(async (estados) => (estados.includes('activa') ? o.activas ?? [] : o.ocultas ?? [])),
     guardarOla: vi.fn<DbOlas['guardarOla']>(async (x) => x.id ?? 'nueva-1'),
     terminarOlas: vi.fn<DbOlas['terminarOlas']>(async () => undefined),
-    refsExistentes: vi.fn<DbOlas['refsExistentes']>(async () => new Set(o.refs ?? [])),
+    refsConVideo: vi.fn<DbOlas['refsConVideo']>(async () => new Set(o.refs ?? [])),
   }
   const logs: string[] = []
   const a = {
@@ -85,6 +85,15 @@ describe('pasoOlas', () => {
     expect(db.leerVentana).toHaveBeenCalledWith(new Date(AHORA.getTime() - 7 * 86_400_000))
   })
 
+  it('avisa en el log si la ventana llegó al tope de 200 reels', async () => {
+    const lleno = armar({ ventana: argentinos(200) })
+    await pasoOlas(lleno.a)
+    expect(lleno.logs).toContain('olas: la ventana llegó al tope de 200 reels; los más viejos quedan afuera')
+    const corto = armar({ ventana: argentinos(199) })
+    await pasoOlas(corto.a)
+    expect(corto.logs.some((l) => l.includes('tope de 200'))).toBe(false)
+  })
+
   it('porCodigo suma los reels de las activas que no están en la ventana', async () => {
     const ventana = argentinos(3)
     const activa = ola({ id: 'ola-1', shortcodes: ['s1', 'viejo1', 'viejo2'], ejemplos: ['s1'], ultimaVez: haceDias(2) })
@@ -117,7 +126,7 @@ describe('pasoOlas', () => {
   it('baja los ejemplos que no están en video_refs, una sola vez, y borra la carpeta local', async () => {
     const { a, db } = armar({ refs: ['s2'] })
     await pasoOlas(a)
-    expect(db.refsExistentes).toHaveBeenCalledWith(['s1', 's2', 's3'])
+    expect(db.refsConVideo).toHaveBeenCalledWith(['s1', 's2', 's3'])
     expect(a.bajarYSubir.mock.calls.map((c) => c[0])).toEqual(['s1', 's3'])
     expect(a.bajarYSubir).toHaveBeenCalledWith('s1', '/tmp-radar/cookies.txt')
     expect(a.borrar).toHaveBeenCalledWith('/tmp-radar/medios-s1')
@@ -175,7 +184,7 @@ describe('pasoOlas', () => {
       x.db.leerOlas.mockImplementation(async (e) => (e.includes('activa') ? [ola({ shortcodes: ['otro'] })] : []))
       x.db.leerClasificados.mockRejectedValue(new Error('supabase'))
     }],
-    ['refsExistentes', (x: ReturnType<typeof armar>) => x.db.refsExistentes.mockRejectedValue(new Error('supabase'))],
+    ['refsConVideo', (x: ReturnType<typeof armar>) => x.db.refsConVideo.mockRejectedValue(new Error('supabase'))],
     ['obtenerCookies', (x: ReturnType<typeof armar>) => x.a.obtenerCookies.mockRejectedValue(new Error('sin sesión'))],
     ['bajarYSubir con freno de Instagram', (x: ReturnType<typeof armar>) => x.a.bajarYSubir.mockRejectedValue(new BloqueoInstagram('desafio', 'challenge'))],
   ])('si %s tira, no se escribe ninguna ola', async (_n, romper) => {
@@ -201,7 +210,7 @@ describe('pasoOlas', () => {
     expect(logs).toContain('OLA existente "Vieja" — 3 cuentas')
     expect(a.bajarYSubir).not.toHaveBeenCalled()
     expect(a.obtenerCookies).not.toHaveBeenCalled()
-    expect(db.refsExistentes).not.toHaveBeenCalled()
+    expect(db.refsConVideo).not.toHaveBeenCalled()
     expect(db.guardarOla).not.toHaveBeenCalled()
     expect(db.terminarOlas).not.toHaveBeenCalled()
     expect(r).toEqual({ guardadas: 0, terminadas: 0 })

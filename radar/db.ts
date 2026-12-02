@@ -462,6 +462,25 @@ export async function refsExistentes(shortcodes: string[], sb: SupabaseClient = 
 }
 
 /**
+ * Shortcodes que ya están en video_refs como referencia del radar CON video guardado: esos
+ * sirven de ejemplo de una ola sin volver a bajarlos. Uno cargado a mano o sin video no.
+ */
+export async function refsConVideo(shortcodes: string[], sb: SupabaseClient = sb0()): Promise<Set<string>> {
+  const out = new Set<string>()
+  for (const lote of lotes([...new Set(shortcodes)])) {
+    const { data, error } = await sb
+      .from('video_refs')
+      .select('ig_shortcode')
+      .in('ig_shortcode', lote)
+      .eq('fuente', 'radar')
+      .not('video_storage_path', 'is', null)
+    falla('no se pudo leer video_refs', error)
+    for (const f of (data ?? []) as Array<{ ig_shortcode: string }>) out.add(f.ig_shortcode)
+  }
+  return out
+}
+
+/**
  * Inserta la referencia, o si el reel ya está, refresca SOLO las métricas.
  * Se hace en dos pasos (select → update/insert) porque el índice único es parcial
  * (`WHERE ig_shortcode IS NOT NULL`) y un upsert genérico pisaría columnas del equipo.
@@ -554,6 +573,8 @@ export async function leerVentana(desde: Date, sb: SupabaseClient = sb0(), limit
     .from('radar_clasificados')
     .select(COLUMNAS_VENTANA)
     .neq('categoria', 'no_sirve')
+    // Sin tema concreto no se puede agrupar: queda afuera de la ventana.
+    .neq('tema_detalle', '')
     .gte('publicado_at', desde.toISOString())
     .order('publicado_at', { ascending: false })
     .limit(limite)

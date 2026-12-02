@@ -35,7 +35,7 @@ node --import tsx radar/cli.ts capturar <usuario> [--reels=N] [--guardar]
 
 `correr` ejecuta en orden: `config → sesion → descubrir → medir → clasificar → mezcla → publicar → olas → limpiar`.
 
-- `medir` incluye la **vía rápida**: hasta 5 cuentas nuevas de Explorar (`VIA_RAPIDA_MAX` en `radar/correr.ts`), las de reel más fuerte primero, se miden el mismo día.
+- `medir` incluye la **vía rápida**: en `descubrir`, Explorar corre PRIMERO (antes de las búsquedas) y aporta hasta 5 de las 15 cuentas nuevas (`VIA_RAPIDA_MAX` y `MAX_CUENTAS_NUEVAS` en `radar/correr.ts`), las de reel más fuerte primero; esas se miden el mismo día. Las búsquedas llenan el resto del cupo.
 - `olas` (`radar/olas/paso.ts`): una sola llamada a la IA (`radar/ia/agrupar.ts`); la decisión la toma el código (`radar/olas/verificar.ts`). Si falla, la corrida queda `parcial` y no se escribe nada a medias.
 - `limpiar`: retención de los videos de ejemplo de olas (30 días después de `terminada`/`oculta`).
 

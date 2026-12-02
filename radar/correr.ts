@@ -110,6 +110,7 @@ export type DbRadar = Pick<
   | 'semanaPublicada'
   | 'ejemplosNoSirve'
   | 'refsExistentes'
+  | 'refsConVideo'
   | 'upsertVideoRef'
   | 'guardarClasificado'
   | 'completarFormato'
@@ -313,10 +314,38 @@ export async function correr(
       nuevas.push(...libres.map((usuario) => ({ usuario, origen })))
       return libres
     }
+    // Vía rápida: Explorar corre PRIMERO (si no, las búsquedas llenan el cupo de cuentas nuevas y
+    // la vía rápida nunca entra). Aporta como mucho VIA_RAPIDA_MAX cuentas, de mayor a menor
+    // vistas; las búsquedas llenan después el resto del cupo.
+    let rapidas: CuentaARevisar[] = []
+    try {
+      const reels = await cliente.explorar(REELS_EXPLORAR)
+      // De explorar solo interesan autores cuyo reel ya juega en la liga de los candidatos.
+      // Ordenadas por vistas: así el cupo favorece a las más fuertes (y una cuenta con varios
+      // reels queda rankeada por el mejor).
+      const fuertes = reels.filter((r) => (r.vistas ?? 0) >= cfg.vistasMin).sort((a, b) => (b.vistas ?? 0) - (a.vistas ?? 0))
+      const libres = await sumarNuevas(fuertes.map((r) => r.cuenta), 'explorar', VIA_RAPIDA_MAX)
+      log(`explorar: ${reels.length} reels (${fuertes.length} con ≥ ${cfg.vistasMin} vistas), ${libres.length} cuentas nuevas`)
+      rapidas = libres.map((usuario) => ({
+        usuario,
+        origen: 'explorar' as const,
+        rubro: 'otro' as const,
+        vecesRevisada: 0,
+        destacados: 0,
+        ultimaRevisionAt: null,
+        creadaAt: null,
+      }))
+      if (rapidas.length) log(`vía rápida: ${rapidas.length} cuentas de Explorar se miden hoy (${rapidas.map((c) => c.usuario).join(', ')})`)
+    } catch (e) {
+      if (e instanceof BloqueoInstagram) throw e
+      anotar(`explorar: ${msg(e)}`)
+      log(`explorar falló: ${msg(e)}`)
+    }
     const terminos = await db.busquedasDeHoy(topeTerminos, !seco)
-    for (const [i, termino] of terminos.entries()) {
+    for (const termino of terminos) {
       if (nuevas.length >= MAX_CUENTAS_NUEVAS) break
-      if (i > 0) await deps.pausaEntreCuentas()
+      // Pausa antes de cada búsqueda: la primera va después de Explorar.
+      await deps.pausaEntreCuentas()
       try {
         const libres = await sumarNuevas(await cliente.buscarCuentas(termino, RESULTADOS_BUSQUEDA), 'busqueda', CUENTAS_POR_TERMINO)
         log(`búsqueda "${termino}": ${libres.length} cuentas nuevas${libres.length ? ` (${libres.join(', ')})` : ''}`)
@@ -324,34 +353,6 @@ export async function correr(
         if (e instanceof BloqueoInstagram) throw e
         anotar(`búsqueda "${termino}": ${msg(e)}`)
         log(`búsqueda "${termino}" falló: ${msg(e)}`)
-      }
-    }
-    // Vía rápida: las cuentas que entraron por Explorar con un reel fuerte, de mayor a menor vistas.
-    let rapidas: CuentaARevisar[] = []
-    if (nuevas.length < MAX_CUENTAS_NUEVAS) {
-      try {
-        await deps.pausaEntreCuentas()
-        const reels = await cliente.explorar(REELS_EXPLORAR)
-        // De explorar solo interesan autores cuyo reel ya juega en la liga de los candidatos.
-        // Ordenadas por vistas: así el cupo de cuentas nuevas favorece a las más fuertes
-        // (y una cuenta con varios reels queda rankeada por el mejor).
-        const fuertes = reels.filter((r) => (r.vistas ?? 0) >= cfg.vistasMin).sort((a, b) => (b.vistas ?? 0) - (a.vistas ?? 0))
-        const libres = await sumarNuevas(fuertes.map((r) => r.cuenta), 'explorar', REELS_EXPLORAR)
-        log(`explorar: ${reels.length} reels (${fuertes.length} con ≥ ${cfg.vistasMin} vistas), ${libres.length} cuentas nuevas`)
-        rapidas = libres.slice(0, VIA_RAPIDA_MAX).map((usuario) => ({
-          usuario,
-          origen: 'explorar' as const,
-          rubro: 'otro' as const,
-          vecesRevisada: 0,
-          destacados: 0,
-          ultimaRevisionAt: null,
-          creadaAt: null,
-        }))
-        if (rapidas.length) log(`vía rápida: ${rapidas.length} cuentas de Explorar se miden hoy (${rapidas.map((c) => c.usuario).join(', ')})`)
-      } catch (e) {
-        if (e instanceof BloqueoInstagram) throw e
-        anotar(`explorar: ${msg(e)}`)
-        log(`explorar falló: ${msg(e)}`)
       }
     }
     if (!seco) {

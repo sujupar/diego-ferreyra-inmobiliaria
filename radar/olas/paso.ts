@@ -6,7 +6,8 @@
 //   tira, no se tocó ninguna ola: la corrida decide qué hacer con el error (queda parcial).
 // - Con menos de `olasMinCuentas` cuentas distintas en la ventana no se llama a la IA, pero las
 //   activas que se apagaron se terminan igual.
-// - Un ejemplo que ya estaba en la ola guardada o que ya está en video_refs no se baja. Uno que
+// - Un ejemplo que ya estaba en la ola guardada o que ya está en video_refs como referencia del
+//   radar con video guardado no se baja. Uno que
 //   falla al bajar se saca de los ejemplos de esa ola y el resto sigue. Un freno de Instagram,
 //   en cambio, corta el paso entero: no se insiste contra Instagram.
 // - En seco: se llama a la IA y se imprime lo que se haría; no se baja ni se escribe nada.
@@ -18,10 +19,12 @@ import type { GrupoIA, OlaGuardada, ReelVentana } from './tipos'
 import { olasATerminar, verificarGrupos, type OlaDecidida } from './verificar'
 
 const DIA_MS = 86_400_000
+/** El tope de leerVentana (LIMITE_VENTANA en db.ts). */
+const TOPE_VENTANA = 200
 
 export type DbOlas = Pick<
   typeof dbReal,
-  'leerVentana' | 'leerClasificados' | 'leerOlas' | 'guardarOla' | 'terminarOlas' | 'refsExistentes'
+  'leerVentana' | 'leerClasificados' | 'leerOlas' | 'guardarOla' | 'terminarOlas' | 'refsConVideo'
 >
 
 export interface ArgsPasoOlas {
@@ -44,6 +47,7 @@ const normalizarCuenta = (c: string) => c.replace(/^@/, '').trim().toLowerCase()
 export async function pasoOlas(a: ArgsPasoOlas): Promise<{ guardadas: number; terminadas: number }> {
   const { db, cfg, log } = a
   const ventana = await db.leerVentana(new Date(a.ahora.getTime() - cfg.olasDias * DIA_MS))
+  if (ventana.length >= TOPE_VENTANA) log(`olas: la ventana llegó al tope de ${TOPE_VENTANA} reels; los más viejos quedan afuera`)
   const activas = await db.leerOlas(['activa'])
   const ocultas = await db.leerOlas(['oculta'])
 
@@ -90,7 +94,7 @@ export async function pasoOlas(a: ArgsPasoOlas): Promise<{ guardadas: number; te
 }
 
 /**
- * Baja (una sola vez) los ejemplos que no están ni en la ola guardada ni en video_refs, y
+ * Baja (una sola vez) los ejemplos que no están ni en la ola guardada ni en video_refs con video, y
  * devuelve las olas con los ejemplos que fallaron quitados. No escribe nada en la base.
  */
 async function bajarEjemplos(a: ArgsPasoOlas, olas: OlaDecidida[], activas: OlaGuardada[]): Promise<OlaDecidida[]> {
@@ -98,7 +102,7 @@ async function bajarEjemplos(a: ArgsPasoOlas, olas: OlaDecidida[], activas: OlaG
   const yaEstaba = (o: OlaDecidida, s: string) => o.id !== null && !!guardados.get(o.id)?.has(s)
 
   const candidatos = [...new Set(olas.flatMap((o) => o.ejemplos.filter((s) => !yaEstaba(o, s))))]
-  const enRefs = candidatos.length ? await a.db.refsExistentes(candidatos) : new Set<string>()
+  const enRefs = candidatos.length ? await a.db.refsConVideo(candidatos) : new Set<string>()
   const aBajar = candidatos.filter((s) => !enRefs.has(s))
 
   const fallados = new Set<string>()

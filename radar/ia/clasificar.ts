@@ -82,7 +82,8 @@ export function parsearClasificacion(texto: string): Clasificacion {
   }
   if (typeof o.razon !== 'string') throw new Error('Falta la razón')
   const detalle = typeof o.tema_detalle === 'string' ? o.tema_detalle.trim().slice(0, 120).trim() : ''
-  if (!detalle) throw new Error('Falta el tema concreto')
+  // Sin tema concreto el reel igual se publica (queda '' y las olas lo dejan afuera): un dato
+  // accesorio no puede frenar la publicación.
   return {
     categoria: o.categoria as Categoria,
     tema: o.tema as TemaCategoria,

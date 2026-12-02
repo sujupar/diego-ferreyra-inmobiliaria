@@ -35,9 +35,10 @@ describe('parsearClasificacion: tema_detalle', () => {
   it('lo devuelve como temaDetalle', () => {
     expect(parsearClasificacion(`${base},"tema_detalle":"suba de sellos en PBA"}`).temaDetalle).toBe('suba de sellos en PBA')
   })
-  it('si falta o viene vacío, falla', () => {
-    expect(() => parsearClasificacion(`${base}}`)).toThrow('Falta el tema concreto')
-    expect(() => parsearClasificacion(`${base},"tema_detalle":"  "}`)).toThrow('Falta el tema concreto')
+  it('si falta o viene vacío, NO falla: queda vacío (no puede frenar la publicación)', () => {
+    expect(parsearClasificacion(`${base}}`).temaDetalle).toBe('')
+    expect(parsearClasificacion(`${base},"tema_detalle":"  "}`).temaDetalle).toBe('')
+    expect(parsearClasificacion(`${base},"tema_detalle":7}`).temaDetalle).toBe('')
   })
   it('recorta a 120 caracteres', () => {
     expect(parsearClasificacion(`${base},"tema_detalle":"${'a'.repeat(200)}"}`).temaDetalle).toHaveLength(120)

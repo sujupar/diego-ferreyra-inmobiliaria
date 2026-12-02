@@ -18,20 +18,21 @@ function admin() {
 const BUCKET = 'video-refs'
 const SHORTCODE_OK = /^[A-Za-z0-9_-]{5,40}$/
 const LOTE = 100
+const TRES_DIAS_MS = 3 * 86_400_000
+const normalizarCuenta = (c: string) => c.replace(/^@/, '').trim().toLowerCase()
 
 interface OlaFila {
   id: string; tipo: 'tema' | 'formato'; titulo: string
   resumen: string | null; preguntas_gente: string | null; adaptacion_diego: string | null
   shortcodes: string[] | null; ejemplos: string[] | null
   cuentas: number | null; primera_vez: string | null; ultima_vez: string | null
-  cuentas_ultimos_3_dias: number | null
 }
 interface ClasifFila {
   ig_shortcode: string; cuenta: string; multiplicador: number | null
   vistas: number | null; publicado_at: string
 }
 
-const COLUMNAS = 'id, tipo, titulo, resumen, preguntas_gente, adaptacion_diego, shortcodes, ejemplos, cuentas, primera_vez, ultima_vez, cuentas_ultimos_3_dias'
+const COLUMNAS = 'id, tipo, titulo, resumen, preguntas_gente, adaptacion_diego, shortcodes, ejemplos, cuentas, primera_vez, ultima_vez'
 
 // GET: olas activas (la más reciente primero) con sus reels y los ejemplos reproducibles.
 export async function GET() {
@@ -66,6 +67,16 @@ export async function GET() {
       for (const x of s ?? []) if (x.path && x.signedUrl) firmas.set(x.path, x.signedUrl)
     }
 
+    // "Creciendo" se calcula al pedir: la columna guardada se congela en la última corrida que
+    // tocó la ola y con los días queda vieja.
+    const desde3 = Date.now() - TRES_DIAS_MS
+    const cuentasRecientes = (o: OlaFila) => new Set(
+      (o.shortcodes ?? [])
+        .map((sc) => porShortcode.get(sc))
+        .filter((c): c is ClasifFila => !!c && Date.parse(c.publicado_at) >= desde3)
+        .map((c) => normalizarCuenta(c.cuenta)),
+    ).size
+
     const olas: OlaVista[] = filas.map((o) => ({
       id: o.id,
       tipo: o.tipo,
@@ -76,7 +87,7 @@ export async function GET() {
       cuentas: o.cuentas ?? 0,
       primera_vez: o.primera_vez ?? '',
       ultima_vez: o.ultima_vez ?? '',
-      cuentas_ultimos_3_dias: o.cuentas_ultimos_3_dias ?? 0,
+      cuentas_ultimos_3_dias: cuentasRecientes(o),
       ejemplos: (o.ejemplos ?? []).map((sc) => {
         const c = porShortcode.get(sc)
         const ok = SHORTCODE_OK.test(sc)

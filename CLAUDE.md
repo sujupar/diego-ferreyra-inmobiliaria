@@ -2811,11 +2811,11 @@ Change archivado en `openspec/changes/archive/2026-11-27-crm-inicio/` (auditorí
 - **Gotchas aprendidos:** (1) `correr-diario.sh` se actualiza a sí mismo con `git merge` mientras bash lo está leyendo → todo va dentro de `main()` y el archivo termina en UNA línea `main "$@"; exit $?`; si después de esa línea hay algo, bash lee bytes del archivo nuevo y ejecuta basura. (2) launchd no hereda el PATH de la terminal: el plist pone uno que incluye `~/.local/bin` (ahí vive `claude`) y Homebrew; un binario nuevo que use el radar hay que sumarlo ahí o llamarlo por ruta absoluta. (3) `git fetch` sin red colgaba la corrida: va con `GIT_TERMINAL_PROMPT=0` y corte por velocidad baja.
 - **Olas (tendencias) y vía rápida (2026-12-01):**
   - **Qué es una ola:** un grupo de reels que se repiten en varias cuentas (un mismo tema o formato). La IA los agrupa en UNA llamada (`radar/ia/agrupar.ts`), pero la **decisión la toma el código** (`radar/olas/verificar.ts`): hacen falta ≥ `olas_min_cuentas` cuentas distintas dentro de `olas_dias`, contadas por `publicado_at`. Una ola de tema exige esa cantidad de cuentas `inmobiliario_ar`. Una ola nueva que comparte más del 50 % de sus reels con una oculta se descarta. Una ola activa pasa a `terminada` cuando su reel más nuevo es más viejo que `olas_dias`, aunque la IA siga citándola.
-  - **Dónde se ve:** la franja "Olas" arriba de `/referencias`, solo cuando hay olas activas. API: `GET /api/radar-olas` y `POST /api/radar-olas/[id]/ocultar`. Una ola oculta **nunca vuelve**.
+  - **Dónde se ve:** la franja "Olas" arriba de `/referencias`, solo cuando hay olas activas. API: `GET /api/radar-olas` y `POST /api/radar-olas/[id]/ocultar`. Una ola oculta **nunca se reactiva**, y una ola nueva que comparte más del 50 % de sus reels con ella se descarta.
   - **Tablas:** `radar_olas` (estado `activa|terminada|oculta`; `shortcodes` y `cuentas` solo crecen; `ejemplos` ≤ 3 videos/fotos bajados al bucket `video-refs` como `radar/<sc>.mp4/.jpg`; `ejemplos_limpios_at` marca la retención ya hecha). `radar_clasificados`: una fila por reel clasificado (upsert), incluye `tema_detalle`; se backfilleó desde `video_refs` con `fuente='radar'`. `radar_vistos` y `marcarVisto` NO cambiaron.
   - **Retención:** 30 días después de `terminada`/`oculta` se borran los videos de ejemplo. Nunca se borra un `.jpg` ni un video referenciado por `video_refs` o por una ola activa.
   - **Paso `olas`:** corre después de `publicar` y antes de `limpiar`. Cualquier falla suya deja la corrida `parcial` —nunca `error` ni `frenada`— y no escribe nada a medias.
-  - **Vía rápida:** hasta `VIA_RAPIDA_MAX` (5) cuentas nuevas de Explorar, las de reel más fuerte primero, se miden el mismo día en vez de esperar la rotación.
+  - **Vía rápida:** Explorar corre PRIMERO en `descubrir` (antes de las búsquedas) y aporta hasta `VIA_RAPIDA_MAX` (5) de las 15 cuentas nuevas (`MAX_CUENTAS_NUEVAS`), las de reel más fuerte primero; esas se miden el mismo día en vez de esperar la rotación. Las búsquedas llenan el resto del cupo. Si Explorar fuera después, las búsquedas llenaban las 15 y la vía rápida no entraba nunca.
   - **Fechas:** SIEMPRE por `publicado_at`, nunca por cuándo el radar lo vio.
   - **Ajustar umbrales** (valores de ejemplo):
     ```sql
@@ -2823,7 +2823,8 @@ Change archivado en `openspec/changes/archive/2026-11-27-crm-inicio/` (auditorí
     UPDATE radar_config SET valor='3'::jsonb WHERE clave='olas_min_cuentas';
     ```
   - **Trampa:** `scripts/apply-radar-referencias-pg.ts` exigía exactamente 9 claves en `radar_config`; hoy hay 11, así que ahora chequea `>= 9`. No volver a un número exacto.
-  - **Migración:** `20261201000001_radar_olas.sql`, aplicada con `scripts/apply-radar-olas-pg.ts` (verifica y aborta si algo no cuadra).
+  - **Migración:** `20261201000001_radar_olas.sql`, se aplica con `scripts/apply-radar-olas-pg.ts` (verifica y aborta si algo no cuadra).
+  - **Gate de deploy:** correr `node --env-file=.env.local --import tsx scripts/apply-radar-olas-pg.ts` y confirmar que da OK ANTES de mergear a `main`. El clon de la Mac hace fast-forward en cada corrida de launchd: sin las claves `olas_dias`/`olas_min_cuentas`, `configDesdeFilas` tira y TODAS las corridas cierran `error` en el paso `config`.
 
 ## CRM — Tablero de tarjetas (PR #110, 2026-11-28)
 

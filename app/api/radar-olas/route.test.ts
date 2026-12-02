@@ -93,6 +93,26 @@ describe('GET /api/radar-olas', () => {
     await GET()
     expect(signed).not.toHaveBeenCalled()
   })
+  it('cuentas_ultimos_3_dias se calcula al pedir, con los reels de la ola (no la columna guardada)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-30T12:00:00Z'))
+    try {
+      olas = [{ ...(olas[0] as object), shortcodes: ['AAAAA1', 'BBBBB2', 'CCCCC3', 'EEEEE5'], cuentas_ultimos_3_dias: 0 }]
+      clasificados = [
+        { ig_shortcode: 'AAAAA1', cuenta: '@Uno', multiplicador: 2, vistas: 1, publicado_at: '2026-11-29T00:00:00Z' },
+        { ig_shortcode: 'BBBBB2', cuenta: 'uno', multiplicador: 3, vistas: 1, publicado_at: '2026-11-30T00:00:00Z' },
+        { ig_shortcode: 'CCCCC3', cuenta: 'dos', multiplicador: 4, vistas: 1, publicado_at: '2026-11-27T12:00:00Z' },
+        // Hace más de 3 días: no cuenta.
+        { ig_shortcode: 'EEEEE5', cuenta: 'tres', multiplicador: 5, vistas: 1, publicado_at: '2026-11-27T11:59:59Z' },
+        // No es de la ola: no cuenta aunque sea reciente.
+        { ig_shortcode: 'DDDDD4', cuenta: 'cuatro', multiplicador: 1, vistas: 1, publicado_at: '2026-11-30T00:00:00Z' },
+      ]
+      const d = await (await GET()).json()
+      expect(d.olas[0].cuentas_ultimos_3_dias).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it('500 con {error} si falla la base', async () => {
     errorOlas = { message: 'boom' }
     vi.spyOn(console, 'error').mockImplementation(() => {})

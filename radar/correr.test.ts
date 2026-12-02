@@ -93,6 +93,7 @@ function armar(o: {
     semanaPublicada: vi.fn<DbRadar['semanaPublicada']>(async () => ({ inmobiliarias: 0, otras: 0 })),
     ejemplosNoSirve: vi.fn<DbRadar['ejemplosNoSirve']>(async () => [] as string[]),
     refsExistentes: vi.fn<DbRadar['refsExistentes']>(async () => new Set(o.existentes ?? [])),
+    refsConVideo: vi.fn<DbRadar['refsConVideo']>(async () => new Set<string>()),
     upsertVideoRef: vi.fn<DbRadar['upsertVideoRef']>(async () => 'insertada'),
     guardarClasificado: vi.fn<DbRadar['guardarClasificado']>(async () => undefined),
     completarFormato: vi.fn<DbRadar['completarFormato']>(async () => undefined),
@@ -377,7 +378,7 @@ describe('correr', () => {
     expect(db.cuentasParaRevisar).toHaveBeenCalledWith(CFG.topeCuentas)
   })
 
-  it(`registra como mucho ${MAX_CUENTAS_NUEVAS} cuentas nuevas por corrida (búsquedas + explorar)`, async () => {
+  it(`registra como mucho ${MAX_CUENTAS_NUEVAS} cuentas nuevas por corrida (explorar + búsquedas)`, async () => {
     const { deps, db, cliente } = armar()
     db.busquedasDeHoy.mockResolvedValue(['t1', 't2', 't3', 't4', 't5', 't6'])
     let n = 0
@@ -386,9 +387,34 @@ describe('correr', () => {
     await correr(OPTS, deps)
     const registradas = db.registrarCuentas.mock.calls.flatMap((c) => c[0])
     expect(registradas).toHaveLength(MAX_CUENTAS_NUEVAS)
-    expect(cliente.buscarCuentas).toHaveBeenCalledTimes(3) // 5 + 5 + 5: corta ahí
-    expect(cliente.explorar).not.toHaveBeenCalled()
-    expect(db.registrarCuentas).not.toHaveBeenCalledWith(expect.anything(), 'explorar')
+    // Explorar va primero y se queda con 1; las búsquedas llenan las 14 restantes (5 + 5 + 4).
+    expect(db.registrarCuentas).toHaveBeenCalledWith(['expl'], 'explorar')
+    expect(cliente.buscarCuentas).toHaveBeenCalledTimes(3)
+  })
+
+  it('vía rápida: Explorar corre ANTES que las búsquedas y se mide aunque las búsquedas solas llenen el cupo', async () => {
+    const { deps, db, cliente } = armar({ cuentas: [cuenta('ana'), cuenta('beto')] })
+    db.busquedasDeHoy.mockResolvedValue(['t1', 't2', 't3', 't4', 't5', 't6'])
+    let n = 0
+    cliente.buscarCuentas.mockImplementation(async () => Array.from({ length: 15 }, () => `u${n++}`))
+    const reel = (c: string, vistas: number): ReelCrudo => ({ ...reelsDe(c, [])[0], cuenta: c, vistas })
+    cliente.explorar.mockResolvedValue([reel('ygriega', 40000), reel('zeta', 90000)])
+    await correr(OPTS, deps)
+    expect(cliente.explorar.mock.invocationCallOrder[0]).toBeLessThan(cliente.buscarCuentas.mock.invocationCallOrder[0])
+    expect(db.registrarCuentas).toHaveBeenCalledWith(['zeta', 'ygriega'], 'explorar')
+    const registradas = db.registrarCuentas.mock.calls.flatMap((c) => c[0])
+    expect(registradas).toHaveLength(MAX_CUENTAS_NUEVAS)
+    expect(db.cuentasParaRevisar).toHaveBeenCalledWith(CFG.topeCuentas - 2)
+    expect(cliente.perfil.mock.calls.slice(0, 2).map((c) => c[0])).toEqual(['zeta', 'ygriega'])
+  })
+
+  it(`vía rápida: Explorar aporta como mucho ${VIA_RAPIDA_MAX} cuentas nuevas (las más fuertes)`, async () => {
+    const { deps, db, cliente } = armar()
+    const reel = (c: string, vistas: number): ReelCrudo => ({ ...reelsDe(c, [])[0], cuenta: c, vistas })
+    cliente.explorar.mockResolvedValue(Array.from({ length: 8 }, (_, i) => reel(`e${i}`, 30000 + i * 1000)))
+    await correr(OPTS, deps)
+    expect(db.registrarCuentas).toHaveBeenCalledWith(['e7', 'e6', 'e5', 'e4', 'e3'], 'explorar')
+    expect(db.cuentasParaRevisar).toHaveBeenCalledWith(CFG.topeCuentas - VIA_RAPIDA_MAX)
   })
 
   it('una cuenta descubierta clasificada como inmobiliaria pasa a rubro inmobiliario', async () => {
