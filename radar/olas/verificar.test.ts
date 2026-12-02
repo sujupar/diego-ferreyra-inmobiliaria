@@ -50,7 +50,10 @@ describe('verificarGrupos — números', () => {
     })
     expect(olas.map((o) => o.titulo)).toEqual(['A'])
     expect(olas[0].shortcodes).toEqual(['s1', 's2', 's3'])
-    expect(descartes.some((d) => d.includes('B'))).toBe(true)
+    expect(descartes).toEqual([
+      'Grupo "B": 1 reels ya estaban en otro grupo (o repetidos) y se sacaron.',
+      'Grupo "B" descartado: tiene 2 cuentas distintas en los últimos 7 días y hacen falta 3.',
+    ])
   })
   it('dedupe dentro de un mismo grupo', () => {
     const v = argentinos(3)
@@ -194,6 +197,40 @@ describe('verificarGrupos — ola existente', () => {
   })
 })
 
+describe('verificarGrupos — ajustes de la revisión', () => {
+  it('a una existente no se le suman reels nuevos más viejos que `dias`', () => {
+    const v = [reel({ shortcode: 'n1', cuenta: 'c1', publicadoAt: haceDias(8) }), reel({ shortcode: 'n2', cuenta: 'c2', publicadoAt: haceDias(2) })]
+    const activa = ola({ id: 'ACT', shortcodes: ['v1'], cuentas: 1, ultimaVez: haceDias(9) })
+    const { olas } = correr({ grupos: [grupo({ olaId: 'ACT', reels: [1, 2] })], ventana: v, activas: [activa] })
+    expect(olas[0].shortcodes).toEqual(['v1', 'n2'])
+  })
+  it('la unión de una existente usa los reels del propio grupo aunque no estén en porCodigo', () => {
+    const v = [reel({ shortcode: 'n1', cuenta: 'c1', publicadoAt: haceDias(1), multiplicador: 5 })]
+    const activa = ola({ id: 'ACT', shortcodes: ['v1'], cuentas: 0, ultimaVez: haceDias(5), ejemplos: ['v1'] })
+    const { olas } = correr({ grupos: [grupo({ olaId: 'ACT', reels: [1] })], ventana: v, activas: [activa], porCodigo: new Map() })
+    expect(olas[0]).toMatchObject({ ultimaVez: haceDias(1), ejemplos: ['n1'], cuentas: 1, cuentasUltimos3Dias: 1 })
+  })
+  it('"Ana", "@ana" y "ana " son una sola cuenta → no llega al mínimo', () => {
+    const v = [reel({ shortcode: 'a1', cuenta: 'Ana' }), reel({ shortcode: 'a2', cuenta: '@ana' }), reel({ shortcode: 'a3', cuenta: 'ana ' })]
+    const { olas } = correr({ grupos: [grupo({ reels: [1, 2, 3] })], ventana: v })
+    expect(olas).toHaveLength(0)
+  })
+  it('un reel de exactamente `dias` cuenta para el mínimo', () => {
+    const v = [...argentinos(2), reel({ shortcode: 'borde', cuenta: 'c9', publicadoAt: haceDias(7) })]
+    const { olas } = correr({ grupos: [grupo({ reels: [1, 2, 3] })], ventana: v })
+    expect(olas).toHaveLength(1)
+  })
+  it('un reel de exactamente 3 días cuenta para cuentasUltimos3Dias', () => {
+    const v = [
+      reel({ shortcode: 's1', cuenta: 'c1', publicadoAt: haceDias(3) }),
+      reel({ shortcode: 's2', cuenta: 'c2', publicadoAt: haceDias(5) }),
+      reel({ shortcode: 's3', cuenta: 'c3', publicadoAt: haceDias(5) }),
+    ]
+    const { olas } = correr({ grupos: [grupo({ reels: [1, 2, 3] })], ventana: v })
+    expect(olas[0].cuentasUltimos3Dias).toBe(1)
+  })
+})
+
 describe('verificarGrupos — ocultas', () => {
   it('una nueva que comparte más del 50 % con una oculta se descarta', () => {
     const v = argentinos(3)
@@ -283,12 +320,39 @@ describe('elegirEjemplos', () => {
 })
 
 describe('olasATerminar', () => {
-  it('termina una activa no tocada con ultimaVez de más de `dias`; no una tocada ni una reciente', () => {
-    const activas = [
-      ola({ id: 'vieja', ultimaVez: haceDias(8) }),
-      ola({ id: 'tocada', ultimaVez: haceDias(8) }),
-      ola({ id: 'reciente', ultimaVez: haceDias(6) }),
-    ]
-    expect(olasATerminar(activas, new Set(['tocada']), AHORA, 7)).toEqual(['vieja'])
+  const decidida = (id: string, ultimaVez: string) => ({
+    id, tipo: 'tema' as const, titulo: 't', resumen: 'r', preguntasGente: 'p', adaptacionDiego: 'a',
+    shortcodes: [], ejemplos: [], cuentas: 3, primeraVez: ultimaVez, ultimaVez, cuentasUltimos3Dias: 0,
+  })
+  it('termina una activa no decidida con ultimaVez de más de `dias`; no una reciente', () => {
+    const activas = [ola({ id: 'vieja', ultimaVez: haceDias(8) }), ola({ id: 'reciente', ultimaVez: haceDias(6) })]
+    expect(olasATerminar(activas, [], AHORA, 7)).toEqual(['vieja'])
+  })
+  it('usa la ultimaVez decidida en esta corrida: un reel fresco la salva', () => {
+    const activas = [ola({ id: 'ACT', ultimaVez: haceDias(8) })]
+    expect(olasATerminar(activas, [decidida('ACT', haceDias(1))], AHORA, 7)).toEqual([])
+  })
+  it('una ultimaVez exactamente de `dias` NO se termina', () => {
+    expect(olasATerminar([ola({ id: 'borde', ultimaVez: haceDias(7) })], [], AHORA, 7)).toEqual([])
+  })
+  it('una ola que la IA sigue citando solo con reels viejos o inválidos se termina', () => {
+    const viejo = reel({ shortcode: 'v1', cuenta: 'c1', publicadoAt: haceDias(9) })
+    const nuevoViejo = reel({ shortcode: 'n1', cuenta: 'c2', publicadoAt: haceDias(8) })
+    const activa = ola({ id: 'ACT', shortcodes: ['v1'], ultimaVez: haceDias(9) })
+    const { olas } = verificarGrupos({
+      grupos: [grupo({ olaId: 'ACT', reels: [1, 99] })], ventana: [nuevoViejo],
+      porCodigo: new Map([['v1', viejo]]), activas: [activa], ocultas: [],
+      minCuentas: 3, dias: 7, ahora: AHORA,
+    })
+    expect(olas).toHaveLength(1)
+    expect(olasATerminar([activa], olas, AHORA, 7)).toEqual(['ACT'])
+  })
+  it('una ola citada con un reel fresco no se termina', () => {
+    const activa = ola({ id: 'ACT', shortcodes: [], ultimaVez: haceDias(9) })
+    const { olas } = verificarGrupos({
+      grupos: [grupo({ olaId: 'ACT', reels: [1] })], ventana: [reel({ shortcode: 'n1', publicadoAt: haceDias(1) })],
+      porCodigo: new Map(), activas: [activa], ocultas: [], minCuentas: 3, dias: 7, ahora: AHORA,
+    })
+    expect(olasATerminar([activa], olas, AHORA, 7)).toEqual([])
   })
 })

@@ -24,7 +24,9 @@ export interface OlaDecidida {
 }
 
 const ms = (iso: string) => new Date(iso).getTime()
-const cuentasDistintas = (reels: ReelVentana[]) => new Set(reels.map((r) => r.cuenta)).size
+/** "@Ana", "ana " y "Ana" son la misma cuenta. */
+const normalizarCuenta = (c: string) => c.replace(/^@/, '').trim().toLowerCase()
+const cuentasDistintas = (reels: ReelVentana[]) => new Set(reels.map((r) => normalizarCuenta(r.cuenta))).size
 
 /** Los n de mayor multiplicador, uno por cuenta; los sin medición (null) van últimos. */
 export function elegirEjemplos(reels: ReelVentana[], n = MAX_EJEMPLOS): string[] {
@@ -40,11 +42,16 @@ export function elegirEjemplos(reels: ReelVentana[], n = MAX_EJEMPLOS): string[]
   return elegidos
 }
 
-/** Ids de las activas que no se tocaron en esta corrida y cuyo reel más nuevo tiene más de `dias`. */
-export function olasATerminar(activas: OlaGuardada[], tocadas: Set<string>, ahora: Date, dias: number): string[] {
+/**
+ * Ids de las activas cuyo reel más nuevo tiene más de `dias`. Si la ola se decidió en esta
+ * corrida manda su `ultimaVez` recién calculada; si no, la guardada. Que la IA siga citando
+ * una ola NO la salva: solo un reel fresco la mantiene viva.
+ */
+export function olasATerminar(activas: OlaGuardada[], decididas: OlaDecidida[], ahora: Date, dias: number): string[] {
   const corte = ahora.getTime() - dias * DIA_MS
+  const decididaPorId = new Map(decididas.filter((d) => d.id !== null).map((d) => [d.id as string, d]))
   return activas
-    .filter((o) => o.estado === 'activa' && !tocadas.has(o.id) && ms(o.ultimaVez) < corte)
+    .filter((o) => o.estado === 'activa' && ms(decididaPorId.get(o.id)?.ultimaVez ?? o.ultimaVez) < corte)
     .map((o) => o.id)
 }
 
@@ -110,9 +117,14 @@ export function verificarGrupos(a: {
     })
 
     if (existente) {
-      // 4a. Existente: se acumula, no se exige mínimo y nada se encoge.
-      const shortcodes = [...new Set([...existente.shortcodes, ...propios.map((r) => r.shortcode)])]
-      const conocidos = shortcodes.map((s) => a.porCodigo.get(s)).filter((r): r is ReelVentana => !!r)
+      // 4a. Existente: se acumula, no se exige mínimo y nada se encoge. Un reel nuevo más
+      // viejo que la ventana no se suma: estiraría una ola que ya se apagó.
+      const nuevos = propios.filter((r) => ms(r.publicadoAt) >= corteVentana)
+      const shortcodes = [...new Set([...existente.shortcodes, ...nuevos.map((r) => r.shortcode)])]
+      const delGrupo = new Map(nuevos.map((r) => [r.shortcode, r]))
+      const conocidos = shortcodes
+        .map((s) => delGrupo.get(s) ?? a.porCodigo.get(s))
+        .filter((r): r is ReelVentana => !!r)
       const fechas = conocidos.map((r) => r.publicadoAt)
       const ultimaVez = [...fechas, existente.ultimaVez].reduce((x, y) => (ms(y) > ms(x) ? y : x))
       const primeraVez = fechas.length ? fechas.reduce((x, y) => (ms(y) < ms(x) ? y : x)) : existente.ultimaVez
