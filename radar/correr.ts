@@ -41,6 +41,8 @@ export const CUENTAS_POR_TERMINO = 5
  * ~45–60 por día contra 25 revisadas: la cola crecía sin fin y nunca se vaciaba.
  */
 export const MAX_CUENTAS_NUEVAS = 15
+/** Cuentas fuertes de Explorar que se miden primero, el mismo día que se descubren. */
+export const VIA_RAPIDA_MAX = 5
 /** Cuántos resultados se piden a la búsqueda para quedarse con 5 que no conozcamos. */
 const RESULTADOS_BUSQUEDA = 15
 const REELS_EXPLORAR = 30
@@ -55,6 +57,22 @@ export const UMBRAL_FALLAS_IA = 3
 export const MENSAJE_IA = 'Claude no respondió: ¿se agotó el límite del plan o se cerró la sesión de `claude`?'
 /** run_id de mentira para la corrida en seco (nunca se escribe). */
 const RUN_SECO = '00000000-0000-0000-0000-000000000000'
+
+/**
+ * La lista de cuentas a medir hoy: primero las de la vía rápida (a lo sumo VIA_RAPIDA_MAX),
+ * después las de la base que no estén repetidas (por usuario), todo cortado en `tope`.
+ */
+export function listaDelDia(rapidas: CuentaARevisar[], base: CuentaARevisar[], tope: number): CuentaARevisar[] {
+  const lista = rapidas.slice(0, VIA_RAPIDA_MAX).slice(0, Math.max(0, tope))
+  const vistas = new Set(lista.map((c) => c.usuario))
+  for (const c of base) {
+    if (lista.length >= tope) break
+    if (vistas.has(c.usuario)) continue
+    vistas.add(c.usuario)
+    lista.push(c)
+  }
+  return lista
+}
 
 // ---------- dependencias (inyectables para las pruebas) ----------
 
@@ -280,14 +298,28 @@ export async function correr(
         log(`búsqueda "${termino}" falló: ${msg(e)}`)
       }
     }
+    // Vía rápida: las cuentas que entraron por Explorar con un reel fuerte, de mayor a menor vistas.
+    let rapidas: CuentaARevisar[] = []
     if (nuevas.length < MAX_CUENTAS_NUEVAS) {
       try {
         await deps.pausaEntreCuentas()
         const reels = await cliente.explorar(REELS_EXPLORAR)
         // De explorar solo interesan autores cuyo reel ya juega en la liga de los candidatos.
-        const fuertes = reels.filter((r) => (r.vistas ?? 0) >= cfg.vistasMin)
+        // Ordenadas por vistas: así el cupo de cuentas nuevas favorece a las más fuertes
+        // (y una cuenta con varios reels queda rankeada por el mejor).
+        const fuertes = reels.filter((r) => (r.vistas ?? 0) >= cfg.vistasMin).sort((a, b) => (b.vistas ?? 0) - (a.vistas ?? 0))
         const libres = await sumarNuevas(fuertes.map((r) => r.cuenta), 'explorar', REELS_EXPLORAR)
         log(`explorar: ${reels.length} reels (${fuertes.length} con ≥ ${cfg.vistasMin} vistas), ${libres.length} cuentas nuevas`)
+        rapidas = libres.slice(0, VIA_RAPIDA_MAX).map((usuario) => ({
+          usuario,
+          origen: 'explorar' as const,
+          rubro: 'otro' as const,
+          vecesRevisada: 0,
+          destacados: 0,
+          ultimaRevisionAt: null,
+          creadaAt: null,
+        }))
+        if (rapidas.length) log(`vía rápida: ${rapidas.length} cuentas de Explorar se miden hoy (${rapidas.map((c) => c.usuario).join(', ')})`)
       } catch (e) {
         if (e instanceof BloqueoInstagram) throw e
         anotar(`explorar: ${msg(e)}`)
@@ -303,7 +335,7 @@ export async function correr(
 
     // ---- medir ----
     paso = 'medir'
-    let cuentas = (await db.cuentasParaRevisar(topeCuentas)).slice(0, topeCuentas)
+    let cuentas = listaDelDia(rapidas, await db.cuentasParaRevisar(Math.max(0, topeCuentas - rapidas.length)), topeCuentas)
     if (seco) {
       // En seco las descubiertas no se registraron: se suman a mano, detrás de las de la base.
       const enLista = new Set(cuentas.map((c) => c.usuario))

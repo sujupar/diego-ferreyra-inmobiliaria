@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { CuentaARevisar } from './db'
-import { candadoArchivo, correr, estadoTrasRevision, MAX_CLASIFICACIONES, MAX_CUENTAS_NUEVAS, MENSAJE_IA, MENSAJE_SESION, UMBRAL_FALLAS_IA, type ClienteIG, type DbRadar, type Deps } from './correr'
+import { candadoArchivo, correr, estadoTrasRevision, listaDelDia, VIA_RAPIDA_MAX, MAX_CLASIFICACIONES, MAX_CUENTAS_NUEVAS, MENSAJE_IA, MENSAJE_SESION, UMBRAL_FALLAS_IA, type ClienteIG, type DbRadar, type Deps } from './correr'
 import { BloqueoInstagram, ErrorHttpInstagram } from './instagram/bloqueo'
 import type { Analisis, Clasificacion, ConfigRadar, CuentaPerfil, ReelCrudo } from './tipos'
 
@@ -351,6 +351,24 @@ describe('correr', () => {
     expect(db.registrarCuentas).toHaveBeenCalledWith(['expl'], 'explorar')
   })
 
+  it('vía rápida: las cuentas fuertes de Explorar se miden primero, por vistas, y se reserva su lugar', async () => {
+    const { deps, db, cliente } = armar({ cuentas: [cuenta('ana'), cuenta('beto')] })
+    const reel = (c: string, vistas: number): ReelCrudo => ({ ...reelsDe(c, [])[0], cuenta: c, vistas })
+    cliente.explorar.mockResolvedValue([reel('debil', 5000), reel('ygriega', 40000), reel('zeta', 90000)])
+    await correr(OPTS, deps)
+    expect(db.cuentasParaRevisar).toHaveBeenCalledWith(CFG.topeCuentas - 2)
+    const medidas = cliente.perfil.mock.calls.map((c) => c[0])
+    expect(medidas.slice(0, 4)).toEqual(['zeta', 'ygriega', 'ana', 'beto'])
+    expect(medidas).not.toContain('debil')
+  })
+
+  it('vía rápida: si Explorar tira, la lista se pide con el tope entero', async () => {
+    const { deps, db, cliente } = armar()
+    cliente.explorar.mockRejectedValue(new Error('boom'))
+    await correr(OPTS, deps)
+    expect(db.cuentasParaRevisar).toHaveBeenCalledWith(CFG.topeCuentas)
+  })
+
   it(`registra como mucho ${MAX_CUENTAS_NUEVAS} cuentas nuevas por corrida (búsquedas + explorar)`, async () => {
     const { deps, db, cliente } = armar()
     db.busquedasDeHoy.mockResolvedValue(['t1', 't2', 't3', 't4', 't5', 't6'])
@@ -527,5 +545,24 @@ describe('candadoArchivo', () => {
     writeFileSync(ruta, '999999') // pid que no existe
     expect(c.tomar()).toBe(true)
     expect(readFileSync(ruta, 'utf8')).toBe(String(process.pid))
+  })
+})
+
+describe('listaDelDia', () => {
+  const c = (u: string) => cuenta(u, { origen: 'explorar', rubro: 'otro' })
+  it('pone adelante a lo sumo VIA_RAPIDA_MAX rápidas y sigue con la base', () => {
+    const rapidas = Array.from({ length: 7 }, (_, i) => c(`r${i}`))
+    const base = [cuenta('s1'), cuenta('s2')]
+    const l = listaDelDia(rapidas, base, 25).map((x) => x.usuario)
+    expect(VIA_RAPIDA_MAX).toBe(5)
+    expect(l).toEqual(['r0', 'r1', 'r2', 'r3', 'r4', 's1', 's2'])
+  })
+  it('no duplica las que ya vienen en la base', () => {
+    const l = listaDelDia([c('r0'), c('r1')], [cuenta('r1'), cuenta('s1')], 25).map((x) => x.usuario)
+    expect(l).toEqual(['r0', 'r1', 's1'])
+  })
+  it('nunca pasa del tope', () => {
+    const rapidas = Array.from({ length: 5 }, (_, i) => c(`r${i}`))
+    expect(listaDelDia(rapidas, [cuenta('s1')], 3)).toHaveLength(3)
   })
 })
