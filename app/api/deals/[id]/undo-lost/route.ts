@@ -3,6 +3,7 @@ import { requireAuth } from '@/lib/auth/require-role'
 import { hasPermission } from '@/lib/auth/roles'
 import { puedeCerrarProceso } from '@/lib/crm/deal-activo'
 import { MENSAJE_NO_SE_PUEDE_DESHACER, puedeDeshacerPerdido } from '@/lib/crm/deshacer-perdido'
+import { descartadoDesdeLimpieza } from '@/lib/supabase/limpieza'
 import { esUuid } from '@/lib/crm/id-valido'
 import {
   deshacerPerdido,
@@ -36,6 +37,10 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     // `pipeline.advance` pero no cierra ni deshace nada. Ajeno = inexistente.
     if (!proceso || !puedeCerrarProceso({ id: user.id, role, puedeAvanzar: true }, proceso)) {
       return NextResponse.json(NO_ENCONTRADO, { status: 404 })
+    }
+    // Deshacerlo acá dejaría sus tareas cerradas y la copia de sus datos: se deshace la tanda.
+    if (proceso.stage === 'lost' && (await descartadoDesdeLimpieza(id))) {
+      return NextResponse.json({ error: 'Se descartó desde Limpieza: se deshace desde ahí (CRM → Limpieza).' }, { status: 409 })
     }
     const decision = puedeDeshacerPerdido(proceso, await ultimoCambioDeEtapa(id), new Date())
     if (!decision.ok) return NextResponse.json({ error: decision.motivo }, { status: 409 })

@@ -19,7 +19,7 @@ CREATE INDEX IF NOT EXISTS idx_crm_limpieza_destino ON public.crm_limpieza (dest
 ALTER TABLE public.crm_limpieza ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.crm_limpieza FROM anon, authenticated;
 
--- p_items: [{id, etapa, cambio, destino}]. `etapa` y `cambio` (stage_changed_at) son los que
+-- p_items: [{id, etapa, cambio, dia, destino, destino_etapa}]. `etapa`, `cambio` (stage_changed_at) y `dia` son los que
 -- vio el servidor: si el proceso ya no está así, se omite.
 CREATE OR REPLACE FUNCTION public.crm_limpieza_aplicar(
   p_lote uuid, p_accion text, p_items jsonb, p_autor uuid, p_motivo text, p_asesor uuid, p_tarea boolean
@@ -34,13 +34,15 @@ BEGIN
   FOR it IN SELECT value FROM jsonb_array_elements(p_items) ORDER BY value->>'id' LOOP
     SELECT * INTO d FROM deals WHERE id = (it->>'id')::uuid FOR UPDATE;
     CONTINUE WHEN NOT FOUND OR d.stage <> it->>'etapa'
-      OR d.stage_changed_at IS DISTINCT FROM (it->>'cambio')::timestamptz;
+      OR d.stage_changed_at IS DISTINCT FROM (it->>'cambio')::timestamptz
+      OR d.scheduled_date IS DISTINCT FROM (it->>'dia')::date;
     v_antes := '{}'::jsonb;
 
     IF p_accion IN ('descartar','copia') THEN
       IF p_accion = 'copia' THEN
         SELECT * INTO t FROM deals WHERE id = (it->>'destino')::uuid AND id <> d.id FOR UPDATE;
-        CONTINUE WHEN NOT FOUND;
+        -- El que queda tiene que seguir donde se lo vio: si se cerró en el medio, la persona quedaría sin proceso.
+        CONTINUE WHEN NOT FOUND OR t.stage IS DISTINCT FROM it->>'destino_etapa';
       END IF;
       -- Antes de mover la etapa: si no, el trigger de las tareas de entrada las "completa".
       WITH c AS (
@@ -87,7 +89,7 @@ BEGIN
           p_asesor, d.id, d.contact_id, 'call', (now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date + 1, true, p_autor)
         RETURNING id INTO v_tarea;
       END IF;
-      v_antes := jsonb_build_object('asesor', p_asesor, 'tarea', v_tarea);
+      v_antes := jsonb_build_object('asesor', p_asesor, 'tarea', v_tarea, 'stage_changed_at', d.stage_changed_at, 'dia', d.scheduled_date);
     ELSIF p_accion NOT IN ('revisado','no_copia') THEN
       RAISE EXCEPTION 'acción desconocida: %', p_accion;
     END IF;
@@ -140,7 +142,10 @@ BEGIN
         END IF;
       END IF;
     ELSIF l.accion = 'asignar' THEN
-      CONTINUE WHEN d.assigned_to IS DISTINCT FROM (l.antes->>'asesor')::uuid;
+      CONTINUE WHEN d.assigned_to IS DISTINCT FROM (l.antes->>'asesor')::uuid
+        OR d.stage_changed_at IS DISTINCT FROM (l.antes->>'stage_changed_at')::timestamptz
+        OR d.scheduled_date IS DISTINCT FROM (l.antes->>'dia')::date
+        OR EXISTS (SELECT 1 FROM tasks WHERE id = (l.antes->>'tarea')::uuid AND status <> 'pending');
       UPDATE deals SET assigned_to = NULL, updated_at = now() WHERE id = d.id;
       UPDATE tasks SET status = 'dismissed', completed_at = now(), completed_by = p_autor
        WHERE id = (l.antes->>'tarea')::uuid AND status = 'pending';

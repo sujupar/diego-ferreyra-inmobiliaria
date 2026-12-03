@@ -9,11 +9,11 @@ días, separados en "Vinieron de GHL", "Copias" y "Frenados de verdad".
 - **THEN** no ve ningún dato, la red responde 403 y no cambia nada
 
 #### Scenario: Con algo a futuro
-- **WHEN** el proceso tiene una tasación o una tarea pendiente a futuro
+- **WHEN** el proceso tiene una tasación o una tarea pendiente a futuro, o la persona tiene una tarea a futuro, una nota o un WhatsApp recibido en los últimos 30 días
 - **THEN** no aparece
 
 ### Requirement: Nada dudoso se elige en bloque
-"Elegir todos" MUST NOT incluir un importado con tasación hecha ni una copia con otra dirección.
+"Elegir todos" MUST NOT incluir un importado con tasación hecha o contactos registrados, ni una copia con otra dirección o cuyo otro proceso está descartado.
 
 #### Scenario: Importado con tasación
 - **WHEN** se tocan "Elegir" todos en "Vinieron de GHL"

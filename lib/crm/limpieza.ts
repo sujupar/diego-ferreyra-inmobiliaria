@@ -54,15 +54,20 @@ export interface FilaLimpieza {
   /** No se elige en bloque (D3). */
   dudoso: string | null
   /** Solo copias: el proceso que queda. */
-  destino: { id: string; etapa: EtapaCRM; direccion: string; asesor: string | null; masAvanzado: boolean } | null
+  destino: { id: string; stage: string; etapa: EtapaCRM; direccion: string; asesor: string | null; masAvanzado: boolean } | null
   /** Para que el servidor compruebe que no cambió; no se muestra. */
   stage: string
   cambio: string | null
+  dia: string | null
 }
 
 export interface Insumos {
   ultimos: ReadonlyMap<string, string> // contacto → último contacto
+  /** Contactos con una llamada o WhatsApp registrado. Una visita no cuenta: la importación de GHL las trajo con fecha propia. */
+  llamados: ReadonlySet<string>
   conTareaFutura: ReadonlySet<string>
+  /** Claves de persona (`c:` contacto, `t:` teléfono) con tarea a futuro, nota o WhatsApp recibido en los últimos 30 días. */
+  personasActivas: ReadonlySet<string>
   revisados: ReadonlySet<string>
   noCopias: ReadonlySet<string>
   nombres: ReadonlyMap<string, string>
@@ -104,7 +109,11 @@ export function clasificar(procesos: readonly ProcesoLimpieza[], i: Insumos, aho
     if (CERRADAS_O_FUERA.includes(p.stage) || (p.tags ?? []).includes('colega')) continue
     if (i.revisados.has(p.id) || i.conTareaFutura.has(p.id)) continue
     if (p.scheduled_date && p.scheduled_date >= hoy) continue
-    const ultimo = p.contact_id ? i.ultimos.get(p.contact_id) ?? null : null
+    const claves = clavesDe(p)
+    if (claves.some((k) => i.personasActivas.has(k))) continue
+    // El último contacto de la PERSONA: puede estar cargado en un contacto repetido.
+    const contactos = new Set(claves.flatMap((k) => porClave.get(k) ?? []).map((o) => o.contact_id))
+    const ultimo = [...contactos].map((c) => (c ? i.ultimos.get(c) : undefined)).filter((x): x is string => !!x).sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null
     const tasacion = p.scheduled_date ? instanteDesdeAR(p.scheduled_date, '12:00').toISOString() : null
     const movimiento = Math.max(...[p.created_at, p.stage_changed_at, ultimo, tasacion].map((x) => (x ? Date.parse(x) : 0)).filter((n) => !Number.isNaN(n)))
     const dias = diasDeCalendarioEntre(new Date(movimiento), ahora)
@@ -113,8 +122,8 @@ export function clasificar(procesos: readonly ProcesoLimpieza[], i: Insumos, aho
     const destino = p.stage === 'request' && !i.noCopias.has(p.id) ? elegirDestino(p, porClave) : null
     const grupo: Grupo = destino ? 'copia' : p.ghl_opportunity_id || (p.origin === 'historico' && p.created_at < '2026-06-01') ? 'ghl' : 'frenado'
     const dudoso = destino
-      ? otraDireccion(p, destino) ? 'Puede ser otra propiedad: mirar' : null
-      : grupo === 'ghl' && p.appraisal_id ? 'Tiene una tasación hecha: mirar antes' : null
+      ? otraDireccion(p, destino) ? 'Puede ser otra propiedad: mirar' : destino.stage === 'lost' ? 'El otro proceso está descartado: mirar' : null
+      : grupo === 'ghl' && p.appraisal_id ? 'Tiene una tasación hecha: mirar antes' : grupo === 'ghl' && [...contactos].some((c) => c && i.llamados.has(c)) ? 'Tiene contactos registrados: mirar antes' : null
     filas.push({
       id: p.id,
       contactoId: p.contact_id,
@@ -129,6 +138,7 @@ export function clasificar(procesos: readonly ProcesoLimpieza[], i: Insumos, aho
       dudoso,
       destino: destino && {
         id: destino.id,
+        stage: destino.stage,
         etapa: etapaCRM(destino),
         direccion: direccionReal(destino.property_address ?? '') || (destino.neighborhood ?? ''),
         asesor: destino.assigned_to ? i.nombres.get(destino.assigned_to) ?? null : null,
@@ -136,6 +146,7 @@ export function clasificar(procesos: readonly ProcesoLimpieza[], i: Insumos, aho
       },
       stage: p.stage,
       cambio: p.stage_changed_at,
+      dia: p.scheduled_date,
     })
   }
   return filas.sort((a, b) => b.dias - a.dias || a.id.localeCompare(b.id))

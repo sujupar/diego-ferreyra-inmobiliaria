@@ -147,9 +147,10 @@ export function traducirParametrosViejos(params: URLSearchParams): URLSearchPara
 
 const MAX_VOLVER = 2000
 // Solo estos caminos: la lista del CRM o la de Contactos, nunca una ficha ni otra pantalla.
-const CAMINOS_VOLVER: Record<string, { texto: 'Volver al CRM' | 'Volver a Contactos'; seccion: 'crm' | 'contactos' }> = {
+const CAMINOS_VOLVER: Record<string, { texto: 'Volver al CRM' | 'Volver a Contactos' | 'Volver a Limpieza'; seccion: 'crm' | 'contactos' }> = {
   '/crm': { texto: 'Volver al CRM', seccion: 'crm' },
   '/crm/': { texto: 'Volver al CRM', seccion: 'crm' },
+  '/crm/limpieza': { texto: 'Volver a Limpieza', seccion: 'crm' },
   '/contacts': { texto: 'Volver a Contactos', seccion: 'contactos' },
   '/contacts/': { texto: 'Volver a Contactos', seccion: 'contactos' },
 }
@@ -163,7 +164,7 @@ const CAMINOS_VOLVER: Record<string, { texto: 'Volver al CRM' | 'Volver a Contac
  */
 export function enlaceVolver(
   volver: string | null,
-): { href: string; texto: 'Volver al CRM' | 'Volver a Contactos'; seccion: 'crm' | 'contactos' } | null {
+): { href: string; texto: 'Volver al CRM' | 'Volver a Contactos' | 'Volver a Limpieza'; seccion: 'crm' | 'contactos' } | null {
   if (!volver || volver.length > MAX_VOLVER) return null
   // Caracteres de control (un salto de línea partiría el enlace) y la barra invertida, que
   // algunos navegadores leen como "/" y convierte `/\otro.com` en `//otro.com`.
