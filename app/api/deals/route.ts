@@ -4,6 +4,7 @@ import {
   createDeal,
   getDeals,
   leerProcesoParaConvertir,
+  solicitudesDePersona,
   syncMailchimpBestEffort,
   type CamposConversion,
 } from '@/lib/supabase/deals'
@@ -180,6 +181,34 @@ export async function POST(request: NextRequest) {
       const puede = (await canAccessContact(user, contactIdPedido)) && (await existeContacto(contactIdPedido))
       if (!puede) return NextResponse.json({ error: 'No encontramos este contacto' }, { status: 404 })
       contactId = contactIdPedido
+    }
+    // Una persona con una solicitud abierta: se pregunta antes de abrir otro proceso
+    // (crm-coordinar-sin-copias). Va antes de crear el contacto: si corta, no se escribió nada.
+    if (body.nuevo_proceso !== true) {
+      const quien = {
+        id: user.profile.id || user.id,
+        puedeVerTodos: hasPermission(user.profile.role, 'pipeline.view_all'),
+        puedeCoordinar: hasPermission(user.profile.role, 'pipeline.schedule'),
+      }
+      const solicitudes = (
+        await solicitudesDePersona(
+          contactId
+            ? { contactId }
+            : { emails: [...new Set([String(contact_email).trim(), emailCliente])], telefono: telefonoCliente },
+        )
+      ).filter((s) => motivoNoConvertir(quien, s) === null)
+      if (solicitudes.length > 0) {
+        return NextResponse.json(
+          {
+            error: 'Esta persona ya tiene una solicitud sin coordinar.',
+            code: 'SOLICITUD_ABIERTA',
+            solicitudes: solicitudes.map((s) => ({
+              id: s.id, nombre: s.nombre, direccion: s.property_address, creada: s.created_at,
+            })),
+          },
+          { status: 409 },
+        )
+      }
     }
     if (!contactId) {
       // Se busca con el email tal cual lo tipearon Y en minúsculas: los viejos

@@ -28,6 +28,7 @@ vi.mock('@/lib/auth/require-role', () => ({
 }))
 vi.mock('@/lib/supabase/deals', () => ({
   getDeals: vi.fn(),
+  solicitudesDePersona: vi.fn(async () => []),
   createDeal: m.createDeal,
   leerProcesoParaConvertir: vi.fn(),
   convertirSolicitud: m.convertirSolicitud,

@@ -190,3 +190,53 @@ describe('FormCoordinarTasacion — avisos de la respuesta', () => {
     await waitFor(() => expect(screen.getByText(/Ya hay otro contacto con ese email o teléfono/)).toBeTruthy())
   })
 })
+
+describe('FormCoordinarTasacion — la persona ya tiene una solicitud', () => {
+  const ABIERTA = {
+    status: 409,
+    body: {
+      error: 'Esta persona ya tiene una solicitud sin coordinar.',
+      code: 'SOLICITUD_ABIERTA',
+      solicitudes: [{ id: 'd-7', nombre: 'Juan Pérez', direccion: 'Yatay 540', creada: '2026-11-29T15:00:00Z' }],
+    },
+  }
+  async function llegarALaPregunta() {
+    respuestaPost = ABIERTA
+    render(<FormCoordinarTasacion dealId={null} contactId={null} />)
+    escribir('contactName', 'Juan Pérez')
+    escribir('contactPhone', '11 5555-4444')
+    escribir('contactEmail', 'juan@example.com')
+    escribir('propertyAddress', 'Calle 1')
+    await completarLoQueFalta(true)
+    enviar()
+    await screen.findByRole('dialog', { name: 'Esta persona ya tiene una solicitud' })
+    expect(screen.getByText(/Yatay 540 · llegó el 29 de noviembre de 2026/)).toBeTruthy()
+    respuestaPost = { status: 200, body: { success: true, id: 'd-7', contact_id: 'c-1' } }
+  }
+
+  it('"Coordinar esta solicitud" manda from_deal_id, sin origin', async () => {
+    await llegarALaPregunta()
+    fireEvent.click(screen.getByRole('button', { name: 'Coordinar esta solicitud' }))
+    await waitFor(() => expect(enviados).toHaveLength(2))
+    expect(enviados[1]).toMatchObject({ from_deal_id: 'd-7', property_address: 'Calle 1', contact_name: 'Juan Pérez' })
+    expect(enviados[1]).not.toHaveProperty('origin')
+    expect(enviados[1]).not.toHaveProperty('nuevo_proceso')
+    await screen.findByText('Tasación Coordinada')
+  })
+
+  it('"Es otra propiedad" manda nuevo_proceso', async () => {
+    await llegarALaPregunta()
+    fireEvent.click(screen.getByRole('button', { name: 'Es otra propiedad' }))
+    await waitFor(() => expect(enviados).toHaveLength(2))
+    expect(enviados[1]).toMatchObject({ nuevo_proceso: true, origin: 'referido' })
+    expect(enviados[1]).not.toHaveProperty('from_deal_id')
+  })
+
+  it('cerrar la ventana no manda nada y conserva lo escrito', async () => {
+    await llegarALaPregunta()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(enviados).toHaveLength(1)
+    expect(campo('propertyAddress').value).toBe('Calle 1')
+  })
+})
