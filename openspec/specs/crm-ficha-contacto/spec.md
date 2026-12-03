@@ -670,7 +670,7 @@ la puede convertir un coordinador, un admin o un dueño, y un asesor solo si est
 
 #### Scenario: Coordinar sin la ficha sigue igual
 - **WHEN** se entra a "Coordinar tasación" desde el menú, sin venir de una ficha
-- **THEN** el formulario arranca vacío y se comporta exactamente como hoy
+- **THEN** el formulario arranca vacío y crea un proceso nuevo, salvo que la persona ya tenga una solicitud abierta (ver "Coordinar no duplica una solicitud abierta")
 
 ### Requirement: Coordinar tasación tiene un lugar fijo en la ficha
 "Coordinar tasación" SHALL estar en dos lugares: en el aviso que aparece al guardar una
@@ -809,3 +809,44 @@ cliente, ni llamar desde la plataforma.
 #### Scenario: Acciones disponibles
 - **WHEN** se recorren todos los botones de la ficha en celular y en escritorio
 - **THEN** las únicas acciones sobre la persona son llamar con el teléfono propio, escribir una nota, registrar una llamada, marcar un WhatsApp como enviado, crear o completar una tarea, editar sus datos, coordinar la tasación y cerrar el proceso
+
+### Requirement: Coordinar no duplica una solicitud abierta
+Al coordinar sin indicar un proceso, el sistema SHALL buscar las solicitudes abiertas de esa
+persona que quien coordina puede convertir y, si hay, MUST NOT crear nada hasta que elija
+entre coordinar una de ellas o abrir otro proceso.
+
+#### Scenario: La persona ya tiene una solicitud
+- **WHEN** una coordinadora coordina desde el formulario en blanco con el email o el teléfono de alguien que tiene una solicitud abierta
+- **THEN** se le muestra esa solicitud (persona, propiedad y día en que llegó), no se creó ni cambió nada, y lo escrito sigue en el formulario
+
+#### Scenario: Es la misma propiedad
+- **WHEN** elige coordinar esa solicitud
+- **THEN** esa misma solicitud pasa a Coordinada con los datos del formulario y no existe un segundo proceso
+
+#### Scenario: Es otra propiedad
+- **WHEN** elige que es otra propiedad
+- **THEN** se crea un proceso nuevo y la solicitud queda como estaba
+
+#### Scenario: Solicitud que el asesor no puede ver
+- **WHEN** un asesor coordina a una persona cuya solicitud es de otro o no tiene asesor
+- **THEN** el proceso nuevo se crea como siempre y no se le muestra nada de esa solicitud
+
+#### Scenario: Lead de la clase gratuita
+- **WHEN** la persona solo tiene un proceso de la clase gratuita
+- **THEN** se coordina como un proceso nuevo, sin preguntar
+
+#### Scenario: Desde la ficha, con la clase gratuita más nueva que la solicitud
+- **WHEN** coordina con el contacto de la ficha y ese contacto tiene una solicitud abierta más vieja
+- **THEN** también se le pregunta, mirando solo ese contacto
+
+#### Scenario: La solicitud está en otro contacto con el mismo email o teléfono
+- **WHEN** la persona está cargada dos veces, o dos personas comparten el teléfono
+- **THEN** la ventana muestra a nombre de quién está cada solicitud; si elige una, los datos del formulario quedan en el contacto de esa solicitud y el origen de la solicitud no cambia
+
+#### Scenario: No se pudo mirar si hay solicitudes
+- **WHEN** la consulta falla
+- **THEN** responde error sin crear ni cambiar nada
+
+#### Scenario: Doble clic en la ventana
+- **WHEN** se toca dos veces seguidas una de las opciones
+- **THEN** sale un solo pedido
