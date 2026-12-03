@@ -2908,3 +2908,16 @@ Change OpenSpec `tasacion-video-bienvenida` (PR #103). El primer WhatsApp a quie
 - **El video arranca solo SIN sonido** (`autoplaySilenciado` en `FunnelClickToPlayVideo`): los celulares solo permiten autoplay mudo. Lo mudo NO se mide; al tocar "Tocá para escucharlo" vuelve a 0 con sonido y recién ahí cuenta como reproducción. "Qué pasa ahora" aparece a los 30 s reproducidos (mudos incluidos).
 - **Probar un envío real:** `scripts/probar-bienvenida-envio.ts enviar <plantilla> <tel E.164 sin +>` (con `--require ./scripts/precarga-server-only.cjs`); `… borrar` limpia el contacto `[TEST]`.
 - **Gotcha de deploy:** el merge con `gh pr merge --merge` queda a nombre de `sujupar <…noreply…>` y Netlify NO lo despliega. Fusionar con `--rebase`/`--squash` o empujar después un commit de `Sujupar <redstyle50@gmail.com>`.
+
+---
+
+## Limpieza del CRM (`/crm/limpieza`, 2026-12-03)
+
+Procesos quietos hace más de 30 días, por causa (GHL, copias, frenados). Solo dueño y admin. Spec:
+`openspec/specs/crm-limpieza`. Reglas puras en `lib/crm/limpieza.ts`; todo se aplica y se deshace
+por tanda con dos funciones de base (`crm_limpieza_aplicar` / `crm_limpieza_deshacer`).
+
+- **No cuenta como pérdida del mes:** restaura `lost_at` después del trigger. Un descarte normal sí cuenta.
+- **No pasa por Mailchimp** (hoy apagado): cerrar una copia sacaría de la secuencia a alguien con otro proceso vivo.
+- `undo-lost` de la ficha responde 409 sobre estos descartes: se deshacen desde Limpieza (reabre tareas y saca la nota).
+- **`deals.visited_at` no prueba un contacto:** la importación de GHL lo trajo en casi todos los seguimientos.
