@@ -44,6 +44,7 @@ export default defineConfig({
       'app/*/tasks/**/*.test.tsx',
       // crm-cartera-por-rol (design.md D9 y D12)
       'app/api/crm/**/*.test.ts',
+      'lib/supabase/limpieza*.test.ts',
       'app/api/inicio/**/*.test.ts',
       'components/inicio/**/*.test.tsx',
       'app/*/inicio/**/*.test.tsx',
