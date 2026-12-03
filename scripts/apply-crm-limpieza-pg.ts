@@ -33,7 +33,7 @@ async function main(): Promise<void> {
     const ver = async (id: string) => (await q<{ d: Record<string, unknown> }>(`SELECT to_jsonb(d) - 'updated_at' - 'stage_changed_by' d FROM deals d WHERE id=$1`, [id]))[0].d
     const item = async (id: string, destino?: string) => {
       const d = await ver(id)
-      return { id, etapa: d.stage, cambio: d.stage_changed_at, destino: destino ?? null }
+      return { id, etapa: d.stage, cambio: d.stage_changed_at, dia: d.scheduled_date, destino: destino ?? null, destino_etapa: destino ? (await ver(destino)).stage : null }
     }
     const copia = await crear('request', null, 'Mensaje original', 'ad-1')
     const copia2 = await crear('request', null, 'Segundo mensaje', null)
@@ -57,6 +57,7 @@ async function main(): Promise<void> {
     ok((await est(t2)) === 'dismissed', 'su tarea queda cerrada')
     ok((await q(`SELECT 1 FROM contact_activities WHERE deal_id=$1 AND automatic AND body LIKE '%Importado%'`, [viejo])).length === 1, 'nota en la ficha')
     ok((await q(`SELECT 1 FROM deal_stage_history WHERE deal_id=$1 AND to_stage='lost' AND changed_by=$2`, [viejo, autor])).length === 1, 'historial con autor')
+    ok((await aplicar(L(2), 'copia', [{ ...(await item(copia, destino)), destino_etapa: 'visited' }], { motivo: 'x' })) === 0, 'el destino cambió: se omite')
     ok((await aplicar(L(2), 'copia', [await item(copia, destino), await item(copia2, destino)], { motivo: 'Repetida' })) === 2, 'cerrar dos copias del mismo destino')
     d = await ver(destino)
     ok(String(d.notes).includes('Mensaje original') && String(d.notes).includes('Segundo mensaje') && d.meta_ad_id === 'ad-1', 'mensajes y campaña en el que queda')
@@ -70,6 +71,10 @@ async function main(): Promise<void> {
     ok((await aplicar(L(3), 'asignar', [await item(viejo)], { asesor: autor, tarea: true })) === 1, 'asignar')
     ok((await ver(viejo)).assigned_to === autor && (await q(`SELECT 1 FROM tasks WHERE deal_id=$1 AND title LIKE 'Retomar%' AND status='pending'`, [viejo])).length === 1, 'asesor y tarea')
     ok((await aplicar(L(4), 'asignar', [await item(viejo)], { asesor: autor })) === 0, 'con asesor no se pisa')
+    await c.query('SAVEPOINT s')
+    await c.query(`UPDATE deals SET stage='appraisal_sent', stage_changed_at=now() WHERE id=$1`, [viejo])
+    ok((await deshacer(L(3))) === 0, 'trabajado después de asignar: deshacer no le saca el asesor')
+    await c.query('ROLLBACK TO s')
     ok((await deshacer(L(3))) === 1 && (await ver(viejo)).assigned_to === null, 'deshacer la asignación')
     ok((await aplicar(L(5), 'revisado', [await item(viejo)])) === 1, 'revisado')
     await aplicar(L(6), 'descartar', [await item(viejo)], { motivo: 'x' })

@@ -12,12 +12,12 @@ import type { FilaLimpieza } from '@/lib/crm/limpieza'
 
 const fila = (o: Partial<FilaLimpieza>): FilaLimpieza => ({
   id: 'a', contactoId: 'c', grupo: 'ghl', nombre: 'Ana', direccion: 'Yatay 1', etapa: 'seguimiento', dias: 90, ultimoContacto: null,
-  asesor: null, sinAsesor: true, dudoso: null, destino: null, stage: 'followup', cambio: null, ...o,
+  asesor: null, sinAsesor: true, dudoso: null, destino: null, stage: 'followup', cambio: null, dia: null, ...o,
 })
 const datos = {
   filas: [
     fila({}), fila({ id: 'b', nombre: 'Beto', dudoso: 'Tiene una tasación hecha: mirar antes' }), fila({ id: 'd', nombre: 'Dora', etapa: 'coordinada' }),
-    fila({ id: 'k', grupo: 'copia', nombre: 'Coca', etapa: 'solicitud', destino: { id: 'z', etapa: 'captada', direccion: 'Mitre 2', asesor: 'Lucas', masAvanzado: true } }),
+    fila({ id: 'k', grupo: 'copia', nombre: 'Coca', etapa: 'solicitud', destino: { id: 'z', stage: 'captured', etapa: 'captada', direccion: 'Mitre 2', asesor: 'Lucas', masAvanzado: true } }),
     fila({ id: 'f', grupo: 'frenado', nombre: 'Fede', etapa: 'entregada' }),
   ],
   tandas: [],

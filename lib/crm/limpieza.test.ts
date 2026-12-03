@@ -7,7 +7,7 @@ const p = (o: Partial<ProcesoLimpieza> = {}): ProcesoLimpieza => ({
   stage_changed_at: '2026-09-01T12:00:00Z', property_address: 'Yatay 540', neighborhood: null, tags: null, appraisal_id: null,
   ghl_opportunity_id: null, contact_id: 'c1', contacto: { full_name: 'Ana', email: null, phone_norm: null }, ...o,
 })
-const vacio: Insumos = { ultimos: new Map(), conTareaFutura: new Set(), revisados: new Set(), noCopias: new Set(), nombres: new Map([['u1', 'Lucas']]) }
+const vacio: Insumos = { ultimos: new Map(), llamados: new Set(), conTareaFutura: new Set(), personasActivas: new Set(), revisados: new Set(), noCopias: new Set(), nombres: new Map([['u1', 'Lucas']]) }
 const ver = (ps: ProcesoLimpieza[], i: Partial<Insumos> = {}) => clasificar(ps, { ...vacio, ...i }, AHORA)
 
 describe('quieto', () => {
@@ -20,6 +20,8 @@ describe('quieto', () => {
     for (const dia of ['2026-11-25', '2026-12-03', '2026-12-10']) expect(ver([p({ stage: 'scheduled', scheduled_date: dia })])).toHaveLength(0)
     expect(ver([p()], { conTareaFutura: new Set(['a']) })).toHaveLength(0)
     expect(ver([p()], { revisados: new Set(['a']) })).toHaveLength(0)
+    expect(ver([p()], { personasActivas: new Set(['c:c1']) })).toHaveLength(0)
+    expect(ver([p({ contacto: { full_name: 'A', email: null, phone_norm: '1155' } })], { personasActivas: new Set(['t:1155']) })).toHaveLength(0)
   })
   it('cerrados, clase, comprador y colegas no entran', () => {
     for (const stage of ['captured', 'lost', 'comprador', 'clase_gratuita']) expect(ver([p({ stage })])).toHaveLength(0)
@@ -55,6 +57,16 @@ describe('grupos', () => {
   })
   it('copia con otra dirección es dudosa', () => {
     expect(ver([p(), p({ id: 'b', stage: 'lost', property_address: 'Mendoza 2300', created_at: '2026-10-01T12:00:00Z' })])[0].dudoso).toMatch(/otra propiedad/)
+  })
+})
+
+describe('lo dudoso', () => {
+  it('copia cuyo otro proceso está descartado', () => {
+    expect(ver([p(), p({ id: 'b', stage: 'lost', created_at: '2026-10-01T12:00:00Z' })])[0].dudoso).toMatch(/descartado/)
+  })
+  it('importado con contactos registrados, aunque estén en un contacto repetido', () => {
+    const r = ver([p({ stage: 'followup', ghl_opportunity_id: 'g', contacto: { full_name: 'A', email: null, phone_norm: '1155' } }), p({ id: 'b', contact_id: 'c2', stage: 'lost', contacto: { full_name: 'A', email: null, phone_norm: '1155' } })], { llamados: new Set(['c2']) })
+    expect(r[0].dudoso).toMatch(/contactos registrados/)
   })
 })
 

@@ -15,7 +15,9 @@ const m = vi.hoisted(() => ({
   deshacerPerdido: vi.fn(),
   syncMailchimpBestEffort: vi.fn(),
   leerDatosDelProceso: vi.fn(),
+  limpieza: false,
 }))
+vi.mock('@/lib/supabase/limpieza', () => ({ descartadoDesdeLimpieza: async () => m.limpieza }))
 
 vi.mock('@/lib/auth/require-role', () => ({
   requireAuth: vi.fn(async () => m.usuario),
@@ -169,5 +171,19 @@ describe('POST /api/deals/[id]/undo-lost', () => {
     expect(res.status).toBe(500)
     expect((await res.json()).error).toMatch(/Probá de nuevo/)
     err.mockRestore()
+  })
+})
+
+describe('descartado desde Limpieza', () => {
+  it('409: se deshace desde Limpieza, sin tocar el proceso', async () => {
+    como('admin', 'adm-1')
+    m.limpieza = true
+    m.leerProcesoParaDeshacer.mockResolvedValue({ id: ID, stage: 'lost', lost_at: null, assigned_to: null })
+    m.deshacerPerdido.mockClear()
+    const r = await post()
+    m.limpieza = false
+    expect(r.status).toBe(409)
+    expect((await r.json()).error).toMatch(/Limpieza/)
+    expect(m.deshacerPerdido).not.toHaveBeenCalled()
   })
 })
