@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Loader2, CalendarDays, User, FileText, Tag, Home } from 'lucide-react'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { leerJson } from '@/lib/crm/leer-json'
 
 type TipoPropiedad = '' | 'departamento' | 'casa' | 'ph' | 'otro'
@@ -35,6 +36,21 @@ const ETIQUETA_ORIGEN: Record<string, string> = {
   clase_gratuita: 'Clase gratuita',
 }
 
+/** Lo que devuelve el 409 `SOLICITUD_ABIERTA` (crm-coordinar-sin-copias). */
+interface SolicitudAbierta {
+  id: string
+  nombre: string | null
+  direccion: string | null
+  creada: string
+}
+
+function leerSolicitudes(d: Record<string, unknown> | undefined): SolicitudAbierta[] {
+  return d?.code === 'SOLICITUD_ABIERTA' && Array.isArray(d.solicitudes) ? (d.solicitudes as SolicitudAbierta[]) : []
+}
+
+const dia = (iso: string) =>
+  new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'America/Argentina/Buenos_Aires' })
+
 const TIPOS: TipoPropiedad[] = ['departamento', 'casa', 'ph', 'otro']
 const aTipo = (v: string | null): TipoPropiedad => TIPOS.find((t) => t === v) ?? ''
 
@@ -52,6 +68,8 @@ export function FormCoordinarTasacion({ dealId, contactId }: { dealId: string | 
   const [error, setError] = useState<string | null>(null)
   const [warning, setWarning] = useState<string | null>(null)
   const [advisors, setAdvisors] = useState<Array<{ id: string; full_name: string }>>([])
+  // La persona ya tiene solicitudes: se pregunta si es una de esas o es otra propiedad.
+  const [solicitudes, setSolicitudes] = useState<SolicitudAbierta[]>([])
   // Con `?deal=`: a qué persona volver y qué origen mostrar fijo.
   const [contactoDelProceso, setContactoDelProceso] = useState<string | null>(null)
   const [origenDelProceso, setOrigenDelProceso] = useState<string | null>(null)
@@ -144,8 +162,15 @@ export function FormCoordinarTasacion({ dealId, contactId }: { dealId: string | 
     setForm(prev => ({ ...prev, [field]: value }))
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    void enviar({})
+  }
+
+  /** `convertir`: coordinar esa solicitud. `nuevo`: es otra propiedad, abrir otro proceso. */
+  async function enviar(eleccion: { convertir?: string; nuevo?: boolean }) {
+    const procesoId = dealId ?? eleccion.convertir ?? null
+    setSolicitudes([])
     setLoading(true)
     setError(null)
 
@@ -164,10 +189,11 @@ export function FormCoordinarTasacion({ dealId, contactId }: { dealId: string | 
       rooms: form.rooms ? parseInt(form.rooms, 10) : null,
       covered_area: form.coveredArea ? parseFloat(form.coveredArea) : null,
     }
-    if (dealId) cuerpo.from_deal_id = dealId
+    if (procesoId) cuerpo.from_deal_id = procesoId
     else {
       cuerpo.origin = form.origin || null
       if (contactId) cuerpo.contact_id = contactId
+      if (eleccion.nuevo) cuerpo.nuevo_proceso = true
     }
 
     try {
@@ -178,6 +204,11 @@ export function FormCoordinarTasacion({ dealId, contactId }: { dealId: string | 
       })
       const r = await leerJson<{ contact_id?: string; warning?: string }>(res)
       if (!r.ok) {
+        const abiertas = leerSolicitudes(r.data)
+        if (abiertas.length > 0) {
+          setSolicitudes(abiertas)
+          return
+        }
         // Lo escrito queda en el formulario: un 409 ("El proceso ya cambió de etapa")
         // no tiene que obligar a cargar todo de nuevo.
         setError(r.error)
@@ -456,6 +487,35 @@ export function FormCoordinarTasacion({ dealId, contactId }: { dealId: string | 
           </Button>
         </div>
       </form>
+
+      <Dialog open={solicitudes.length > 0} onOpenChange={(abierto) => { if (!abierto) setSolicitudes([]) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Esta persona ya tiene una solicitud</DialogTitle>
+            <DialogDescription>
+              Si es la misma propiedad, coordiná esa solicitud: pasa a Coordinada con los datos que cargaste.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="space-y-2">
+            {solicitudes.map((s) => (
+              <li key={s.id} className="rounded-md border p-3 text-sm">
+                <p className="font-medium">{s.nombre ?? 'Sin nombre'}</p>
+                <p className="text-muted-foreground">
+                  {s.direccion ?? 'Sin dirección'} · llegó el {dia(s.creada)}
+                </p>
+                <Button type="button" className="mt-2 w-full max-md:min-h-11" onClick={() => void enviar({ convertir: s.id })}>
+                  Coordinar esta solicitud
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <DialogFooter>
+            <Button type="button" variant="outline" className="max-md:min-h-11" onClick={() => void enviar({ nuevo: true })}>
+              Es otra propiedad
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

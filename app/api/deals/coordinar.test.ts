@@ -22,6 +22,7 @@ vi.mock('@/lib/auth/require-role', () => ({
 }))
 vi.mock('@/lib/supabase/deals', () => ({
   getDeals: vi.fn(),
+  solicitudesDePersona: vi.fn(async () => []),
   createDeal: vi.fn(async (input: Record<string, unknown>) => { estado.procesos.push(input); return 'deal-nuevo' }),
 }))
 vi.mock('@/lib/supabase/tasks', () => ({ createTask: vi.fn(async () => {}), createTaskForRole: vi.fn() }))

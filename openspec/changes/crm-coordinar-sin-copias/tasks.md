@@ -1,0 +1,4 @@
+- [x] 1. Consulta de solicitudes abiertas + guarda en la ruta, con tests
+- [x] 2. Ventana en el formulario, con tests
+- [ ] 3. Auditoría y revisión de código
+- [ ] 4. QA en la vista previa con [TEST], merge y humo en producción

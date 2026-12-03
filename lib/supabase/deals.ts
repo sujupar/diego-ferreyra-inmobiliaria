@@ -1,3 +1,4 @@
+import { ultimos10Digitos } from '@/lib/phone/ultimos-digitos'
 import { createClient } from '@supabase/supabase-js'
 import { inicioDelDiaArgentina, finDelDiaArgentina } from '@/lib/filters/rango-fechas'
 import { etapaCRM } from '@/lib/crm/etapas'
@@ -242,6 +243,50 @@ export async function leerProcesoParaConvertir(id: string): Promise<ProcesoParaC
     .maybeSingle()
   if (error) throw new Error(`leerProcesoParaConvertir: ${error.message}`)
   return (data as ProcesoParaConvertir | null) ?? null
+}
+
+export interface SolicitudDePersona {
+  id: string
+  stage: string
+  scheduled_date: string | null
+  origin: string | null
+  assigned_to: string | null
+  property_address: string | null
+  created_at: string
+  nombre: string | null
+}
+
+/**
+ * Los procesos en etapa de solicitud de una persona (crm-coordinar-sin-copias, D2), del más
+ * nuevo al más viejo. Con `contactId`, solo de ese contacto; si no, de TODOS los que tienen
+ * ese email o teléfono: hay personas duplicadas. Cuáles se pueden convertir lo decide
+ * `motivoNoConvertir`. LANZA si la base falla: es preferible reintentar a duplicar.
+ */
+export async function solicitudesDePersona(
+  d: { contactId: string } | { emails: string[]; telefono: string },
+): Promise<SolicitudDePersona[]> {
+  const supabase = getAdmin()
+  const ids = new Set<string>()
+  if ('contactId' in d) ids.add(d.contactId)
+  else {
+    const clave = ultimos10Digitos(d.telefono)
+    const consultas = [supabase.from('contacts').select('id').in('email', d.emails).limit(50)]
+    if (clave) consultas.push(supabase.from('contacts').select('id').eq('phone_norm', clave).limit(50))
+    for (const { data, error } of await Promise.all(consultas)) {
+      if (error) throw new Error(`solicitudesDePersona (contactos): ${error.message}`)
+      for (const c of data ?? []) ids.add(c.id as string)
+    }
+  }
+  if (ids.size === 0) return []
+  const { data, error } = await supabase
+    .from('deals')
+    .select('id, stage, scheduled_date, origin, assigned_to, property_address, created_at, contacts(full_name)')
+    .in('contact_id', [...ids])
+    .in('stage', ['request', 'scheduled'])
+    .order('created_at', { ascending: false })
+  if (error) throw new Error(`solicitudesDePersona: ${error.message}`)
+  type Fila = Omit<SolicitudDePersona, 'nombre'> & { contacts: { full_name: string | null } | null }
+  return ((data ?? []) as unknown as Fila[]).map(({ contacts, ...f }) => ({ ...f, nombre: contacts?.full_name ?? null }))
 }
 
 /** Lo que `undo-lost` necesita del proceso (D9). */
