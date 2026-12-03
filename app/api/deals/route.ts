@@ -194,7 +194,7 @@ export async function POST(request: NextRequest) {
         await solicitudesDePersona(
           contactId
             ? { contactId }
-            : { emails: [...new Set([String(contact_email).trim(), emailCliente])], telefono: telefonoCliente },
+            : { email: emailCliente, telefono: telefonoCliente },
         )
       ).filter((s) => motivoNoConvertir(quien, s) === null)
       if (solicitudes.length > 0) {

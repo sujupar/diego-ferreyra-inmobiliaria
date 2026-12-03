@@ -263,14 +263,16 @@ export interface SolicitudDePersona {
  * `motivoNoConvertir`. LANZA si la base falla: es preferible reintentar a duplicar.
  */
 export async function solicitudesDePersona(
-  d: { contactId: string } | { emails: string[]; telefono: string },
+  d: { contactId: string } | { email: string; telefono: string },
 ): Promise<SolicitudDePersona[]> {
   const supabase = getAdmin()
   const ids = new Set<string>()
   if ('contactId' in d) ids.add(d.contactId)
   else {
     const clave = ultimos10Digitos(d.telefono)
-    const consultas = [supabase.from('contacts').select('id').in('email', d.emails).limit(50)]
+    // Sin distinguir mayúsculas; `%` y `_` escapados: si no, matchearían a otra persona.
+    const patron = d.email.replace(/[\\%_]/g, '\\$&')
+    const consultas = [supabase.from('contacts').select('id').ilike('email', patron).limit(50)]
     if (clave) consultas.push(supabase.from('contacts').select('id').eq('phone_norm', clave).limit(50))
     for (const { data, error } of await Promise.all(consultas)) {
       if (error) throw new Error(`solicitudesDePersona (contactos): ${error.message}`)
