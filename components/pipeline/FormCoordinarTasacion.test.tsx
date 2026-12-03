@@ -226,8 +226,11 @@ describe('FormCoordinarTasacion — la persona ya tiene una solicitud', () => {
 
   it('"Es otra propiedad" manda nuevo_proceso', async () => {
     await llegarALaPregunta()
-    fireEvent.click(screen.getByRole('button', { name: 'Es otra propiedad' }))
-    await waitFor(() => expect(enviados).toHaveLength(2))
+    const boton = screen.getByRole('button', { name: 'Es otra propiedad' })
+    fireEvent.click(boton)
+    fireEvent.click(boton) // doble clic: un solo pedido
+    await screen.findByText('Tasación Coordinada')
+    expect(enviados).toHaveLength(2)
     expect(enviados[1]).toMatchObject({ nuevo_proceso: true, origin: 'referido' })
     expect(enviados[1]).not.toHaveProperty('from_deal_id')
   })

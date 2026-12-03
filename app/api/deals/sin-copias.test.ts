@@ -57,7 +57,7 @@ describe('coordinar a alguien con una solicitud abierta', () => {
     })
     expect(m.createDeal).not.toHaveBeenCalled()
     expect(m.insertados).toBe(0)
-    expect(m.solicitudesDePersona).toHaveBeenCalledWith({ emails: ['Marta@Example.com', 'marta@example.com'], telefono: expect.any(String) })
+    expect(m.solicitudesDePersona).toHaveBeenCalledWith({ email: 'marta@example.com', telefono: expect.any(String) })
   })
   it('con nuevo_proceso: true crea sin preguntar; con otro valor pregunta', async () => {
     expect((await post({ nuevo_proceso: true })).status).toBe(200)

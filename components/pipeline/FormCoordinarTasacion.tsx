@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -69,6 +69,7 @@ export function FormCoordinarTasacion({ dealId, contactId }: { dealId: string | 
   const [warning, setWarning] = useState<string | null>(null)
   const [advisors, setAdvisors] = useState<Array<{ id: string; full_name: string }>>([])
   // La persona ya tiene solicitudes: se pregunta si es una de esas o es otra propiedad.
+  const enviando = useRef(false)
   const [solicitudes, setSolicitudes] = useState<SolicitudAbierta[]>([])
   // Con `?deal=`: a qué persona volver y qué origen mostrar fijo.
   const [contactoDelProceso, setContactoDelProceso] = useState<string | null>(null)
@@ -169,7 +170,11 @@ export function FormCoordinarTasacion({ dealId, contactId }: { dealId: string | 
 
   /** `convertir`: coordinar esa solicitud. `nuevo`: es otra propiedad, abrir otro proceso. */
   async function enviar(eleccion: { convertir?: string; nuevo?: boolean }) {
+    // La ventana sigue clickeable mientras se cierra: un doble clic crearía dos procesos.
+    if (enviando.current) return
+    enviando.current = true
     const procesoId = dealId ?? eleccion.convertir ?? null
+    let listo = false
     setSolicitudes([])
     setLoading(true)
     setError(null)
@@ -214,6 +219,7 @@ export function FormCoordinarTasacion({ dealId, contactId }: { dealId: string | 
         setError(r.error)
         return
       }
+      listo = true
       const aviso = r.data.warning ?? null
       setWarning(aviso)
       setSuccess(true)
@@ -225,6 +231,8 @@ export function FormCoordinarTasacion({ dealId, contactId }: { dealId: string | 
       console.error('[FormCoordinarTasacion] error al coordinar', err)
       setError(err instanceof Error ? err.message : 'Error al agendar')
     } finally {
+      // Si salió bien queda trabado: la pantalla ya se va.
+      if (!listo) enviando.current = false
       setLoading(false)
     }
   }
@@ -493,7 +501,7 @@ export function FormCoordinarTasacion({ dealId, contactId }: { dealId: string | 
           <DialogHeader>
             <DialogTitle>Esta persona ya tiene una solicitud</DialogTitle>
             <DialogDescription>
-              Si es la misma propiedad, coordiná esa solicitud: pasa a Coordinada con los datos que cargaste.
+              Si es la misma propiedad, coordiná esa solicitud: pasa a Coordinada con los datos que cargaste (conserva su origen).
             </DialogDescription>
           </DialogHeader>
           <ul className="space-y-2">
