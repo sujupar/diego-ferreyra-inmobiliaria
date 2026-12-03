@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import {
   LayoutDashboard, ListChecks, Inbox, Columns3, Contact, CalendarCheck, ClipboardList,
-  Building2, Megaphone, Newspaper, Clapperboard, BarChart3, Filter, Settings, Wrench, UserCog, FileText, MessageSquareText, Send,
+  Building2, BrushCleaning, Megaphone, Newspaper, Clapperboard, BarChart3, Filter, Settings, Wrench, UserCog, FileText, MessageSquareText, Send,
 } from 'lucide-react'
 import type { Role } from '@/types/auth.types'
 import { hasPermission, hasAnyPermission, type Permission } from '@/lib/auth/roles'
@@ -40,6 +40,8 @@ const INBOX: NavItem = { href: '/inbox', label: 'Inbox', icon: Inbox, badge: 'in
 // Consultas de portales y publicidad: sección propia desde 2026-10-29 (antes era una pestaña del Inbox).
 const CONSULTAS: NavItem = { href: '/consultas', label: 'Consultas', icon: MessageSquareText }
 const CRM: NavItem = { href: '/crm', label: 'CRM', icon: Columns3 }
+// Limpieza de procesos quietos (crm-limpieza): solo dueño y admin, igual que su ruta.
+const LIMPIEZA: NavItem = { href: '/crm/limpieza', label: 'Limpieza', icon: BrushCleaning }
 const METRICAS: NavItem = { href: '/metrics', label: 'Métricas', icon: BarChart3 }
 const VISITAS: NavItem = { href: '/visits', label: 'Visitas', icon: CalendarCheck }
 const REDES: NavItem = { href: '/redes-sociales', label: 'Redes sociales', icon: Megaphone }
@@ -128,6 +130,7 @@ export function getNavSections(role: Role): NavGroup[] {
     )
   }
 
+  const limpieza = role === 'admin' || role === 'dueno' ? [LIMPIEZA] : []
   const groups: NavGroup[] = [
     { label: null, entries: [INICIO, PENDIENTES] },
     {
@@ -141,7 +144,7 @@ export function getNavSections(role: Role): NavGroup[] {
         },
       ],
     },
-    { label: 'Comercial', entries: [INBOX, CONSULTAS, CRM, CONTACTOS, VISITAS] },
+    { label: 'Comercial', entries: [INBOX, CONSULTAS, CRM, ...limpieza, CONTACTOS, VISITAS] },
     { label: 'Marketing', entries: marketing },
   ]
 

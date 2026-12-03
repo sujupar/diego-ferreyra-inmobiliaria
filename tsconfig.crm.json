@@ -62,6 +62,8 @@
     "app/(dashboard)/inicio/**/*.tsx",
     "lib/nav/**/*.ts",
     "lib/supabase/cartera*.ts",
+    "lib/supabase/limpieza.ts",
+    "scripts/apply-crm-limpieza-pg.ts",
     "lib/supabase/rpc-paginado.ts",
     "scripts/apply-crm-cartera-pg.ts",
     "scripts/_qa-cartera-lectura.ts",

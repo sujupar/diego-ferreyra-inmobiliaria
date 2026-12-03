@@ -69,6 +69,11 @@ describe('getNavSections — permisos del menú', () => {
     }
   })
 
+  it('Limpieza: solo dueño y admin', () => {
+    for (const r of ['admin', 'dueno'] as const) expect(navHrefs(getNavSections(r))).toContain('/crm/limpieza')
+    for (const r of ['coordinador', 'asesor', 'abogado', 'agent', 'viewer'] as const) expect(navHrefs(getNavSections(r))).not.toContain('/crm/limpieza')
+  })
+
   it('el asesor no ve administración, métricas ni avisos', () => {
     const hrefs = navHrefs(getNavSections('asesor'))
     expect(hrefs).not.toContain('/settings')

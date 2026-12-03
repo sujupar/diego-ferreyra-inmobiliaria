@@ -1,0 +1,4 @@
+- [x] 1. Migración y prueba con rollback
+- [x] 2. Reglas puras, lectura, rutas y pantalla con tests
+- [ ] 3. Auditoría y revisión
+- [ ] 4. QA, merge y humo
