@@ -63,6 +63,7 @@
     "lib/nav/**/*.ts",
     "lib/supabase/cartera*.ts",
     "lib/supabase/limpieza.ts",
+    "lib/supabase/completar-clientes.ts",
     "scripts/apply-crm-limpieza-pg.ts",
     "lib/supabase/rpc-paginado.ts",
     "scripts/apply-crm-cartera-pg.ts",

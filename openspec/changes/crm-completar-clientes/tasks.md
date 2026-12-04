@@ -1,0 +1,2 @@
+- [x] 1. Lectura, ruta y pantalla con tests
+- [ ] 2. Revisión, QA, merge y humo
