@@ -69,3 +69,10 @@ no tiene teléfono ni email: vincular a una persona ya cargada, cargar una nueva
 #### Scenario: Otro rol
 - **WHEN** alguien que no es dueño ni admin abre la página o pide por la red
 - **THEN** no ve datos y recibe 403
+
+### Requirement: Descartar desde Completar clientes
+La página de tasaciones sin cliente SHALL ofrecer "Descartar" con un motivo.
+
+#### Scenario: Ya la vendió
+- **WHEN** Diego elige "Descartar" y el motivo "Ya la vendió o la tasó con otro"
+- **THEN** el proceso se descarta con ese motivo, no suma pérdidas del mes y se puede deshacer desde Limpieza
