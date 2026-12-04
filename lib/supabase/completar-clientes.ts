@@ -94,11 +94,11 @@ export async function resolver(dealId: string, r: Resolucion, autorId: string): 
     return { ok: false, status: 409, error: 'Este proceso ya se resolvió. Actualizá la página.' }
   }
 
-  if (r.modo === 'sin_cliente') {
+  if (r.modo === 'sin_cliente' || r.modo === 'descartar') {
     const { data: n, error: e } = await db.rpc('crm_limpieza_aplicar', {
       p_lote: crypto.randomUUID(), p_accion: 'descartar',
       p_items: [{ id: dealId, etapa: d.stage, cambio: d.stage_changed_at, dia: d.scheduled_date }],
-      p_autor: autorId, p_motivo: MOTIVO_SIN_CLIENTE, p_asesor: null, p_tarea: false,
+      p_autor: autorId, p_motivo: r.modo === 'descartar' ? r.motivo : MOTIVO_SIN_CLIENTE, p_asesor: null, p_tarea: false,
     })
     if (e) throw new Error(`resolver (descartar): ${e.message}`)
     return Number(n) === 1 ? { ok: true, avisos: [], nombre: null } : { ok: false, status: 409, error: 'El proceso cambió. Actualizá la página.' }
