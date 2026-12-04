@@ -1,2 +1,0 @@
-- [x] 1. Código y tests
-- [ ] 2. QA, merge y humo

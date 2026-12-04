@@ -1096,3 +1096,11 @@ el WhatsApp. NO SHALL leerse del título de una tarea. En las demás etapas la c
 #### Scenario: Vista del asesor
 - **WHEN** un asesor abre la Lista del CRM
 - **THEN** no hay columna Llamadas, como no hay columna Asesor, y no se leen sus llamadas
+
+### Requirement: Trabados del embudo
+El número "Trabados +30 días" de arriba del tablero y su filtro SHALL contar solo procesos de las
+etapas del embudo (Solicitud a Seguimiento).
+
+#### Scenario: Clase gratuita vieja
+- **WHEN** hay una clase gratuita sin movimiento hace dos meses
+- **THEN** no suma en "Trabados +30 días"
