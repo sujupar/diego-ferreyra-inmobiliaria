@@ -11,6 +11,7 @@ import {
   sinMovimiento,
   sinPrimerContacto,
   tasacionFutura,
+  trabadoDelEmbudo,
   trabadoViejo,
   ultimoMovimiento,
   type FilaCartera,
@@ -130,7 +131,7 @@ export function numerosDeArriba(filas: FilaCartera[], vista: Vista, fuentes: Fue
     if (depende.includes('tareas') && fuentes.tareas === 'error') return 'error'
     return vivas.filter(pred).length
   }
-  const viejo: NumeroDeArriba = { clave: 'viejo', etiqueta: 'Trabados +30 días', valor: cuenta((f) => trabadoViejo(f, ahora), ['ultimo']), filtro: 'viejo' }
+  const viejo: NumeroDeArriba = { clave: 'viejo', etiqueta: 'Trabados +30 días', valor: cuenta((f) => trabadoDelEmbudo(f, ahora), ['ultimo']), filtro: 'viejo' }
   const sinContacto: NumeroDeArriba = { clave: 'sin-contacto', etiqueta: 'Sin primer contacto', valor: cuenta(sinPrimerContacto, ['ultimo']), filtro: 'sin-contacto', alerta: true }
 
   if (vista.tipo === 'coordinacion') {

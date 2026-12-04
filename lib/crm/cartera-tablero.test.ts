@@ -112,6 +112,8 @@ describe('números de arriba', () => {
     fila({ id: 'sm', etapa: 'seguimiento', asesor: { id: 'x', nombre: 'X', activo: true }, ultimoContacto: { at: ar('2026-11-10', '10:00'), que: 'llamada', resultado: 'agendo' }, creadoEn: ar('2026-11-05', '10:00') }),
     fila({ id: 'tr', creadoEn: ar('2026-09-01', '10:00'), ultimoContacto: null, anteriorAlRegistro: true }),
     fila({ id: 'col', colega: true, ultimoContacto: null }),
+    // Una clase gratuita vieja no suma: no está en el tablero.
+    fila({ id: 'cg', etapa: 'clase_gratuita', creadoEn: ar('2026-08-01', '10:00'), ultimoContacto: null }),
   ]
   const val = (xs: ReturnType<typeof numerosDeArriba>) => Object.fromEntries(xs.map((x) => [x.clave, x.valor]))
   it('coordinación', () => {

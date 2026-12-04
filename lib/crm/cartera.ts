@@ -7,7 +7,7 @@ import { direccionReal } from './direccion-real'
 import type { IntentoDeCadencia } from './cadencia'
 import { enQueLlamada, type EnQueLlamada } from './en-que-llamada'
 import { procesoEnVista, type Vista } from './cartera-vista'
-import { estaAbierto, etapaCRM, type EtapaCRM } from './etapas'
+import { ETAPAS_EMBUDO, estaAbierto, etapaCRM, type EtapaCRM } from './etapas'
 import { diasDeCalendarioEntre, enArgentina, instanteDesdeAR } from './horario-laboral'
 import { tareasVisiblesEnFicha, vencimientoDeTarea } from './tareas-ficha'
 import { vencimientoDeEntrada } from '@/lib/tareas/agenda'
@@ -566,6 +566,15 @@ export function trabadoViejo(f: FilaCartera, ahora: Date): boolean {
   return u !== null && diasDeCalendarioEntre(new Date(u), ahora) > TRABADO_DIAS
 }
 
+/**
+ * El número "Trabados +30 días" y su filtro: solo las etapas del embudo (las del tablero). La
+ * clase gratuita y el comprador son otros caminos y no están en el tablero: contarlos inflaba el
+ * número (136 de 262 el 2026-12-04 eran clases gratuitas).
+ */
+export function trabadoDelEmbudo(f: FilaCartera, ahora: Date): boolean {
+  return ETAPAS_EMBUDO.includes(f.etapa) && trabadoViejo(f, ahora)
+}
+
 // ── La lista en memoria: filtros, orden y grupos (D4: el navegador no vuelve a pedir) ────
 
 /** Todo texto: `useFiltrosUrl` exige `Record<string, string>`. */
@@ -634,7 +643,7 @@ function pasaFiltrosComunes(f: FilaComun, filtros: FiltrosCartera, ahora: Date):
   if (filtros.trabado === 'sin-contacto' && !sinPrimerContacto(f)) return false
   if (filtros.trabado === 'sin-asesor' && !sinAsesor(f)) return false
   if (filtros.trabado === 'sin-movimiento' && !sinMovimiento(f, ahora)) return false
-  if (filtros.trabado === 'viejo' && !trabadoViejo(f as FilaCartera, ahora)) return false
+  if (filtros.trabado === 'viejo' && !trabadoDelEmbudo(f as FilaCartera, ahora)) return false
   const palabras = textoBusqueda(filtros.q).split(' ').filter(Boolean)
   if (palabras.length > 0) {
     const texto = textoDeLaFila(f)

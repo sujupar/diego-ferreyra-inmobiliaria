@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { Loader2 } from 'lucide-react'
 import { CabeceraCartera } from '@/components/crm/cartera/CabeceraCartera'
 import { leerJson } from '@/lib/crm/leer-json'
+import { MOTIVOS_DESCARTE_PROPIEDAD } from '@/lib/crm/completar-clientes'
 import type { Asesor, ContactoEncontrado, Pendiente } from '@/lib/supabase/completar-clientes'
 import { cn } from '@/lib/utils'
 
@@ -22,7 +23,7 @@ export function CompletarClientes({ datos }: { datos: { pendientes: Pendiente[];
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 md:p-6">
       <CabeceraCartera
         titulo="¿De quién eran estas tasaciones?"
-        subtitulo="Se cargaron sin los datos del cliente. Por cada una: elegí a la persona si ya está cargada, cargala si es nueva, o marcá que no tenía cliente. Lo que guardes se puede corregir después."
+        subtitulo="Se cargaron sin los datos del cliente. Por cada una: elegí a la persona si ya está cargada, cargala si es nueva, marcá que no tenía cliente, o descartala si ya no se trabaja. Lo que guardes se puede corregir después."
       />
       <p role="status" className="text-sm font-medium">{faltan === 0 ? '¡Listo! No queda ninguna.' : `Faltan ${faltan} de ${datos.pendientes.length}`}</p>
       {datos.pendientes.map((p) =>
@@ -39,7 +40,9 @@ export function CompletarClientes({ datos }: { datos: { pendientes: Pendiente[];
 }
 
 function Tarjeta({ p, asesores, alListo }: { p: Pendiente; asesores: Asesor[]; alListo: (texto: string) => void }) {
-  const [modo, setModo] = useState<'existente' | 'nuevo' | 'sin_cliente' | ''>('')
+  const [modo, setModo] = useState<'existente' | 'nuevo' | 'sin_cliente' | 'descartar' | ''>('')
+  const [motivo, setMotivo] = useState<string>(MOTIVOS_DESCARTE_PROPIEDAD[0])
+  const [otro, setOtro] = useState('')
   const [asesor, setAsesor] = useState(p.asesorSugerido ?? '')
   const [q, setQ] = useState('')
   const [resultados, setResultados] = useState<ContactoEncontrado[] | null>(null)
@@ -62,13 +65,14 @@ function Tarjeta({ p, asesores, alListo }: { p: Pendiente; asesores: Asesor[]; a
     if (enviando) return
     setError(null)
     setEnviando(true)
-    const cuerpo = modo === 'sin_cliente' ? { modo } : modo === 'existente' ? { modo, contactId: elegido?.id, asesorId: asesor } : { modo, ...nuevo, asesorId: asesor }
+    const motivoFinal = motivo === 'otro' ? otro.trim() : motivo
+    const cuerpo = modo === 'sin_cliente' ? { modo } : modo === 'descartar' ? { modo, motivo: motivoFinal } : modo === 'existente' ? { modo, contactId: elegido?.id, asesorId: asesor } : { modo, ...nuevo, asesorId: asesor }
     try {
       const r = await leerJson<{ avisos: string[]; nombre: string | null }>(await fetch(`/api/crm/completar-clientes/${p.id}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
       }))
       if (!r.ok) return setError(r.error)
-      const quien = modo === 'sin_cliente' ? 'marcada sin cliente' : `a nombre de ${r.data.nombre ?? (modo === 'existente' ? elegido?.nombre : nuevo.nombre)}`
+      const quien = modo === 'sin_cliente' ? 'marcada sin cliente' : modo === 'descartar' ? `descartada · ${motivoFinal}` : `a nombre de ${r.data.nombre ?? (modo === 'existente' ? elegido?.nombre : nuevo.nombre)}`
       alListo([quien, ...r.data.avisos].join(' · '))
     } catch {
       setError('No se pudo guardar. Probá de nuevo.')
@@ -89,8 +93,8 @@ function Tarjeta({ p, asesores, alListo }: { p: Pendiente; asesores: Asesor[]; a
       </div>
       <fieldset className="flex flex-wrap gap-2">
         <legend className="sr-only">¿Quién es el cliente?</legend>
-        {([['existente', 'Ya está cargado'], ['nuevo', 'Es alguien nuevo'], ['sin_cliente', 'No tenía cliente']] as const).map(([v, t]) => (
-          <label key={v} className={OPCION}>
+        {([['existente', 'Ya está cargado'], ['nuevo', 'Es alguien nuevo'], ['sin_cliente', 'No tenía cliente'], ['descartar', 'Descartar']] as const).map(([v, t]) => (
+          <label key={v} className={cn(OPCION, 'basis-[45%] sm:basis-0')}>
             <input type="radio" name={id('m')} className="sr-only" checked={modo === v} onChange={() => { setModo(v); setError(null) }} />
             {t}
           </label>
@@ -138,11 +142,24 @@ function Tarjeta({ p, asesores, alListo }: { p: Pendiente; asesores: Asesor[]; a
           </select>
         </label>
       )}
+      {modo === 'descartar' && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-[13px] font-medium">¿Por qué se descarta?</legend>
+          {[...MOTIVOS_DESCARTE_PROPIEDAD, 'otro'].map((m) => (
+            <label key={m} className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-border px-3 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand/5">
+              <input type="radio" name={id('mot')} className="size-[18px] accent-brand" checked={motivo === m} onChange={() => setMotivo(m)} />
+              {m === 'otro' ? 'Otro (escribir)' : m}
+            </label>
+          ))}
+          {motivo === 'otro' && <input aria-label="Escribí el motivo" maxLength={300} className={CAMPO} value={otro} onChange={(e) => setOtro(e.target.value)} />}
+          <p className="text-[13px] text-texto-suave">Se cierra con ese motivo. La tasación no se borra y se puede deshacer desde Limpieza.</p>
+        </fieldset>
+      )}
       {modo === 'sin_cliente' && <p className="text-[13px] text-texto-suave">Se cierra con el motivo «Tasación sin cliente». La tasación no se borra.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {modo && (
         <div className="flex justify-end">
-          <button type="button" className={cn(BOTON, 'bg-foreground text-background')} disabled={enviando || (modo === 'existente' && !elegido)} onClick={() => void guardar()}>
+          <button type="button" className={cn(BOTON, 'bg-foreground text-background')} disabled={enviando || (modo === 'existente' && !elegido) || (modo === 'descartar' && motivo === 'otro' && !otro.trim())} onClick={() => void guardar()}>
             {enviando && <Loader2 aria-hidden className="mr-2 size-4 animate-spin" />}Guardar
           </button>
         </div>
