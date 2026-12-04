@@ -7,6 +7,7 @@ import { esAsesorAsignable } from '@/lib/deals/asesor-asignable'
 import { direccionReal } from '@/lib/crm/direccion-real'
 import { enArgentina } from '@/lib/crm/horario-laboral'
 import { MOTIVO_SIN_CLIENTE, type Resolucion } from '@/lib/crm/completar-clientes'
+import { validarDatosCliente } from '@/lib/deals/proceso-manual'
 
 function sb() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
@@ -67,7 +68,8 @@ export async function listarPendientes(): Promise<{ pendientes: Pendiente[]; ase
 export async function buscarContactos(q: string): Promise<ContactoEncontrado[]> {
   const t = q.trim().slice(0, 80)
   if (t.length < 2) return []
-  const p = `"%${t.replace(/[\\%_]/g, '\\$&').replace(/"/g, '\\"')}%"`
+  // Dos capas de escape: `\\%` para el LIKE y la barra doblada porque PostgREST se come una (CLAUDE.md, TRAMPA 2).
+  const p = `"%${t.replace(/[\\%_]/g, '\\\\$&').replace(/"/g, '\\"')}%"`
   const digitos = t.replace(/\D/g, '')
   const condiciones = [`full_name.ilike.${p}`, `email.ilike.${p}`]
   if (digitos.length >= 6) condiciones.push(`phone_norm.like.%${digitos.slice(-10)}%`)
@@ -78,15 +80,15 @@ export async function buscarContactos(q: string): Promise<ContactoEncontrado[]> 
     .map((c) => ({ id: c.id, nombre: c.full_name?.trim() || 'Sin nombre', telefono: c.phone, email: c.email }))
 }
 
-export type Resultado = { ok: true; avisos: string[] } | { ok: false; status: number; error: string }
+export type Resultado = { ok: true; avisos: string[]; nombre: string | null } | { ok: false; status: number; error: string }
 
 export async function resolver(dealId: string, r: Resolucion, autorId: string): Promise<Resultado> {
   const db = sb()
   const { data, error } = await db.from('deals')
-    .select('id, stage, stage_changed_at, scheduled_date, appraisal_id, contact_id, contacto:contact_id(phone, email)')
+    .select('id, stage, stage_changed_at, scheduled_date, appraisal_id, contact_id, property_address, contacto:contact_id(full_name, phone, email)')
     .eq('id', dealId).maybeSingle()
   if (error) throw new Error(`resolver: ${error.message}`)
-  const d = data as unknown as { stage: string; stage_changed_at: string | null; scheduled_date: string | null; appraisal_id: string | null; contact_id: string | null; contacto: { phone: string | null; email: string | null } | null } | null
+  const d = data as unknown as { stage: string; stage_changed_at: string | null; scheduled_date: string | null; appraisal_id: string | null; contact_id: string | null; property_address: string | null; contacto: { full_name: string | null; phone: string | null; email: string | null } | null } | null
   if (!d) return { ok: false, status: 404, error: 'No encontramos este proceso.' }
   if (!ABIERTAS.includes(d.stage) || !d.appraisal_id || d.contacto?.phone || d.contacto?.email) {
     return { ok: false, status: 409, error: 'Este proceso ya se resolvió. Actualizá la página.' }
@@ -99,31 +101,41 @@ export async function resolver(dealId: string, r: Resolucion, autorId: string): 
       p_autor: autorId, p_motivo: MOTIVO_SIN_CLIENTE, p_asesor: null, p_tarea: false,
     })
     if (e) throw new Error(`resolver (descartar): ${e.message}`)
-    return Number(n) === 1 ? { ok: true, avisos: [] } : { ok: false, status: 409, error: 'El proceso cambió. Actualizá la página.' }
+    return Number(n) === 1 ? { ok: true, avisos: [], nombre: null } : { ok: false, status: 409, error: 'El proceso cambió. Actualizá la página.' }
   }
 
   if (!(await esAsesorAsignable(db, r.asesorId))) return { ok: false, status: 400, error: 'Ese asesor no puede tener procesos (tiene que estar activo).' }
   let contactId: string
   if (r.modo === 'existente') {
-    const { data: c } = await db.from('contacts').select('id').eq('id', r.contactId).maybeSingle()
-    if (!c) return { ok: false, status: 404, error: 'No encontramos a esa persona.' }
+    const { data: c } = await db.from('contacts').select('id, phone, email').eq('id', r.contactId).maybeSingle()
+    const persona = c as { phone: string | null; email: string | null } | null
+    // Solo una persona a la que se pueda llamar o escribir: si no, sería otro relleno.
+    if (!persona || (!persona.phone?.trim() && !persona.email?.trim())) return { ok: false, status: 404, error: 'No encontramos a esa persona.' }
     contactId = r.contactId
   } else {
+    // El nombre no puede ser la dirección: es justo el problema que se está arreglando.
+    const v = validarDatosCliente({ nombre: r.nombre, telefono: r.telefono, email: r.email }, d.property_address)
+    if (!v.ok) return { ok: false, status: 400, error: v.errores.join(' ') }
     contactId = await encontrarOCrearContacto({ nombre: r.nombre, telefono: r.telefono, email: r.email, origen: null, asesorId: r.asesorId })
   }
   const relleno = d.contact_id !== contactId ? d.contact_id : null
   // Primero el vínculo: si algo de lo que sigue falla, el cliente ya quedó cargado.
-  const { error: e1 } = await db.from('deals').update({ contact_id: contactId, assigned_to: r.asesorId, updated_at: new Date().toISOString() })
+  // Solo si nadie lo resolvió en el medio (otra pestaña, otra persona): si no, 409 y no se sigue.
+  let cambio = db.from('deals').update({ contact_id: contactId, assigned_to: r.asesorId, updated_at: new Date().toISOString() })
     .eq('id', dealId).eq('stage', d.stage)
+  cambio = d.contact_id ? cambio.eq('contact_id', d.contact_id) : cambio.is('contact_id', null)
+  const { data: cambiados, error: e1 } = await cambio.select('id')
   if (e1) throw new Error(`resolver (proceso): ${e1.message}`)
+  if (!cambiados?.length) return { ok: false, status: 409, error: 'Este proceso ya se resolvió. Actualizá la página.' }
   const avisos: string[] = []
   const paso = async (que: string, f: () => PromiseLike<{ error: { message: string } | null }>) => {
     const { error: e } = await f()
     if (e) { console.error(`completar-clientes: ${que}`, { dealId, e: e.message }); avisos.push(`No se pudo ${que}.`) }
   }
   await paso('ligar la tasación a la persona', () => db.from('appraisals').update({ contact_id: contactId }).eq('id', d.appraisal_id!))
+  // `dismissed` y no `completed`: nadie hizo esas llamadas, y las métricas cuentan las completadas.
   await paso('cerrar las tareas "Actualizar contacto"', () => db.from('tasks')
-    .update({ status: 'completed', completed_at: new Date().toISOString(), completed_by: autorId })
+    .update({ status: 'dismissed', completed_at: new Date().toISOString(), completed_by: autorId })
     .eq('deal_id', dealId).eq('type', 'update_contact').eq('status', 'pending'))
   try {
     await createTask({
@@ -134,19 +146,26 @@ export async function resolver(dealId: string, r: Resolucion, autorId: string): 
     console.error('completar-clientes: tarea', { dealId, e })
     avisos.push('No se pudo crear la tarea "Retomar el contacto".')
   }
-  if (relleno) {
-    try {
-      const [o, a, t] = await Promise.all([
-        db.from('deals').select('id', { count: 'exact', head: true }).eq('contact_id', relleno),
-        db.from('contact_activities').select('id', { count: 'exact', head: true }).eq('contact_id', relleno),
-        db.from('appraisals').select('id', { count: 'exact', head: true }).eq('contact_id', relleno),
-      ])
-      if (!o.error && !a.error && !t.error && o.count === 0 && a.count === 0 && t.count === 0) {
-        await db.from('contacts').delete().eq('id', relleno).is('phone', null).is('email', null)
-      }
-    } catch (e) {
-      console.error('completar-clientes: borrar el relleno', { relleno, e })
-    }
+  if (relleno && /\d/.test(d.contacto?.full_name ?? '')) await borrarRelleno(db, relleno)
+  const { data: quien } = await db.from('contacts').select('full_name').eq('id', contactId).maybeSingle()
+  return { ok: true, avisos, nombre: (quien as { full_name: string | null } | null)?.full_name ?? null }
+}
+
+/**
+ * Las tablas que guardan algo de una persona y se perderían o quedarían sin dueño al borrarla
+ * (todas las FKs a `contacts` el 2026-12-04, menos las de navegación anónima). Con una sola fila
+ * en cualquiera, no se borra: era alguien.
+ */
+const REFERENCIAS = ['deals', 'contact_activities', 'appraisals', 'scheduled_appraisals', 'properties', 'property_visits',
+  'funnel_lead_submissions', 'funnel_meta_audience_members', 'video_bienvenida_enlaces', 'video_view_state']
+
+async function borrarRelleno(db: ReturnType<typeof sb>, id: string) {
+  try {
+    const cuentas = await Promise.all(REFERENCIAS.map((t) => db.from(t).select('contact_id', { count: 'exact', head: true }).eq('contact_id', id)))
+    if (cuentas.some((c) => c.error || (c.count ?? 1) > 0)) return
+    const { error } = await db.from('contacts').delete().eq('id', id).is('phone', null).is('email', null)
+    if (error) console.error('completar-clientes: no se pudo borrar el relleno', { id, error: error.message })
+  } catch (e) {
+    console.error('completar-clientes: borrar el relleno', { id, e })
   }
-  return { ok: true, avisos }
 }

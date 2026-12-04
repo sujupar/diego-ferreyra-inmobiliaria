@@ -64,11 +64,11 @@ function Tarjeta({ p, asesores, alListo }: { p: Pendiente; asesores: Asesor[]; a
     setEnviando(true)
     const cuerpo = modo === 'sin_cliente' ? { modo } : modo === 'existente' ? { modo, contactId: elegido?.id, asesorId: asesor } : { modo, ...nuevo, asesorId: asesor }
     try {
-      const r = await leerJson<{ avisos: string[] }>(await fetch(`/api/crm/completar-clientes/${p.id}`, {
+      const r = await leerJson<{ avisos: string[]; nombre: string | null }>(await fetch(`/api/crm/completar-clientes/${p.id}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
       }))
       if (!r.ok) return setError(r.error)
-      const quien = modo === 'sin_cliente' ? 'marcada sin cliente' : `a nombre de ${modo === 'existente' ? elegido?.nombre : nuevo.nombre}`
+      const quien = modo === 'sin_cliente' ? 'marcada sin cliente' : `a nombre de ${r.data.nombre ?? (modo === 'existente' ? elegido?.nombre : nuevo.nombre)}`
       alListo([quien, ...r.data.avisos].join(' · '))
     } catch {
       setError('No se pudo guardar. Probá de nuevo.')
