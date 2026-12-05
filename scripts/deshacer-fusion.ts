@@ -3,13 +3,18 @@
  * actividades, historial y envíos, y deja el proceso que quedó como estaba antes.
  *   node --env-file=.env.local --import tsx scripts/deshacer-fusion.ts <lote>            # simula (ROLLBACK)
  *   node --env-file=.env.local --import tsx scripts/deshacer-fusion.ts <lote> --aplicar
+ *
+ * Lo que NO vuelve (revisión del PR #133): las filas de `crm_limpieza`, `crm_revision` y
+ * `mailchimp_sync_state` del absorbido, que la fusión borra sin guardar (describían al duplicado
+ * mismo). Y las notas del que quedó NO se pisan: el texto "De su solicitud del…" que sumó la
+ * fusión queda, para no borrar lo que el equipo escribió después.
  */
 import { Client } from 'pg'
 
 const lote = process.argv[2]
 const APLICAR = process.argv.includes('--aplicar')
 const PK: Record<string, string> = { video_bienvenida_enlaces: 'codigo' }
-const CAMPOS_QUEDA = ['created_at', 'origin', 'landing_variant', 'origin_metadata', 'notes', 'meta_campaign_id', 'meta_campaign_name',
+const CAMPOS_QUEDA = ['created_at', 'origin', 'landing_variant', 'origin_metadata', 'meta_campaign_id', 'meta_campaign_name',
   'meta_adset_id', 'meta_adset_name', 'meta_ad_id', 'meta_ad_name', 'meta_placement', 'meta_site_source']
 
 async function main() {
@@ -25,6 +30,8 @@ async function main() {
     const restaurados = new Set<string>()
     for (const f of filas) {
       await c.query(`INSERT INTO deals SELECT * FROM jsonb_populate_record(NULL::deals, $1::jsonb)`, [f.absorbido])
+      // El disparador de etapas anota un "alta" nueva al reinsertar; su historial real vuelve abajo.
+      await c.query(`DELETE FROM deal_stage_history WHERE deal_id=$1 AND from_stage IS NULL AND changed_at=now()`, [f.absorbido_id])
       for (const [clave, ids] of Object.entries(f.movidos as Record<string, string[]>)) {
         const [t, col] = clave.split('.')
         await c.query(`UPDATE ${t} SET ${col}=$1 WHERE ${PK[t] ?? 'id'}::text = ANY($2)`, [f.absorbido_id, ids])

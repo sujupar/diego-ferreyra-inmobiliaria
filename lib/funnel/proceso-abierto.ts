@@ -44,8 +44,15 @@ export function direccionReal(d: string | null | undefined): string {
 export function direccionesCompatibles(a: string | null | undefined, b: string | null | undefined): boolean {
   const x = direccionReal(a)
   const y = direccionReal(b)
-  return !x || !y || x === y || x.includes(y) || y.includes(x)
+  if (!x || !y) return true
+  // Los números tienen que ser los mismos: sin esto, "cabildo200" está contenido en
+  // "cabildo2000" y dos propiedades de la misma calle se tomaban como una (revisión del PR #133).
+  const nx = numeros(x), ny = numeros(y)
+  if (nx && ny && nx !== ny) return false
+  return x === y || x.includes(y) || y.includes(x)
 }
+
+const numeros = (s: string) => (s.match(/\d+/g) ?? []).join(',')
 
 /**
  * El proceso abierto que corresponde a este envío, o null si hay que crear uno.

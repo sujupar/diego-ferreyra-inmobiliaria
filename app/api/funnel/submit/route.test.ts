@@ -59,7 +59,7 @@ vi.mock('@supabase/supabase-js', () => {
 
   function constructor(nombre: string) {
     const filtros: Array<(f: Record<string, unknown>) => boolean> = []
-    let modo: 'select' | 'insert' | 'delete' = 'select'
+    let modo: 'select' | 'insert' | 'delete' | 'update' = 'select'
     let aInsertar: Record<string, unknown> | null = null
     let limite: number | null = null
     let ordenCol = 'created_at'
@@ -83,6 +83,10 @@ vi.mock('@supabase/supabase-js', () => {
         return { data: [fila], error: null }
       }
       const coinciden = tabla.filter((f) => filtros.every((p) => p(f)))
+      if (modo === 'update') {
+        for (const f of coinciden) Object.assign(f, aInsertar)
+        return { data: coinciden, error: null }
+      }
       if (modo === 'delete') {
         for (const f of coinciden) tabla.splice(tabla.indexOf(f), 1)
         return { data: coinciden, error: null }
@@ -99,7 +103,7 @@ vi.mock('@supabase/supabase-js', () => {
       select: () => q,
       insert: (row: Record<string, unknown>) => { modo = 'insert'; aInsertar = row; return q },
       delete: () => { modo = 'delete'; return q },
-      update: (row: Record<string, unknown>) => { modo = 'select'; aInsertar = row; return q },
+      update: (row: Record<string, unknown>) => { modo = 'update'; aInsertar = row; return q },
       eq: (c: string, v: unknown) => { filtros.push((f) => f[c] === v); return q },
       in: (c: string, vs: unknown[]) => { filtros.push((f) => vs.includes(f[c])); return q },
       ilike: (c: string, v: string) => {
@@ -611,6 +615,15 @@ describe('reenvío de alguien con su proceso abierto (crm-un-proceso-por-recorri
     await POST(pedido(ENVIO_TASACION))
     expect(bd.deals).toHaveLength(2)
     expect(tiposDelEnvio(1)).toHaveLength(6)
+  })
+
+  it('completa la atribución que el proceso no tenía, sin pisar la que ya tenía', async () => {
+    await POST(pedido({ ...ENVIO_TASACION, landingVariant: 'A' }))
+    bd.deals[0].meta_campaign_id = null
+    bd.reloj += 24 * 3600_000
+    await POST(pedido({ ...ENVIO_TASACION, landingVariant: 'B', attribution: { fb_campaign_id: '120', utm_campaign: 'Captacion' } }))
+    expect(bd.deals).toHaveLength(1)
+    expect(bd.deals[0]).toMatchObject({ meta_campaign_id: '120', landing_variant: 'A' })
   })
 
   it('otra propiedad (otra dirección) es otro proceso', async () => {

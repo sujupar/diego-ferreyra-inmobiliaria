@@ -37,6 +37,9 @@ function direccionReal(d: string | null): string {
 }
 const compatibles = (a: Deal, b: Deal) => {
   const x = direccionReal(a.property_address), y = direccionReal(b.property_address)
+  // Mismos números: "cabildo200" está contenido en "cabildo2000" (revisión del PR #133).
+  const n = (s: string) => (s.match(/\d+/g) ?? []).join(',')
+  if (x && y && n(x) && n(y) && n(x) !== n(y)) return false
   return !x || !y || x === y || x.includes(y) || y.includes(x)
 }
 
