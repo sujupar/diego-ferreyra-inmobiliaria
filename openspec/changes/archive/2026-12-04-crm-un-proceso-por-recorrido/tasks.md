@@ -3,4 +3,4 @@
 - [x] Migración que registra `crm_fusion` (`20261204000002`, la tabla ya existía)
 - [x] Landing: reusar el proceso abierto (`lib/funnel/proceso-abierto.ts` + `crearContactoYDeal` + ruta del formulario) con pruebas
 - [x] Métrica "Precio tasado promedio por semana" en el Tablero de /metrics con pruebas, verificada contra la base
-- [ ] Revisión, QA en la vista previa, merge, prueba en producción
+- [x] Revisión (5 hallazgos: direcciones con otra altura, atribución al reusar, deshacer), QA en la vista previa, merge (PR #133)
