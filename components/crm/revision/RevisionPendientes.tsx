@@ -84,13 +84,17 @@ function useNota(tipo: TipoRevision, id: string, inicial: string) {
   const [estado, setEstado] = useState<'' | 'guardando' | 'guardado' | 'error'>('')
   const guardada = useRef(inicial)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const turno = useRef(0)
 
   async function guardar(texto: string) {
     if (texto === guardada.current) return
+    const mio = ++turno.current
     setEstado('guardando')
-    const r = await leerJson(await fetch(`/api/crm/revision/${id}/nota`, {
+    const r = await fetch(`/api/crm/revision/${id}/nota`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo, nota: texto }),
-    })).catch(() => null)
+    }).then((x) => leerJson(x)).catch(() => null)
+    // Una respuesta vieja que llega tarde no pisa el estado de un guardado más nuevo.
+    if (mio !== turno.current) return
     if (r?.ok) { guardada.current = texto; setEstado('guardado') } else setEstado('error')
   }
   function cambiar(texto: string) {
@@ -103,7 +107,9 @@ function useNota(tipo: TipoRevision, id: string, inicial: string) {
     void guardar(nota)
   }
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
-  return { nota, estado, cambiar, salir, pendiente: () => nota !== guardada.current, guardarYa: () => guardar(nota) }
+  // Al decidir, la nota viaja en el mismo pedido: se cancela el autoguardado pendiente.
+  function alDecidir() { if (timer.current) clearTimeout(timer.current) }
+  return { nota, estado, cambiar, salir, alDecidir }
 }
 
 function Tarjeta({ p, tipo, verAsesor, alListo }: { p: ItemRevision; tipo: TipoRevision; verAsesor: boolean; alListo: (texto: string) => void }) {
@@ -134,10 +140,10 @@ function Tarjeta({ p, tipo, verAsesor, alListo }: { p: ItemRevision; tipo: TipoR
     setError(null)
     setEnviando(true)
     try {
-      // La nota viaja con la decisión: primero se asegura que esté guardada.
-      if (n.pendiente()) await n.guardarYa()
+      // La nota viaja con la decisión: es lo que se ve en pantalla, aunque el autoguardado no haya llegado.
+      n.alDecidir()
       const r = await leerJson<{ avisos: string[] }>(await fetch(`/api/crm/revision/${p.id}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo, ...d }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo, ...d, nota: n.nota }),
       }))
       if (!r.ok) {
         if (r.status === 422) return setCompletar(true)
