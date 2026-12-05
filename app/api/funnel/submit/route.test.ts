@@ -28,6 +28,7 @@ const bd = vi.hoisted(() => ({
   contactos: [] as Array<Record<string, unknown>>,
   deals: [] as Array<Record<string, unknown>>,
   trabajos: [] as Array<Record<string, unknown>>,
+  actividades: [] as Array<Record<string, unknown>>,
   /** Rechazos registrados (`funnel_submit_rejections`): la red de seguridad de los leads rebotados. */
   rechazos: [] as Array<Record<string, unknown>>,
   /** Cada llamada a `.rpc(nombre, args)`, en orden. */
@@ -52,6 +53,7 @@ vi.mock('@supabase/supabase-js', () => {
     if (nombre === 'deals') return bd.deals
     if (nombre === 'funnel_lead_jobs') return bd.trabajos
     if (nombre === 'funnel_submit_rejections') return bd.rechazos
+    if (nombre === 'contact_activities') return bd.actividades
     return []
   }
 
@@ -99,6 +101,7 @@ vi.mock('@supabase/supabase-js', () => {
       delete: () => { modo = 'delete'; return q },
       update: (row: Record<string, unknown>) => { modo = 'select'; aInsertar = row; return q },
       eq: (c: string, v: unknown) => { filtros.push((f) => f[c] === v); return q },
+      in: (c: string, vs: unknown[]) => { filtros.push((f) => vs.includes(f[c])); return q },
       ilike: (c: string, v: string) => {
         filtros.push((f) => String(f[c] ?? '').toLowerCase() === String(v).toLowerCase())
         return q
@@ -260,6 +263,7 @@ beforeEach(() => {
   bd.contactos = []
   bd.deals = []
   bd.trabajos = []
+  bd.actividades = []
   bd.rechazos = []
   bd.rpcs = []
   bd.fallaElDeal = false
@@ -367,12 +371,17 @@ describe('dedup de 5 minutos (sin cambios de comportamiento)', () => {
     expect(bd.deals).toHaveLength(1)
   })
 
-  it('pasados los 5 minutos vuelve a crear', async () => {
+  it('pasados los 5 minutos ya no es un duplicado: es un reenvío que se anota en su proceso abierto', async () => {
     await POST(pedido(ENVIO_TASACION))
     bd.reloj += 6 * 60_000
     const segundo = await (await POST(pedido(ENVIO_TASACION))).json()
     expect(segundo.deduplicated).toBeUndefined()
-    expect(bd.deals).toHaveLength(2)
+    expect(segundo.ok).toBe(true)
+    // Un recorrido, un proceso (crm-un-proceso-por-recorrido, D7).
+    expect(bd.deals).toHaveLength(1)
+    expect(bd.envios.map((e) => e.deal_id)).toEqual([bd.deals[0].id, bd.deals[0].id])
+    expect(bd.actividades).toHaveLength(1)
+    expect(bd.actividades[0]).toMatchObject({ kind: 'note', automatic: true, deal_id: bd.deals[0].id, created_by: null })
   })
 
   it('dedupea por teléfono aunque cambie el email', async () => {
@@ -571,5 +580,51 @@ describe('reserva abandonada por una muerte dura del proceso', () => {
     await POST(pedido(ENVIO_TASACION))
     const reserva = bd.rpcs.find((r) => r.nombre === 'reservar_envio_embudo')!
     expect(reserva.args.p_inflight_seconds).toBeLessThan(26)
+  })
+})
+
+describe('reenvío de alguien con su proceso abierto (crm-un-proceso-por-recorrido, D7)', () => {
+  const tiposDelEnvio = (n: number) =>
+    bd.trabajos.filter((t) => t.submission_id === bd.envios[n].id).map((t) => t.kind).sort()
+
+  it('con el proceso en Solicitud: no repite el email ni la tarea, pero sí el WhatsApp y la conversión', async () => {
+    await POST(pedido(ENVIO_TASACION))
+    bd.reloj += 24 * 3600_000
+    await POST(pedido(ENVIO_TASACION))
+    expect(tiposDelEnvio(0)).toHaveLength(6)
+    expect(tiposDelEnvio(1)).toEqual(['anon_stitch', 'capi', 'mailchimp', 'whatsapp'])
+  })
+
+  it('con el proceso ya coordinado: tampoco manda el saludo de bienvenida', async () => {
+    await POST(pedido(ENVIO_TASACION))
+    bd.deals[0].stage = 'scheduled'
+    bd.reloj += 24 * 3600_000
+    await POST(pedido(ENVIO_TASACION))
+    expect(tiposDelEnvio(1)).toEqual(['anon_stitch', 'capi', 'mailchimp'])
+    expect(bd.deals).toHaveLength(1)
+  })
+
+  it('con el proceso cerrado (perdido) se crea uno nuevo, con todos sus avisos', async () => {
+    await POST(pedido(ENVIO_TASACION))
+    bd.deals[0].stage = 'lost'
+    bd.reloj += 24 * 3600_000
+    await POST(pedido(ENVIO_TASACION))
+    expect(bd.deals).toHaveLength(2)
+    expect(tiposDelEnvio(1)).toHaveLength(6)
+  })
+
+  it('otra propiedad (otra dirección) es otro proceso', async () => {
+    await POST(pedido({ ...ENVIO_TASACION, propertyLocation: 'Cabildo 2000' }))
+    bd.reloj += 24 * 3600_000
+    await POST(pedido({ ...ENVIO_TASACION, propertyLocation: 'Olleros 1500' }))
+    expect(bd.deals).toHaveLength(2)
+  })
+
+  it('la clase gratuita no se mezcla: cada registro sigue siendo su propio proceso', async () => {
+    const CLASE = { ...ENVIO_TASACION, funnel: 'clase', propertyLocation: undefined, tipoCliente: 'propietario' }
+    await POST(pedido(CLASE))
+    bd.reloj += 24 * 3600_000
+    await POST(pedido(CLASE))
+    expect(bd.deals).toHaveLength(2)
   })
 })

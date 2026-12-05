@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createHash } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
-import { crearContactoYDeal } from '@/lib/funnel/create-funnel-lead'
+import { crearContactoYDeal, type FunnelLeadResult } from '@/lib/funnel/create-funnel-lead'
+import { avisosQueSeOmiten } from '@/lib/funnel/proceso-abierto'
 import { construirTrabajos } from '@/lib/funnel/jobs-logic'
 import { SubmitSchema, resolverCanales } from '@/lib/funnel/submit-schema'
 import { esVistaPreviaDelMapa } from '@/lib/funnel/heatmap-preview'
@@ -297,7 +298,7 @@ export async function POST(req: NextRequest) {
   const submissionId = fila.submission_id
 
   // --- 2 y 3) Contacto + deal. Es TODO lo que se crea mientras la persona espera.
-  let result: { contactId: string; dealId: string }
+  let result: FunnelLeadResult
   try {
     result = await crearContactoYDeal({
       funnel: d.funnel,
@@ -326,7 +327,7 @@ export async function POST(req: NextRequest) {
   // AMBOS embudos disparan CompleteRegistration: las campañas Meta optimizan por
   // COMPLETE_REGISTRATION (promoted_object de los adsets activos). Cambiarlo
   // desalinearía el conteo de resultados en Ads Manager — decisión 2026-07-17.
-  const trabajos = construirTrabajos({
+  let trabajos = construirTrabajos({
     funnel: d.funnel,
     contactId: result.contactId,
     dealId: result.dealId,
@@ -347,6 +348,13 @@ export async function POST(req: NextRequest) {
     ip: ip === 'unknown' ? null : ip,
     userAgent: req.headers.get('user-agent'),
   })
+
+  // Un reenvío de alguien que ya tenía su proceso abierto no repite los avisos de "entró
+  // alguien nuevo" (crm-un-proceso-por-recorrido, D7). La conversión a Meta sí sale.
+  if (result.reusado) {
+    const omitir = avisosQueSeOmiten(result.reusado.etapa)
+    trabajos = trabajos.filter((t) => !omitir.includes(t.kind))
+  }
 
   const cerrar = () =>
     supabase.rpc('completar_envio_embudo', {

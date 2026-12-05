@@ -3,6 +3,7 @@ import { createDeal } from '@/lib/supabase/deals'
 import { attributionToDealColumns, type FunnelAttribution } from '@/lib/funnel/attribution'
 import { FUNNEL_PLACEHOLDER_LABEL, buildPlaceholderAddress } from '@/lib/funnel/placeholder'
 import { ultimos10Digitos } from '@/lib/phone/ultimos-digitos'
+import { ETAPAS_ABIERTAS, elegirProcesoAbierto, notaDeReenvio, direccionReal, type ProcesoCandidato } from '@/lib/funnel/proceso-abierto'
 
 export type FunnelKind = 'tasacion' | 'clase'
 
@@ -54,6 +55,12 @@ export interface FunnelLeadInput {
 export interface FunnelLeadResult {
   contactId: string
   dealId: string
+  /**
+   * La persona ya tenía un proceso de tasación abierto y el envío se anotó ahí en vez
+   * de crear otro (crm-un-proceso-por-recorrido, D7). Trae la etapa de ese proceso,
+   * que decide qué avisos se omiten (`avisosQueSeOmiten`).
+   */
+  reusado?: { etapa: string }
 }
 
 /**
@@ -127,6 +134,8 @@ export async function crearContactoYDeal(input: FunnelLeadInput): Promise<Funnel
       .eq('id', resolvedContactId)
     if (errTel) console.warn('[funnel] no se pudo actualizar el teléfono del contacto', errTel.message)
   }
+  // El contacto ya existía: solo así puede tener un proceso abierto.
+  const contactoReusado = resolvedContactId
   if (!resolvedContactId) {
     const { data, error } = await supabase
       .from('contacts')
@@ -139,7 +148,15 @@ export async function crearContactoYDeal(input: FunnelLeadInput): Promise<Funnel
   // En este punto el contacto siempre existe (reutilizado o recién creado).
   const contactId: string = resolvedContactId
 
-  // 2) Crear deal (property_address NOT NULL → ubicación capturada o placeholder)
+  // 2) ¿Ya tiene un proceso de tasación abierto? Entonces el envío se anota ahí: una
+  //    persona, un recorrido, un proceso (crm-un-proceso-por-recorrido, D7). Solo tasación:
+  //    la clase gratuita es otro embudo y cada registro es su propio evento.
+  if (input.funnel === 'tasacion' && contactoReusado !== null) {
+    const reusado = await anotarEnProcesoAbierto(supabase, contactId, input)
+    if (reusado) return { contactId, dealId: reusado.id, reusado: { etapa: reusado.stage } }
+  }
+
+  // 3) Crear deal (property_address NOT NULL → ubicación capturada o placeholder)
   const placeholder = buildPlaceholderAddress(input.funnel, name)
   const propertyAddress =
     input.funnel === 'tasacion' && input.propertyLocation?.trim()
@@ -175,4 +192,55 @@ export async function crearContactoYDeal(input: FunnelLeadInput): Promise<Funnel
   }, null) // el embudo es el sistema: sin autor (crm-linea-de-tiempo D1)
 
   return { contactId, dealId }
+}
+
+/**
+ * Busca el proceso de tasación abierto del contacto y, si hay uno compatible, le anota el
+ * reenvío: una nota automática en la línea de tiempo, el mensaje sumado a las notas del
+ * proceso, y la dirección si el proceso solo tenía la de relleno. Devuelve el proceso, o
+ * null si hay que crear uno nuevo.
+ *
+ * Si la búsqueda falla se crea un proceso nuevo, como antes: un duplicado se unifica
+ * después, una persona que se registró y no quedó en ningún lado no se recupera.
+ */
+async function anotarEnProcesoAbierto(
+  supabase: ReturnType<typeof admin>,
+  contactId: string,
+  input: FunnelLeadInput,
+): Promise<ProcesoCandidato | null> {
+  const { data, error } = await supabase
+    .from('deals')
+    .select('id, stage, origin, property_address, created_at, notes')
+    .eq('contact_id', contactId)
+    .in('stage', ETAPAS_ABIERTAS as unknown as string[])
+  if (error) {
+    console.warn('[funnel] no se pudo buscar el proceso abierto; se crea uno nuevo', error.message)
+    return null
+  }
+  const filas = (data ?? []) as (ProcesoCandidato & { notes: string | null })[]
+  const elegido = elegirProcesoAbierto(filas, input.propertyLocation)
+  if (!elegido) return null
+  const fila = filas.find((f) => f.id === elegido.id)!
+
+  const nota = notaDeReenvio(new Date(), { ubicacion: input.propertyLocation, mensaje: input.message })
+  const cambios: Record<string, unknown> = {
+    notes: [fila.notes?.trim() || null, nota].filter(Boolean).join('\n\n'),
+  }
+  const ubicacion = input.propertyLocation?.trim()
+  if (ubicacion && !direccionReal(fila.property_address) && direccionReal(ubicacion)) {
+    cambios.property_address = ubicacion
+  }
+  // Nada de esto puede tumbar el registro: el proceso ya existe y la persona ya quedó en él.
+  const { error: errDeal } = await supabase.from('deals').update(cambios).eq('id', elegido.id)
+  if (errDeal) console.warn('[funnel] no se pudo anotar el reenvío en el proceso', errDeal.message)
+  const { error: errNota } = await supabase.from('contact_activities').insert({
+    contact_id: contactId,
+    deal_id: elegido.id,
+    kind: 'note',
+    body: nota,
+    created_by: null,
+    automatic: true,
+  })
+  if (errNota) console.warn('[funnel] no se pudo dejar la nota del reenvío', errNota.message)
+  return elegido
 }
