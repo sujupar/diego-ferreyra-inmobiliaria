@@ -56,6 +56,10 @@ export const VIDEO_KEYS = {
   'hero-tasacion-b-animado': { label: 'Video de la Versión B — video animado (desde el 19/11/2026)', orden: 16, pagina: 'tasacion-neta', desde: '2026-11-19' },
   'hero-tasacion-neta-corto': { label: 'Video de la Versión B — VSL corto (6/11 al 19/11/2026)', orden: 18, retirada: true, pagina: 'tasacion-neta', desde: '2026-11-06', hasta: '2026-11-19' },
   'hero-tasacion-neta': { label: 'Video de la Versión B — VSL largo (hasta el 6/11/2026)', orden: 20, retirada: true, pagina: 'tasacion-neta', hasta: '2026-11-06' },
+  // Landing de propietarios de propiedades grandes (2026-12-04): el MISMO archivo que la B,
+  // con clave propia porque es otra página y otra campaña. Sin `pagina`: esa landing no
+  // tiene mapa de calor (el visor asume A/B en tasación).
+  'hero-tasacion-propietarios': { label: 'Video de la landing de propietarios (desde el 5/12/2026)', orden: 17, desde: '2026-12-05' },
   'hero-clase': { label: 'Video del hero', orden: 30, pagina: 'clase' },
   'clase-completa': { label: 'Clase completa (página de gracias)', orden: 40 },
   // Video de bienvenida (tasacion-video-bienvenida): la página personal `inmodf.com.ar/t/<código>`

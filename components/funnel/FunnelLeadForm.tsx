@@ -38,6 +38,10 @@ export interface FunnelLeadValues {
   email: string
   propertyLocation?: string
   tipoCliente?: string
+  /** Zona de la propiedad (solo si la landing pasa `propiedad`). */
+  neighborhood?: string
+  /** Ambientes, tal cual la opción elegida ("3", "5 o más"). */
+  ambientes?: string
   /** honeypot — debe quedar vacío */
   company?: string
 }
@@ -51,7 +55,19 @@ interface FunnelLeadFormProps {
   whatsappCta?: boolean
   /** Aclaración bajo el botón (ej. "Te llega un WhatsApp para coordinar"). */
   footnote?: string
+  /**
+   * Preguntas sobre la propiedad (landing de propietarios, 2026-12-04): zona y ambientes,
+   * obligatorias. Sin este prop el formulario queda EXACTAMENTE como antes.
+   */
+  propiedad?: FunnelPropiedadPreguntas
   onSubmit: (values: FunnelLeadValues) => Promise<void>
+}
+
+export interface FunnelPropiedadPreguntas {
+  barrioLabel: string
+  barrios: readonly string[]
+  ambientesLabel: string
+  ambientes: readonly string[]
 }
 
 /** Logo oficial de WhatsApp (SVG inline, sin dependencias). */
@@ -98,6 +114,7 @@ export function FunnelLeadForm({
   tipoClienteOptions,
   whatsappCta = false,
   footnote,
+  propiedad,
   onSubmit,
 }: FunnelLeadFormProps) {
   const [values, setValues] = useState<FunnelLeadValues>({ name: '', phone: '', email: '', company: '' })
@@ -169,6 +186,8 @@ export function FunnelLeadForm({
     if (name.length < 2) return setError('Escribí tu nombre para continuar.')
     if (!phoneRaw) return setError('Necesitamos tu WhatsApp para coordinar la tasación.')
     if (!emailValido(email)) return setError('Revisá el email: parece que le falta algo (ej. nombre@gmail.com).')
+    if (propiedad && !values.neighborhood) return setError('Elegí dónde está la propiedad.')
+    if (propiedad && !values.ambientes) return setError('Elegí cuántos ambientes tiene la propiedad.')
 
     submittingRef.current = true
     setSubmitting(true)
@@ -249,6 +268,50 @@ export function FunnelLeadForm({
         onChange={(e) => set('email', e.target.value)}
         className="rounded-lg border border-[#DEE2E6] px-4 py-3"
       />
+      {propiedad && (
+        <>
+          <select
+            aria-label={propiedad.barrioLabel}
+            value={values.neighborhood ?? ''}
+            onChange={(e) => set('neighborhood', e.target.value)}
+            className={`rounded-lg border border-[#DEE2E6] bg-white px-4 py-3 ${values.neighborhood ? 'text-[#152238]' : 'text-[#7C8794]'}`}
+          >
+            <option value="" disabled>
+              {propiedad.barrioLabel}
+            </option>
+            {propiedad.barrios.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+          <fieldset className="flex flex-col gap-2 text-left">
+            <legend className="mb-1 text-sm font-semibold text-[#0d2d49]">{propiedad.ambientesLabel}</legend>
+            <div className="flex flex-wrap gap-2">
+              {propiedad.ambientes.map((a) => (
+                <label
+                  key={a}
+                  className={`cursor-pointer rounded-lg border px-3.5 py-2 text-sm font-semibold transition ${
+                    values.ambientes === a
+                      ? 'border-[#084898] bg-[#084898] text-white'
+                      : 'border-[#DEE2E6] text-[#152238]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="ambientes"
+                    value={a}
+                    checked={values.ambientes === a}
+                    onChange={(e) => set('ambientes', e.target.value)}
+                    className="sr-only"
+                  />
+                  {a}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </>
+      )}
       {variant === 'clase' && tipoClienteOptions && (
         <fieldset className="flex flex-col gap-2">
           <legend className="text-sm font-semibold text-[#0d2d49]">{tipoClienteLabel}</legend>

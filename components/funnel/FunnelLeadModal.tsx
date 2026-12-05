@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { FunnelLeadForm, type FunnelLeadValues } from './FunnelLeadForm'
+import { FunnelLeadForm, type FunnelLeadValues, type FunnelPropiedadPreguntas } from './FunnelLeadForm'
 
 interface FunnelLeadModalProps {
   open: boolean
@@ -16,6 +16,8 @@ interface FunnelLeadModalProps {
   whatsappCta?: boolean
   /** Aclaración bajo el botón. */
   footnote?: string
+  /** Preguntas de zona y ambientes (landing de propietarios). */
+  propiedad?: FunnelPropiedadPreguntas
   onSubmit: (values: FunnelLeadValues) => Promise<void>
 }
 
@@ -74,6 +76,7 @@ export function FunnelLeadModal(props: FunnelLeadModalProps) {
           tipoClienteOptions={props.tipoClienteOptions}
           whatsappCta={props.whatsappCta}
           footnote={props.footnote}
+          propiedad={props.propiedad}
           onSubmit={props.onSubmit}
         />
       </div>

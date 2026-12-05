@@ -10,6 +10,7 @@ const VIDEO: Record<string, string> = {
   'hero-tasacion-b-animado': 'Video de la landing B — video animado (desde el 19/11/2026)',
   'hero-tasacion-neta-corto': 'Video de la landing B — VSL corto (6/11 al 19/11/2026)',
   'hero-tasacion-neta': 'Video de la landing B — VSL largo (hasta el 6/11/2026)',
+  'hero-tasacion-propietarios': 'Video de la landing de propietarios (desde el 5/12/2026)',
   'hero-clase': 'Video de la landing de la clase',
   'clase-completa': 'La clase completa',
 }

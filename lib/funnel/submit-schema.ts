@@ -121,6 +121,15 @@ export const SubmitSchema = z.object({
   // si llegara algo que no es 'A' ni 'B', se pierde la marca del experimento
   // pero NUNCA el lead. Un metadato no puede voltear una conversión.
   landingVariant: z.enum(['A', 'B']).nullable().optional().catch(null),
+  // Landing de propietarios de propiedades grandes (2026-12-04). Barrio y ambientes son
+  // datos de NEGOCIO que se piden en esa landing, pero se tratan como tracking: si llegan
+  // rotos se pierde el dato, nunca el registro. `rooms` acepta solo un entero 1–20.
+  neighborhood: tracking(100),
+  rooms: z.preprocess(
+    (v) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 20 ? v : null),
+    z.number().nullable(),
+  ).catch(null),
+  landingKey: z.enum(['propietarios']).nullable().optional().catch(null),
   attribution: Attribution,
 })
 
