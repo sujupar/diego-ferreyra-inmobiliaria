@@ -1,6 +1,6 @@
-- [ ] Migración `crm_revision`
-- [ ] `lib/crm/revision.ts` puro + pruebas
-- [ ] `lib/supabase/revision.ts` + rutas + pruebas de rutas
-- [ ] Páginas y componente
-- [ ] `trabadoViejo` desde el registro + prueba
-- [ ] Revisión del código, QA en vista previa, merge, prueba en producción
+- [x] Migración `crm_revision`
+- [x] `lib/crm/revision.ts` puro + pruebas
+- [x] `lib/supabase/revision.ts` + rutas + pruebas de rutas
+- [x] Páginas y componente
+- [x] `trabadoViejo` desde el registro + prueba
+- [x] Revisión del código, QA en vista previa, merge, prueba en producción

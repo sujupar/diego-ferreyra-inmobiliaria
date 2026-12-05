@@ -284,7 +284,7 @@ function Tarjeta({ p, tipo, verAsesor, alListo }: { p: ItemRevision; tipo: TipoR
       )}
       {completar && (
         <CompletarDatosCliente
-          dealId={p.id} motivo="para cargar el resultado"
+          dealId={p.id} motivo="cargar el resultado"
           onCerrar={() => setCompletar(false)}
           onListo={() => { setCompletar(false); void guardar() }}
         />
