@@ -155,7 +155,7 @@ export async function resueltos(tipo: TipoRevision, asesor: string | null): Prom
       id: f.id, nombre: f.contacto?.full_name?.trim() || null, telefono: f.contacto?.phone ?? null, email: f.contacto?.email ?? null,
       direccion: direccionReal(f.property_address ?? '') || 'Sin dirección', barrio: f.neighborhood, tipo: f.property_type, ambientes: f.rooms,
       origen: f.origin, entro: f.created_at, dia: f.scheduled_date, hora: f.scheduled_time?.slice(0, 5) ?? null, asesor: null,
-      mensaje: null, ultimoWhatsapp: null, nota: r.nota, decision: r.decision,
+      mensaje: null, ultimoWhatsapp: null, nota: (r.decision as { nota?: string }).nota ?? r.nota, decision: r.decision,
       puedeDeshacer: r.decision.accion === 'descartar' && !!r.lote && f.stage === 'lost',
     }]
   })
@@ -178,12 +178,13 @@ export async function guardarNota(tipo: TipoRevision, dealId: string, nota: stri
   const d = await leer(db, dealId)
   if (!d) return { ok: false, status: 404, error: 'No encontramos este proceso.' }
   if (tipo === 'coordinadas' && asesor && d.assigned_to !== asesor) return { ok: false, status: 403, error: 'Este proceso no es tuyo.' }
+  if (!enLaLista(tipo, d, hoyAR(), null)) return { ok: false, status: 409, error: 'Este proceso ya no está en la lista. Actualizá la página.' }
   const { error } = await db.from('crm_revision').upsert({ deal_id: dealId, nota, autor: autorId, actualizado_en: new Date().toISOString() }, { onConflict: 'deal_id' })
   if (error) throw new Error(`revision.guardarNota: ${error.message}`)
   return { ok: true, avisos: [] }
 }
 
-export async function decidir(tipo: TipoRevision, dealId: string, dec: Decision, autorId: string, asesor: string | null): Promise<Resultado> {
+export async function decidir(tipo: TipoRevision, dealId: string, dec: Decision, autorId: string, asesor: string | null, notaEnviada?: string): Promise<Resultado> {
   const db = sb()
   const hoy = hoyAR()
   const d = await leer(db, dealId)
@@ -191,7 +192,8 @@ export async function decidir(tipo: TipoRevision, dealId: string, dec: Decision,
   if (tipo === 'coordinadas' && asesor && d.assigned_to !== asesor) return { ok: false, status: 403, error: 'Este proceso no es tuyo.' }
   if (!enLaLista(tipo, d, hoy, null)) return { ok: false, status: 409, error: 'El proceso cambió (alguien ya lo movió). Actualizá la página.' }
   const { data: rev } = await db.from('crm_revision').select('nota').eq('deal_id', dealId).maybeSingle()
-  const nota = (rev as { nota: string } | null)?.nota ?? ''
+  // La nota llega con la decisión (lo que la persona ve en pantalla); si no, la guardada.
+  const nota = typeof notaEnviada === 'string' ? notaEnviada : (rev as { nota: string } | null)?.nota ?? ''
 
   if (EXIGEN_DATOS.includes(dec.accion)) {
     const datos = await leerDatosDelProceso(dealId)
@@ -221,17 +223,30 @@ export async function decidir(tipo: TipoRevision, dealId: string, dec: Decision,
     }
     case 'llamar': {
       if (!(await sigueIgual())) return { ok: false, status: 409, error: 'El proceso cambió. Actualizá la página.' }
+      // Reserva atómica: dos envíos (dos pestañas, un reintento) no crean dos tareas. Solo el que marca la fila pasa.
+      const { error: eF } = await db.from('crm_revision').upsert({ deal_id: dealId, autor: autorId }, { onConflict: 'deal_id', ignoreDuplicates: true })
+      if (eF) throw new Error(`revision.reservar: ${eF.message}`)
+      const { data: reservada, error: eR } = await db.from('crm_revision')
+        .update({ decision: { ...dec, tipo, asesor: d.assigned_to, nota }, nota: '', autor: autorId, actualizado_en: new Date().toISOString() })
+        .eq('deal_id', dealId).or('decision.is.null,decision->>accion.neq.llamar').select('deal_id')
+      if (eR) throw new Error(`revision.reservar: ${eR.message}`)
+      if (!reservada?.length) return { ok: false, status: 409, error: 'Esta solicitud ya se revisó. Actualizá la página.' }
+      try {
+        await createTask({
+          type: 'follow_up', title: `Volver a llamar: ${d.contacto?.full_name?.trim() || direccionReal(d.property_address ?? '') || 'solicitud'}`,
+          description: nota.trim() || null, assigned_to: autorId, deal_id: dealId, contact_id: d.contact_id,
+          channel: 'call', due_date: dec.fecha, all_day: true, created_by: autorId,
+        })
+      } catch (e) {
+        await db.from('crm_revision').update({ decision: null, nota }).eq('deal_id', dealId)
+        throw e
+      }
       // Las tareas de entrada viejas ("Actualizar contacto", de antes del registro) las reemplaza la llamada
       // con fecha: si no, quedan dos pendientes por persona. `dismissed`: nadie hizo esas llamadas.
       const { error: eT } = await db.from('tasks')
         .update({ status: 'dismissed', completed_at: new Date().toISOString(), completed_by: autorId })
         .eq('deal_id', dealId).eq('status', 'pending').in('type', ['update_contact', 'new_assignment'])
       if (eT) { console.error('[revision] tareas viejas', eT.message); avisos.push('No se pudieron cerrar las tareas viejas de este proceso.') }
-      await createTask({
-        type: 'follow_up', title: `Volver a llamar: ${d.contacto?.full_name?.trim() || direccionReal(d.property_address ?? '') || 'solicitud'}`,
-        description: nota.trim() || null, assigned_to: autorId, deal_id: dealId, contact_id: d.contact_id,
-        channel: 'call', due_date: dec.fecha, all_day: true, created_by: autorId,
-      })
       // Que Limpieza no la vuelva a mostrar como frenada por 60 días.
       const { error } = await db.rpc('crm_limpieza_aplicar', {
         p_lote: crypto.randomUUID(), p_accion: 'revisado',
@@ -239,7 +254,7 @@ export async function decidir(tipo: TipoRevision, dealId: string, dec: Decision,
         p_autor: autorId, p_motivo: 'Revisión de solicitudes: sigue interesada', p_asesor: null, p_tarea: false,
       })
       if (error) { console.error('[revision] revisado', error.message); avisos.push('No se pudo marcar como revisada en Limpieza.') }
-      break
+      return { ok: true, avisos }
     }
     case 'visita':
     case 'entregada':
@@ -265,7 +280,8 @@ export async function decidir(tipo: TipoRevision, dealId: string, dec: Decision,
   }
 
   const { error } = await db.from('crm_revision').upsert({
-    deal_id: dealId, nota, decision: { ...dec, tipo, asesor: d.assigned_to }, lote, autor: autorId, actualizado_en: new Date().toISOString(),
+    // La nota ya se usó: queda en la decisión y la fila vuelve a vacío, así no se pega dos veces si el proceso vuelve.
+    deal_id: dealId, nota: '', decision: { ...dec, tipo, asesor: d.assigned_to, nota }, lote, autor: autorId, actualizado_en: new Date().toISOString(),
   }, { onConflict: 'deal_id' })
   if (error) { console.error('[revision] guardar decisión', error.message); avisos.push('Se aplicó, pero no quedó anotado en la lista de resueltos.') }
   return { ok: true, avisos }

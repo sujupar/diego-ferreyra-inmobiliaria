@@ -41,7 +41,16 @@ describe('revisión por la red', () => {
   it('el asesor solo toca lo suyo: la capa de datos recibe su id', async () => {
     como('asesor')
     expect((await POST(req({ tipo: 'coordinadas', accion: 'visita' }), ctx())).status).toBe(200)
-    expect(m.decidir).toHaveBeenCalledWith('coordinadas', ID, { accion: 'visita' }, YO, YO)
+    expect(m.decidir).toHaveBeenCalledWith('coordinadas', ID, { accion: 'visita' }, YO, YO, undefined)
+  })
+  it('la nota viaja con la decisión; una nota inválida corta antes de escribir', async () => {
+    await POST(req({ tipo: 'solicitudes', accion: 'llamar', fecha: '2099-01-01', nota: 'hola' }), ctx())
+    expect(m.decidir).not.toHaveBeenCalled() // fecha a más de 180 días
+    await POST(req({ tipo: 'solicitudes', accion: 'descartar', motivo: 'x', nota: 'hola' }), ctx())
+    expect(m.decidir).toHaveBeenCalledWith('solicitudes', ID, { accion: 'descartar', motivo: 'x' }, YO, null, 'hola')
+    m.decidir.mockClear()
+    expect((await POST(req({ tipo: 'solicitudes', accion: 'descartar', motivo: 'x', nota: 5 }), ctx())).status).toBe(400)
+    expect(m.decidir).not.toHaveBeenCalled()
   })
   it('dueño: todas (asesor null)', async () => {
     como('dueno')
