@@ -375,9 +375,15 @@ describe('crm-lista-nuevos-primero', () => {
     // Justo 30 días: todavía no.
     const treinta = fila({ id: 'treinta', etapa: 'seguimiento', creadoEn: ar('2026-11-02', '11:00'), ultimoContacto: null, anteriorAlRegistro: true })
     const cerrado = fila({ id: 'cerrado', etapa: 'descartado', creadoEn: ar('2026-05-01', '10:00'), cerradoEn: '2026-11-30T12:00:00Z' })
+    // crm-revisar-pendientes: lo anterior al registro de llamadas (26/11) no se afirma. El 2/12 nada está trabado.
     expect(claves(agrupar([junio, llamadoAyer, treinta, cerrado], DUENO, AHORA, 'nuevos'))).toEqual([
-      ['todos', ['treinta', 'ayer']],
-      ['trabados', ['junio']],
+      ['todos', ['treinta', 'ayer', 'junio']],
+      ['cerrados', ['cerrado']],
+    ])
+    // Pasados 30 días desde el 26/11 sin que nadie registre nada, sí.
+    expect(claves(agrupar([junio, llamadoAyer, treinta, cerrado], DUENO, new Date('2026-12-28T15:00:00Z'), 'nuevos'))).toEqual([
+      ['todos', ['ayer']],
+      ['trabados', ['treinta', 'junio']],
       ['cerrados', ['cerrado']],
     ])
   })
@@ -392,7 +398,7 @@ describe('crm-lista-nuevos-primero', () => {
   it('los trabados van del que se movió más recientemente al más viejo', () => {
     const a = fila({ id: 'a', etapa: 'seguimiento', creadoEn: ar('2026-03-01', '10:00'), ultimoContacto: null })
     const b = fila({ id: 'b', etapa: 'seguimiento', creadoEn: ar('2026-08-01', '10:00'), ultimoContacto: null })
-    expect(claves(agrupar([a, b], DUENO, AHORA, 'nuevos'))).toEqual([['trabados', ['b', 'a']]])
+    expect(claves(agrupar([a, b], DUENO, new Date('2026-12-28T15:00:00Z'), 'nuevos'))).toEqual([['trabados', ['b', 'a']]])
   })
   it('el orden elegido manda en los grupos generales de cada vista (más nuevos primero)', () => {
     const viejo = fila({ id: 'viejo', creadoEn: ar('2026-11-20', '10:00'), proximo: tareaEn('2026-12-03', '09:00') })

@@ -74,9 +74,10 @@ describe('el tablero', () => {
   })
 
   it('20 por vez con "Ver N más"; los trabados plegados al pie se despliegan', async () => {
-    const muchas = Array.from({ length: 23 }, (_, i) => filaPrueba({ etapa: 'seguimiento', nombre: `Seg ${i}`, creadoEn: ar('2026-11-20', '10:00') }))
+    // Las 23 con un contacto reciente; el trabado sin nada desde antes del registro (26/11), mirado el 28/12.
+    const muchas = Array.from({ length: 23 }, (_, i) => filaPrueba({ etapa: 'seguimiento', nombre: `Seg ${i}`, creadoEn: ar('2026-11-20', '10:00'), ultimoContacto: { at: ar('2026-12-20', '10:00'), que: 'llamada', resultado: null } }))
     const trabado = filaPrueba({ etapa: 'seguimiento', nombre: 'Viejo Trabado', creadoEn: ar('2026-08-01', '10:00'), ultimoContacto: null, anteriorAlRegistro: true })
-    montar(datosPrueba({ filas: [...muchas, trabado] }))
+    montar(datosPrueba({ filas: [...muchas, trabado], generadoEn: '2026-12-28T15:00:00Z' }))
     const region = screen.getByRole('region', { name: 'Tablero de procesos por etapa' })
     const seg = region.querySelector('[data-columna="seguimiento"]') as HTMLElement
     expect(within(seg).getByRole('heading', { name: /Seguimiento\s*24/ })).toBeInTheDocument()
