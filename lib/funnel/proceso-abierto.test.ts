@@ -34,6 +34,11 @@ describe('direccionesCompatibles', () => {
     expect(direccionesCompatibles('Solicitud de tasación — Ana', 'Olleros 1500')).toBe(true)
     expect(direccionesCompatibles('Olleros 1500', null)).toBe(true)
   })
+  it('misma calle con otra altura es otra propiedad', () => {
+    expect(direccionesCompatibles('Cabildo 200', 'Av. Cabildo 2000')).toBe(false)
+    expect(direccionesCompatibles('Libertad 1000', 'Libertad 100')).toBe(false)
+    expect(direccionesCompatibles('Cabildo 2000 4B', 'Cabildo 2000 4°B')).toBe(true)
+  })
   it('ignora tildes, mayúsculas y signos', () => {
     expect(direccionesCompatibles('Güemes 3.200', 'guemes 3200')).toBe(true)
   })

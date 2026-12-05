@@ -235,14 +235,14 @@ async function anotarEnProcesoAbierto(
 ): Promise<ProcesoCandidato | null> {
   const { data, error } = await supabase
     .from('deals')
-    .select('id, stage, origin, property_address, created_at, notes')
+    .select('*')
     .eq('contact_id', contactId)
     .in('stage', ETAPAS_ABIERTAS as unknown as string[])
   if (error) {
     console.warn('[funnel] no se pudo buscar el proceso abierto; se crea uno nuevo', error.message)
     return null
   }
-  const filas = (data ?? []) as (ProcesoCandidato & { notes: string | null })[]
+  const filas = (data ?? []) as (ProcesoCandidato & Record<string, unknown> & { notes: string | null })[]
   const elegido = elegirProcesoAbierto(filas, input.propertyLocation)
   if (!elegido) return null
   const fila = filas.find((f) => f.id === elegido.id)!
@@ -250,6 +250,16 @@ async function anotarEnProcesoAbierto(
   const nota = notaDeReenvio(new Date(), { ubicacion: input.propertyLocation, mensaje: input.message })
   const cambios: Record<string, unknown> = {
     notes: [fila.notes?.trim() || null, nota].filter(Boolean).join('\n\n'),
+  }
+  // La atribución de ESTE registro (anuncio, campaña, versión de la landing) se completa donde el
+  // proceso no la tenía: un proceso cargado a mano que después llega por un anuncio no pierde de
+  // dónde vino. Lo que ya tenía no se pisa: manda la primera entrada (revisión del PR #133).
+  const atribucion: Record<string, unknown> = {
+    ...attributionToDealColumns(input.attribution),
+    ...(input.landingVariant ? { landing_variant: input.landingVariant } : {}),
+  }
+  for (const [col, valor] of Object.entries(atribucion)) {
+    if (valor != null && fila[col] == null) cambios[col] = valor
   }
   const ubicacion = input.propertyLocation?.trim()
   if (ubicacion && !direccionReal(fila.property_address) && direccionReal(ubicacion)) {
