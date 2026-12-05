@@ -47,12 +47,13 @@ const landing = () =>
   render(
     <TasacionNetaClient testimonials={[]} heroVideoUrl="v.mp4" heroPosterUrl="p.jpg" logoUrl="/logo.png" pixelId="" />,
   )
-// Desde el 2026-11-06 los dos botones dicen cosas distintas (pedido de Diego):
-// el de debajo del video pide el número, el del final la tasación profesional.
-const botones = () => [
-  screen.getByRole('button', { name: TASACION_B_CONTENT.cta.label }),
-  screen.getByRole('button', { name: TASACION_B_CONTENT.cta.labelFinal }),
-]
+// Desde el 2026-11-21 los dos botones dicen LO MISMO (pedido del dueño). Se buscan por
+// cada texto sin asumir si son iguales o distintos: [arriba, final], en orden de página.
+const botones = () => {
+  const arriba = screen.getAllByRole('button', { name: TASACION_B_CONTENT.cta.label })
+  const final = screen.getAllByRole('button', { name: TASACION_B_CONTENT.cta.labelFinal })
+  return [arriba[0], final[final.length - 1]]
+}
 
 describe('TasacionNetaClient — botón de solicitar la tasación', () => {
   it('tiene los dos botones: debajo del video y al final', () => {

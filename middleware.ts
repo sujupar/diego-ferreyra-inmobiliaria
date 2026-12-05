@@ -6,6 +6,8 @@ export async function middleware(request: NextRequest) {
   // Rutas públicas de funnels (no requieren auth) — staging + producción
   const publicFunnelPaths = [
     '/tasacion-directa',
+    // Landing de la campaña a zonas de valor alto (2026-12-04).
+    '/tasacion-propietarios',
     '/vsl-clase-propietarios',
     '/gracias-tasacion',
     '/gracias-clase',

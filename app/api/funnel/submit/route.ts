@@ -309,6 +309,9 @@ export async function POST(req: NextRequest) {
       message: d.message ?? null,
       attribution: d.attribution ?? null,
       landingVariant: d.landingVariant ?? null,
+      neighborhood: d.neighborhood ?? null,
+      rooms: d.rooms ?? null,
+      landingKey: d.landingKey ?? null,
     })
   } catch (e) {
     console.error('[funnel/submit] crearContactoYDeal falló', e)

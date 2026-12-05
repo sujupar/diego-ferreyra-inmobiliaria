@@ -49,6 +49,25 @@ export interface FunnelLeadInput {
   attribution?: FunnelAttribution | null
   /** Variante A/B de la landing. null para todo lo anterior al experimento. */
   landingVariant?: 'A' | 'B' | null
+  /** Barrio elegido en la landing de propietarios (columna `deals.neighborhood`). */
+  neighborhood?: string | null
+  /** Ambientes elegidos en la landing de propietarios (columna `deals.rooms`). */
+  rooms?: number | null
+  /** Landing distinta de `/tasacion-directa` por la que entró. */
+  landingKey?: 'propietarios' | null
+}
+
+/** Línea de la nota del deal que dice por qué landing entró y qué contestó. Pura. */
+export function notaLandingPropietarios(input: {
+  landingKey?: string | null
+  neighborhood?: string | null
+  rooms?: number | null
+}): string | null {
+  if (input.landingKey !== 'propietarios') return null
+  const partes = ['Llegó por la landing de propietarios de 3 ambientes o más (/tasacion-propietarios).']
+  if (input.neighborhood?.trim()) partes.push(`Zona: ${input.neighborhood.trim()}.`)
+  if (input.rooms) partes.push(`Ambientes: ${input.rooms >= 5 ? '5 o más' : input.rooms}.`)
+  return partes.join(' ')
 }
 
 export interface FunnelLeadResult {
@@ -151,6 +170,7 @@ export async function crearContactoYDeal(input: FunnelLeadInput): Promise<Funnel
   // era perder el único registro del email/teléfono que la persona tipeó mal.
   const dealNotes =
     [
+      input.funnel === 'tasacion' ? notaLandingPropietarios(input) : null,
       input.funnel === 'clase' && input.tipoCliente ? `Tipo de cliente: ${input.tipoCliente}` : null,
       input.message?.trim() || null,
     ]
@@ -171,6 +191,11 @@ export async function crearContactoYDeal(input: FunnelLeadInput): Promise<Funnel
     // Se manda solo si vino: un undefined dejaría la columna en null igual, pero
     // así el insert queda idéntico al de antes cuando no hay experimento.
     ...(input.landingVariant ? { landing_variant: input.landingVariant } : {}),
+    // Solo si vinieron (landing de propietarios): el insert de /tasacion-directa queda igual.
+    ...(input.funnel === 'tasacion' && input.neighborhood?.trim()
+      ? { neighborhood: input.neighborhood.trim() }
+      : {}),
+    ...(input.funnel === 'tasacion' && input.rooms ? { rooms: input.rooms } : {}),
     ...metaCols,
   }, null) // el embudo es el sistema: sin autor (crm-linea-de-tiempo D1)
 

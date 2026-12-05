@@ -123,6 +123,75 @@ export const TASACION_B_CONTENT = {
   },
 } as const
 
+/**
+ * Landing de PROPIETARIOS DE PROPIEDADES GRANDES (`/tasacion-propietarios`), 2026-12-04.
+ *
+ * Es la página de la campaña de $5.000/día a zonas de valor alto. Sale de un dato de la
+ * base: el ticket de una tasación lo define sobre todo el TAMAÑO (en Belgrano, 38 m² se
+ * tasaron en USD 75.000 y 92 m² en USD 376.000), así que el filtro del mensaje es "3
+ * ambientes o más", no solo el barrio.
+ *
+ * REUSA a propósito lo que ya está validado de la B: el titular, el caso real de 16.606
+ * (confirmado por Diego), los botones y el video animado. NO hay un caso de valor alto con
+ * cifras verificadas en la base: no escalar el de 16.606 a una propiedad más cara ni
+ * inventar otro. Cuando Diego dé uno real, se cambia `credit` y `heroAmount*` juntos.
+ */
+export const TASACION_PROPIETARIOS_CONTENT = {
+  hero: {
+    kicker: 'Para propietarios de 3 ambientes o más en CABA y Zona Norte',
+    headlineA: TASACION_B_CONTENT.hero.headlineA,
+    headlineB: TASACION_B_CONTENT.hero.headlineB,
+    highlight: TASACION_B_CONTENT.hero.highlight,
+    subhead:
+      'Cuanto más vale tu propiedad, más plata se juega en cada decisión. Entre la negociación, los impuestos, el IVA, la escritura y los honorarios, una mala estrategia te puede dejar miles de dólares afuera.',
+    heroAmountBefore: TASACION_B_CONTENT.hero.heroAmountBefore,
+    heroAmountAfter: TASACION_B_CONTENT.hero.heroAmountAfter,
+    credit: TASACION_B_CONTENT.hero.credit,
+    // El mismo archivo de la B. Mientras no haya un video propio, no se duplica en Storage:
+    // la medición se separa con la clave `hero-tasacion-propietarios`.
+    videoPath: TASACION_B_CONTENT.hero.videoPath,
+    posterPath: TASACION_B_CONTENT.hero.posterPath,
+  },
+  qualifier: {
+    lead: '*Pedila si',
+    body: 'sos propietario —o uno de los propietarios— de una propiedad de 3 ambientes o más en CABA o Zona Norte. No necesitás tener decidido vender. Si lo estás evaluando, conocer estos números es una decisión inteligente.',
+  },
+  cta: TASACION_B_CONTENT.cta,
+  testimonialsHeading: TASACION_B_CONTENT.testimonialsHeading,
+  finalHeading: TASACION_B_CONTENT.finalHeading,
+  footerRole: TASACION_B_CONTENT.footerRole,
+  form: {
+    ...TASACION_B_CONTENT.form,
+    // Las dos preguntas que permiten saber el valor de una solicitud cuando entra.
+    // Son listas cerradas (un toque cada una) para no sumar fricción de tipeo.
+    barrioLabel: '¿Dónde está la propiedad?',
+    barrios: [
+      'Palermo',
+      'Recoleta / Barrio Norte',
+      'Belgrano',
+      'Núñez',
+      'Colegiales',
+      'Retiro',
+      'Puerto Madero',
+      'Caballito',
+      'Villa Urquiza',
+      'Otro barrio de CABA',
+      'Vicente López / Olivos',
+      'Martínez / San Isidro / Acassuso',
+      'Otra zona de Zona Norte',
+      'Otra zona',
+    ],
+    ambientesLabel: '¿Cuántos ambientes tiene?',
+    ambientes: ['1', '2', '3', '4', '5 o más'],
+  },
+} as const
+
+/** "5 o más" → 5; "3" → 3; cualquier otra cosa → null. Puro. */
+export function ambientesANumero(v: string | null | undefined): number | null {
+  const n = Number.parseInt(String(v ?? '').trim(), 10)
+  return Number.isInteger(n) && n >= 1 && n <= 20 ? n : null
+}
+
 export const CLASE_CONTENT = {
   topbar: 'Esta página es solo para propietarios de CABA y Zona Norte',
   badge: 'CLASE GRATUITA',
