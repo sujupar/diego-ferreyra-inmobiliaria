@@ -5,7 +5,7 @@
 import type { ReactNode } from 'react'
 import type { Tablero } from '@/lib/metrics/tablero/servidor'
 import type { LandingVariante } from '@/lib/metrics/panel/embudo'
-import { fechaCorta, num, pct } from '@/components/metrics/panel/formato'
+import { fechaCorta, num, pct, usd } from '@/components/metrics/panel/formato'
 import { AjusteVigente, HistorialAjustes } from './Ajustes'
 import { AnunciosActivos } from './AnunciosActivos'
 import { Caja, CeldaPuntos, CeldaVar, Plata, Seccion, Subtitulo, tabla, td, tdR, th } from './ui'
@@ -84,6 +84,8 @@ export function SeccionTasacion({ t, onCambio }: { t: Tablero; onCambio: () => v
         </table>
       </Caja>
 
+      <PrecioTasadoSemanal t={t} colA={colA} colB={colB} />
+
       <Subtitulo fuente="Visitas: personas distintas por día que midió la plataforma en la landing (sin robots). Conversión: solicitudes ÷ visitas. En la columna comparada, las versiones que tuvieron visitas en ese período.">Landing de tasación</Subtitulo>
       <Caja>
         <table className={tabla}>
@@ -114,5 +116,46 @@ function FilaLanding({ periodo, v, tenue }: { periodo: string; v: LandingVariant
       <td className={tdR}>{num(v.solicitudes)}</td>
       <td className={`${tdR} font-semibold`}>{pct(v.conversion)}</td>
     </tr>
+  )
+}
+
+/** Precio tasado promedio por semana (crm-un-proceso-por-recorrido, D8). Pocas tasaciones por semana: el n va siempre al lado. */
+function PrecioTasadoSemanal({ t, colA, colB }: { t: Tablero; colA: string; colB: string | null }) {
+  const p = t.precioTasado.actual, ant = t.precioTasado.anterior
+  return (
+    <>
+      <Subtitulo fuente="Valor final de cada tasación cargada en el período (la fecha es la de la tasación), solo las atadas a un proceso. Semanas de lunes a domingo. Con pocas tasaciones por semana, una sola propiedad cara mueve mucho el promedio: mirá la cantidad y el rango.">Precio tasado promedio por semana</Subtitulo>
+      <Caja>
+        <table className={tabla}>
+          <thead><tr className="border-b">
+            <th className={`${th} text-left`}>Semana del</th><th className={`${th} text-right`}>Tasaciones</th>
+            <th className={`${th} text-right`}>Promedio</th><th className={`${th} text-right`}>Más baja</th><th className={`${th} text-right`}>Más alta</th>
+          </tr></thead>
+          <tbody>
+            {p.semanas.map(w => (
+              <tr key={w.semana} className="border-b last:border-0">
+                <td className={td}>{fechaCorta(w.semana)}</td>
+                <td className={tdR}>{num(w.cantidad)}</td>
+                <td className={`${tdR} font-semibold`}>{usd(w.promedioUsd)}</td>
+                <td className={`${tdR} text-muted-foreground`}>{usd(w.minimoUsd)}</td>
+                <td className={`${tdR} text-muted-foreground`}>{usd(w.maximoUsd)}</td>
+              </tr>
+            ))}
+            {p.semanas.length === 0 && <tr><td className={td} colSpan={5}><span className="text-muted-foreground">No hay tasaciones cargadas en {colA}.</span></td></tr>}
+            {p.semanas.length > 0 && (
+              <tr className="border-t font-semibold">
+                <td className={td}>{colA}</td><td className={tdR}>{num(p.total.cantidad)}</td><td className={tdR}>{usd(p.total.promedioUsd)}</td><td colSpan={2} />
+              </tr>
+            )}
+            {colB && ant && (
+              <tr className="text-muted-foreground">
+                <td className={td}>{colB}</td><td className={tdR}>{num(ant.cantidad)}</td><td className={tdR}>{usd(ant.promedioUsd)}</td><td colSpan={2} />
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Caja>
+      {p.fuera > 0 && <p className="text-xs text-muted-foreground">{num(p.fuera)} {p.fuera === 1 ? 'tasación quedó' : 'tasaciones quedaron'} fuera del promedio por no tener valor en dólares.</p>}
+    </>
   )
 }

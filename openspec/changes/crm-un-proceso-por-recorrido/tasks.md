@@ -1,5 +1,6 @@
-- [ ] Script de fusión con simulación (ROLLBACK) y deshacer
-- [ ] Aplicar la fusión (con el OK del dueño: borra los procesos absorbidos, guardados en crm_fusion)
-- [ ] Landing: reusar el proceso abierto
-- [ ] Métrica "Precio tasado promedio" semanal
-- [ ] Revisión, QA, merge, prueba en producción
+- [x] Script de fusión con simulación (ROLLBACK) y deshacer (`scripts/fusionar-recorridos.ts`, `scripts/deshacer-fusion.ts`, deshacer probado con ROLLBACK: 45 restaurados)
+- [x] Aplicar la fusión con el OK del dueño — lote af879818: 36 recorridos, 45 procesos absorbidos guardados en `crm_fusion`; re-simulación da 0
+- [x] Migración que registra `crm_fusion` (`20261204000002`, la tabla ya existía)
+- [x] Landing: reusar el proceso abierto (`lib/funnel/proceso-abierto.ts` + `crearContactoYDeal` + ruta del formulario) con pruebas
+- [x] Métrica "Precio tasado promedio por semana" en el Tablero de /metrics con pruebas, verificada contra la base
+- [ ] Revisión, QA en la vista previa, merge, prueba en producción

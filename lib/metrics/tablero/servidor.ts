@@ -24,6 +24,8 @@ import { embudoGeneral } from './embudo-general'
 import { nombresDeAnuncios } from './meta-vivo'
 import { seccionLlamadas } from './llamadas'
 import { embudoDeCampania } from '../panel/embudo'
+import { precioTasadoPorSemana, type FilaTasacion } from './precio-tasado'
+import { esPrueba } from '@/lib/crm/revision'
 
 /** Contra qué se compara: los modos del panel, un mes elegido o "el mejor mes". */
 export type ModoComparacion = Comparar | 'mes' | 'mejor_mes'
@@ -47,15 +49,36 @@ async function cargarExtras(d: Datos, desde: string) {
   // Un día de margen para atrás: la fecha que manda es la de Argentina.
   const desdeIso = inicioDiaAr(sumarDias(desde, -1))
   // PostgREST corta en 1000 filas SIN avisar: las listas que crecen se paginan con orden fijo.
-  const [leads, consultas, props, campanias, pisoLeads, pisoConsultas] = await Promise.all([
+  const [leads, consultas, props, campanias, pisoLeads, pisoConsultas, tasaciones] = await Promise.all([
     todas<LeadRow>((a, b) => sb.from('property_leads').select('property_id, source, utm, created_at, suspected_bot, deleted_at, email, phone').gte('created_at', desdeIso).order('created_at').order('id').range(a, b)),
     todas<ConsultaRow>((a, b) => sb.from('portal_inquiries').select('portal, received_at, created_at').or(`received_at.gte.${desdeIso},created_at.gte.${desdeIso}`).order('created_at').order('id').range(a, b)),
     todas<PropiedadRow>((a, b) => sb.from('properties').select('id, address, captured_at, commercial_status, status').order('id').range(a, b)),
     todas<{ property_id: string; campaign_id: string }>((a, b) => sb.from('property_meta_campaigns').select('property_id, campaign_id').order('campaign_id').order('property_id').range(a, b)),
     primerDia(d, 'property_leads'),
     primerDia(d, 'portal_inquiries'),
+    cargarTasaciones(d, desdeIso),
   ])
-  return { leads, consultas, props, campanias, pisoLeads, pisoConsultas }
+  return { leads, consultas, props, campanias, pisoLeads, pisoConsultas, tasaciones }
+}
+
+/**
+ * Las tasaciones atadas a un proceso, con su valor (crm-un-proceso-por-recorrido, D8).
+ * Solo las rutas del JSON que hacen falta: un `select('*')` de appraisals trae las fotos
+ * y los comparables y ya tumbó la base una vez. Sin las pruebas de Julián.
+ */
+async function cargarTasaciones(d: Datos, desdeIso: string): Promise<FilaTasacion[]> {
+  type Fila = {
+    property_address: string | null
+    contacts: { full_name: string | null; email: string | null } | null
+    appraisals: { created_at: string; valor: number | null; moneda: string | null } | null
+  }
+  const filas = await todas<Fila>((a, b) => d.sb.from('deals')
+    .select('id, property_address, contacts!deals_contact_id_fkey(full_name, email), appraisals!deals_appraisal_id_fkey!inner(created_at, valor:valuation_result->finalValue, moneda:valuation_result->>currency)')
+    .gte('appraisals.created_at', desdeIso)
+    .order('id').range(a, b))
+  return filas
+    .filter(f => f.appraisals && !esPrueba({ direccion: f.property_address, nombre: f.contacts?.full_name ?? null, email: f.contacts?.email ?? null }))
+    .map(f => ({ creada: f.appraisals!.created_at, valor: f.appraisals!.valor == null ? null : Number(f.appraisals!.valor), moneda: f.appraisals!.moneda }))
 }
 
 /** ¿Hay datos de esa tabla para todo el rango? (si el rango arranca antes de la primera fila, no). */
@@ -230,6 +253,10 @@ export async function armarTablero(p: ParametrosTablero, ahora = new Date()) {
       anio,
       margenNetoAnioUsd: delAnio.plata.margenNetoUsd,
       facturadoAnioUsd: delAnio.plata.facturacionUsd,
+    },
+    precioTasado: {
+      actual: precioTasadoPorSemana(x.tasaciones, p.rango),
+      anterior: comp ? precioTasadoPorSemana(x.tasaciones, comp).total : null,
     },
     excluidas: d.excluidas,
     generadoEn: new Date().toISOString(),
