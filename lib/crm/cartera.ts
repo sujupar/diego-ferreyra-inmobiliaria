@@ -559,11 +559,17 @@ export function ultimoMovimiento(f: Pick<FilaCartera, 'creadoEn' | 'ultimoContac
   return Number.isFinite(v) ? v : null
 }
 
-/** Abierto y con más de `TRABADO_DIAS` días de Argentina sin ningún movimiento. */
+/**
+ * Abierto y con más de `TRABADO_DIAS` días de Argentina sin ningún movimiento, contados como mínimo
+ * desde el inicio del registro de contactos: antes no se anotaban las llamadas y no se puede afirmar
+ * que nadie trabajó el proceso (crm-revisar-pendientes; el mismo criterio que `diasSinMovimiento`).
+ */
 export function trabadoViejo(f: FilaCartera, ahora: Date): boolean {
   if (!f.abierto) return false
   const u = ultimoMovimiento(f, ahora)
-  return u !== null && diasDeCalendarioEntre(new Date(u), ahora) > TRABADO_DIAS
+  if (u === null) return false
+  const desde = Math.max(u, instanteDesdeAR(INICIO_REGISTRO_CONTACTOS, '00:00').getTime())
+  return diasDeCalendarioEntre(new Date(desde), ahora) > TRABADO_DIAS
 }
 
 /**

@@ -66,8 +66,9 @@ describe('armarTablero', () => {
     const coordinada = fila({ id: 'coord', etapa: 'coordinada', tasacion: tasacionEn('2026-12-03', '11:00') })
     const [sol, coo, nr] = armarTablero([nueva, vieja, esperaPoco, esperaMucho, vencida, trabado, coordinada], ['solicitud', 'coordinada', 'no_realizada'], COORD, 'nuevos', AHORA)
     expect(sol.etapa).toBe('solicitud')
-    expect(ids(sol.tarjetas)).toEqual(['espera-mucho', 'espera-poco', 'vencida', 'nueva', 'vieja'])
-    expect(ids(sol.trabados)).toEqual(['trabado'])
+    // 'trabado' entró en septiembre, antes del registro de llamadas: el 2/12 todavía no se afirma (crm-revisar-pendientes).
+    expect(ids(sol.tarjetas)).toEqual(['espera-mucho', 'espera-poco', 'vencida', 'nueva', 'vieja', 'trabado'])
+    expect(ids(sol.trabados)).toEqual([])
     expect(sol.total).toBe(6)
     expect(ids(coo.tarjetas)).toEqual(['coord'])
     expect(nr).toEqual({ etapa: 'no_realizada', total: 0, tarjetas: [], trabados: [] })
@@ -87,7 +88,7 @@ describe('armarTablero', () => {
   it('trabados: del que se movió más recientemente al más viejo', () => {
     const a = fila({ id: 'a', etapa: 'seguimiento', creadoEn: ar('2026-03-01', '10:00'), ultimoContacto: null })
     const b = fila({ id: 'b', etapa: 'seguimiento', creadoEn: ar('2026-08-01', '10:00'), ultimoContacto: null })
-    const [seg] = armarTablero([a, b], ['seguimiento'], DUENO, 'nuevos', AHORA)
+    const [seg] = armarTablero([a, b], ['seguimiento'], DUENO, 'nuevos', new Date('2026-12-28T15:00:00Z'))
     expect(ids(seg.trabados)).toEqual(['b', 'a'])
   })
 })
@@ -119,7 +120,8 @@ describe('números de arriba', () => {
   it('coordinación', () => {
     const r = numerosDeArriba(filas, COORD, OK, AHORA)
     expect(r.map((x) => x.etiqueta)).toEqual(['Sin primer contacto', 'Llamada o mensaje vencido', 'Tasaciones hoy y mañana', 'Trabados +30 días'])
-    expect(val(r)).toEqual({ 'sin-contacto': 1, vencidas: 1, tasaciones: 1, viejo: 1 })
+    // 'tr' entró antes del registro de llamadas: el 2/12 no cuenta como trabado.
+    expect(val(r)).toEqual({ 'sin-contacto': 1, vencidas: 1, tasaciones: 1, viejo: 0 })
     expect(r.find((x) => x.clave === 'sin-contacto')?.filtro).toBe('sin-contacto')
     expect(r.find((x) => x.clave === 'vencidas')?.filtro).toBeUndefined()
   })
@@ -127,7 +129,9 @@ describe('números de arriba', () => {
     const r = numerosDeArriba(filas, DUENO, OK, AHORA)
     expect(r.map((x) => x.etiqueta)).toEqual(['Sin primer contacto', 'Sin asesor', 'Seguimiento sin movimiento', 'Tasaciones hoy y mañana', 'Trabados +30 días'])
     // Seguimiento sin movimiento cuenta desde el registro de llamadas (26/11): todavía 0.
-    expect(val(r)).toEqual({ 'sin-contacto': 1, 'sin-asesor': 2, 'sin-movimiento': 0, tasaciones: 1, viejo: 1 })
+    expect(val(r)).toEqual({ 'sin-contacto': 1, 'sin-asesor': 2, 'sin-movimiento': 0, tasaciones: 1, viejo: 0 })
+    // Pasados 30 días desde el 26/11 sin nada registrado: 'tr' y 'sm' (su último contacto fue antes). La clase gratuita, nunca.
+    expect(val(numerosDeArriba(filas, DUENO, OK, new Date('2026-12-28T15:00:00Z'))).viejo).toBe(2)
   })
   it('asesor', () => {
     const r = numerosDeArriba([fila({ id: 'h', etapa: 'coordinada', tasacion: tasacionEn('2026-12-02', '15:00') }), fila({ id: 'v', etapa: 'realizada', proximo: tarea('2026-12-01', '10:00', 'Entregar') }), fila({ id: 'n', etapa: 'entregada', proximo: null })], ASESOR, OK, AHORA)
@@ -136,7 +140,9 @@ describe('números de arriba', () => {
   })
   it('lo vencido no cuenta los trabados (van plegados aparte)', () => {
     const r = numerosDeArriba([fila({ id: 'tv', creadoEn: ar('2026-09-01', '10:00'), ultimoContacto: { at: ar('2026-09-02', '10:00'), que: 'llamada', resultado: 'no_atendio' }, proximo: tarea('2026-09-03', '10:00') })], COORD, OK, AHORA)
-    expect(val(r)).toMatchObject({ vencidas: 0, viejo: 1 })
+    expect(val(r)).toMatchObject({ vencidas: 1, viejo: 0 })
+    // Cuando ya está trabado, su tarea vencida deja de contar como vencida.
+    expect(val(numerosDeArriba([fila({ id: 'tv', creadoEn: ar('2026-09-01', '10:00'), ultimoContacto: { at: ar('2026-09-02', '10:00'), que: 'llamada', resultado: 'no_atendio' }, proximo: tarea('2026-09-03', '10:00') })], COORD, OK, new Date('2026-12-28T15:00:00Z')))).toMatchObject({ vencidas: 0, viejo: 1 })
   })
   it('un número que depende de un dato que falló dice error, no 0', () => {
     const r = numerosDeArriba(filas, DUENO, { ultimoContacto: 'error', tareas: 'ok' }, AHORA)
