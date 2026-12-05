@@ -1,0 +1,5 @@
+- [ ] Script de fusión con simulación (ROLLBACK) y deshacer
+- [ ] Aplicar la fusión (con el OK del dueño: borra los procesos absorbidos, guardados en crm_fusion)
+- [ ] Landing: reusar el proceso abierto
+- [ ] Métrica "Precio tasado promedio" semanal
+- [ ] Revisión, QA, merge, prueba en producción
