@@ -1,4 +1,6 @@
-# Diseño — portales-ficha-manda (v2, tras la auditoría 1)
+# Diseño — portales-ficha-manda (v4, tras las auditorías 1, 2 y 3)
+
+Las secciones §7 y §8 MANDAN sobre lo anterior si algo no coincide.
 
 ## Lo que ya existe y se reusa (verificado en el código)
 - Trigger `trg_requeue_listings_on_update` (AFTER UPDATE en `properties`, activo; función en
@@ -120,13 +122,12 @@ Dos migraciones, aditivas, aplicadas por script `pg` con verificación y ROLLBAC
 - 0.2 ML: `UNIT_FLOOR` con 0 en depto y PH por `POST /items/validate`.
 - 0.3 ML: título y descripción editables en un aviso de inmuebles publicado (PUT con título nuevo).
 
-## 6. QA (dos fases, por A14)
-1. **Vista previa:** sin instalar el trigger, se escriben las marcas a mano en el listing de `[TEST FICHA MANDA]` y
-   se llama a `/api/cron/publish-listings` DE LA VISTA PREVIA con el secreto; se verifica cada escenario en los
-   portales. El worker VIEJO de producción también lee la base: ignora `estado_objetivo` (no lo conoce) pero
-   limpiaría sin enviar un `needs_update` con campos nuevos. Por eso las marcas se escriben a los ~10 s de cada
-   minuto (el cron de producción corre al segundo ~1) y se llama a la vista previa enseguida; si el viejo ganó la
-   carrera (se ve porque la marca desaparece sin evento `updated`), se repite.
+## 6. QA (dos fases, por A14 y N14)
+1. **Vista previa:** con `WORKER_SOLO_PROPIEDADES` = la `[TEST FICHA MANDA]` (§8), sin instalar el trigger: se
+   escriben las marcas a mano en sus listings y se llama a `/api/cron/publish-listings` de la VISTA PREVIA. Para que
+   el worker viejo de producción no tome la `[TEST`, sus listings en `pending` llevan `next_attempt_at` en el futuro
+   (el worker filtrado los toma igual) y las marcas de campos se escriben solo con claves que el worker viejo no
+   procesa (`estado_objetivo`) o con la `[TEST` sin `needs_update` hasta el instante de llamar.
 2. **Producción**, después del merge y del trigger: los escenarios automáticos de punta a punta con la misma `[TEST`.
 
 ## Riesgos
@@ -182,3 +183,28 @@ Dos migraciones, aditivas, aplicadas por script `pg` con verificación y ROLLBAC
   ignora si `CONTEXT=production`): con valor, TODAS las colas del worker se limitan a esas propiedades. Para que el
   worker viejo de producción no tome la `[TEST` en `pending`, durante la fase 1 su `next_attempt_at` va en el futuro
   y el worker filtrado de la vista previa lo toma igual.
+
+## 8. Correcciones de la auditoría 3
+
+- **Avisos de AP en vendido/alquilado/suspendido (C1):** la consulta de `processUpdates` EXCLUYE esos listings
+  (`ap_estado` en esos valores) en vez de traerlos y saltearlos, así no ocupan el lote. La marca `needs_update` y
+  `cambios_ficha` se CONSERVAN: cuando `processEstados` los vuelve a `publicado`, el cambio pendiente sale en el tick
+  siguiente.
+- **No duplicar al retomar una publicación (C2):** al buscar el aviso de un intento anterior se miran TODOS los
+  estados del ítem (`active`, `paused`, `not_yet_active`, `under_review`, `inactive`), no solo los activos. Además,
+  un intento no se repite antes de 5 minutos desde `publicacion.desde`. Si la búsqueda encuentra más de un candidato,
+  se frena y queda fallido para revisión.
+- **Salir de descartada (C3):** columna nueva `properties.status_antes_de_descartar text NULL` y un trigger
+  `BEFORE UPDATE OF status` (solo modifica `NEW`, sin escribir otra tabla) que la llena cuando `status` pasa a
+  `'descartada'` — cubre la ficha, el descarte en lote (`app/(dashboard)/properties/page.tsx`) y cualquier otro
+  camino. Va en la migración de columnas (antes del deploy; inocuo con el código viejo). Al volver de descartada,
+  `buildStatusPatch` restaura ese valor (o `draft` si es NULL, como hoy); la ruta lo lee junto con el estado
+  comercial. Test: approved → descartada → disponible = approved.
+- **Informe y avisos conectados a mano (C4):** filas del mapa de la propiedad con `notes IS NULL OR notes <>
+  'property:<id>'`.
+- **`WORKER_SOLO_PROPIEDADES` (C6):** fuera de producción (`NEXT_PUBLIC_APP_URL` distinta de la de producción, que sí
+  está disponible en la función) el worker NO procesa nada si la variable falta; en producción se ignora. Se
+  configura solo para el contexto "Deploy Previews" en Netlify.
+- **`publishing` viejos (C7):** consultado el 2026-12-10: hay 0 listings en `publishing`. Igual, el deploy los cuenta
+  y, si hubiera alguno, se revisan a mano antes de pasarlos a `pending`.
+- **Tarea 3.1:** el presupuesto es `TECHO_TICK_MS` medido (0.4), no 18 s.

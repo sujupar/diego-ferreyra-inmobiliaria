@@ -8,7 +8,7 @@
 - [ ] 0.5 ML: `seller_custom_field` aceptado en inmuebles y búsqueda de ítems por esa marca
 
 ## 1. Base de datos (columnas, ANTES del deploy)
-- [ ] 1.1 `20261210000001_aptos_en_ficha.sql` + `scripts/apply-aptos-en-ficha-pg.ts` (verifica con SELECT)
+- [ ] 1.1 `20261210000001_aptos_en_ficha.sql` (aptos + `status_antes_de_descartar`) + `scripts/apply-aptos-en-ficha-pg.ts` (verifica con SELECT)
 - [ ] 1.2 Tipos de la base con las dos columnas
 
 ## 2. Lógica pura (TDD)
@@ -21,11 +21,11 @@
 - [ ] 2.7 `editable-fields.ts`: title y aptos
 - [ ] 2.8 `metadataFinalTrasEnvio` por `ficha_version` (sin cambio / cambio durante el envío / fallo)
 - [ ] 2.9 Tabla de estados completa (alquiler→alquilado, failed/draft→nada, pausa manual no se marca)
-- [ ] 2.10 `buildStatusPatch`: salir de descartada → approved si cumple `evaluarCaptacion`
+- [ ] 2.10 `buildStatusPatch`: guarda `status_antes_de_descartar` al descartar y lo restaura al salir
 - [ ] 2.11 0 se manda; vacío no borra; FLOORS escrito por la plataforma se vacía
 
 ## 3. Worker y rutas
-- [ ] 3.1 Presupuesto de tiempo (18 s) y lotes de 5
+- [ ] 3.1 Presupuesto de tiempo `TECHO_TICK_MS` (medido en 0.4) y lotes de 5
 - [ ] 3.2 `processUpdates` con `reclamar_sync_listing`, sin `update_in_progress`, incluye `paused`, reaplica `ap_estado` si 0.1 lo pide
 - [ ] 3.3 Escrituras de metadata con relectura y fusión (worker, `ml-publish`, `portal-actualizacion`)
 - [ ] 3.4 `processEstados` con `estado_fallido`

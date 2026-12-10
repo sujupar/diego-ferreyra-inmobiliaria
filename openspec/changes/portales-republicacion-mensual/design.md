@@ -1,4 +1,4 @@
-# Diseño — portales-republicacion-mensual (v2, tras la auditoría 1)
+# Diseño — portales-republicacion-mensual (v4, tras las auditorías 1, 2 y 3)
 
 Depende de `portales-ficha-manda` (reserva `reclamar_sync_listing` en todo el worker, presupuesto de tiempo,
 `processEstados`, mapa en modo agregar, `ids_anteriores`, metadata con relectura y fusión).
@@ -72,7 +72,7 @@ una nueva después de las publicaciones) y su `TECHO_TICK_MS`.
 
 ## 6. Consumidores
 - `lib/informes/fuentes/index.ts`: ids de ML = `idsDeMercadoLibreEnPeriodo` del listing MÁS las filas del mapa de la
-  propiedad que no son de la plataforma (avisos subidos a mano y conectados: `notes` distinto de `property:<id>`),
+  propiedad que no son de la plataforma (avisos subidos a mano y conectados: `notes IS NULL OR notes <> 'property:<id>'`),
   ordenadas por `updated_at desc` (hoy `limit(5)` sin orden).
 - `processPictureChecks`: compara con `metadata.fotos_esperadas` si existe.
 - UI de Difusión: "Publicado el dd/mm · se renueva el dd/mm" (`last_published_at + dias`; si la config está
@@ -97,6 +97,7 @@ una nueva después de las publicaciones) y su `TECHO_TICK_MS`.
   `closed`+`cerrado_por_estado`; al volver a Disponible, ML y AP se REPUBLICAN por `processPublishes` (en AP
   `setEstado(publicado)` no sirve sobre un aviso eliminado). Ver tabla de estados en `portales-ficha-manda`.
 - **Sin marca buscable (B2 a medias):** si la sonda 1.1 muestra que ML no permite buscar por `seller_custom_field`,
-  se busca entre los activos de la cuenta con el mismo título creados después de `republicacion.desde`; si aparece
+  se busca entre los ítems de la cuenta en TODOS los estados (no solo activos) con el mismo título creados después
+  de `republicacion.desde`, y no se reintenta `publicar_nuevo` antes de 5 minutos desde el intento anterior; si aparece
   más de uno, se frena y se marca fallido para revisión (nunca se publica un tercero).
 - **QA aislada (N14):** `WORKER_SOLO_PROPIEDADES` en la vista previa, igual que en ficha-manda.
