@@ -27,6 +27,7 @@
 - [ ] 5.1 "Publicado el · se renueva el" y fallo de renovación con Reintentar (390 y 1280 px)
 
 ## 6. QA en la vista previa (con `solo_propiedades = {[TEST REPUBLICAR]}`)
+> **Regla del dueño (2026-12-10):** la `[TEST REPUBLICAR]` se crea y se publica en ML y AP desde la interfaz de la plataforma en el navegador; se verifica en cada portal que el aviso viejo quedó cerrado y el nuevo igual al anterior; al terminar se cierran/eliminan todos los avisos de prueba en ambos portales y se verifica.
 - [ ] 6.1 Renovación completa en los dos portales; corte después del POST y retomar sin duplicar; reservar a mitad;
       editar a mitad; consulta al id viejo; informe que cruza la renovación
 - [ ] 6.2 Dejar `activa=false`, `solo_propiedades=NULL`, ventana 3–6; cerrar todo lo `[TEST`

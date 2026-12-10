@@ -50,13 +50,16 @@
 - [ ] 4.6 Asistentes: aviso "cambia los dos portales" al publicar; paso Campos de solo lectura para datos de la ficha
 
 ## 5. QA fase 1 — vista previa
+> **Regla del dueño (2026-12-10):** las pruebas son publicaciones REALES en MercadoLibre y Argenprop, hechas desde la interfaz de la plataforma en el navegador (como lo haría un asesor: crear la propiedad, pasar por los asistentes de publicación, editar la ficha, cambiar el estado), nunca solo por scripts internos. Propiedad con título `[TEST`, sin dirección ni datos de clientes reales. Cada aviso de prueba se cierra/elimina en ambos portales INMEDIATAMENTE al terminar el escenario, y se verifica en el portal que quedó cerrado.
+
+- [ ] 5.0 Por la interfaz: crear `[TEST FICHA MANDA]`, publicarla con el asistente de ML y el de AP; comprobar en el portal (ML `GET /items`, AP aviso) que salió con título, texto, fotos, características y aptos de la ficha
 - [ ] 5.1 `[TEST FICHA MANDA]` publicada en ML y AP; llamada al cron de la vista previa con `solo=<id de la [TEST]>`; marcas a mano + llamada al cron de la vista previa; cada escenario
 - [ ] 5.2 Abogado 403; consola y red limpias; 390 y 1280 px
 
 ## 6. Despliegue
 - [ ] 6.1 Merge (rebase) y deploy verificado
 - [ ] 6.2 `20261210000002_ficha_manda_trigger.sql` + script con pruebas en SAVEPOINT
-- [ ] 6.3 QA fase 2 en producción con la `[TEST`; cerrar todo lo `[TEST` al terminar
+- [ ] 6.3 QA fase 2 en producción, por la interfaz en el navegador: editar título, texto, fotos, características y aptos de la `[TEST`; reservar → disponible → vendida; ver en cada portal que el aviso cambió. Cerrar/eliminar los avisos `[TEST` en ML y AP al terminar y verificarlo en el portal
 - [ ] 6.4 `scripts/cargar-aptos-desde-portales.ts` (simulación → `--commit`)
 - [ ] 6.5 `scripts/estados-a-portales.ts`: simulación con acciones de estado y diferencias campo por campo → OK del dueño → `--commit` (incluye UNIT_FLOOR y FLOORS)
 
