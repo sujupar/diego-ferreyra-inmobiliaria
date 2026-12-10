@@ -5,6 +5,7 @@ import { tituloSugerido, TITULO_MAX_AP } from '../titulo-sugerido'
 import { apCategoria, derivedPrefill, getApSchema, type ApField, type AttributeOverride } from './field-schema'
 import { parseAddress } from '@/lib/properties/address'
 import { numeroArgentino } from '../edicion-comun'
+import { IDS_AP_DE_FICHA } from '../datos-de-ficha'
 
 /** AvisoPublicacionDto — body de POST/PUT /v1/avisos (sección 6 doc). */
 export interface AvisoPublicacionDto {
@@ -57,7 +58,12 @@ export function parseCalleFromAddress(address: string): { Nombre: string; Numero
 
 export function propertyToAvisoDto(property: Property, opts: ApMappingOptions): AvisoPublicacionDto {
   const { tipo, subtipo: defaultSubtipo } = apCategoria(property)
-  const eff: Record<string, AttributeOverride> = { ...derivedPrefill(property), ...(opts.attributeOverrides ?? {}) }
+  const derivados = derivedPrefill(property)
+  // La ficha manda: un dato que la ficha tiene no lo pisa un override viejo del asistente.
+  const overrides = Object.fromEntries(
+    Object.entries(opts.attributeOverrides ?? {}).filter(([id]) => !(IDS_AP_DE_FICHA.has(id) && derivados[id])),
+  )
+  const eff: Record<string, AttributeOverride> = { ...derivados, ...overrides }
 
   const operacion = eff.TIPO_OPERACION?.value_id ?? 'VENTA'
   const moneda = eff.MONEDA?.value_id ?? (property.currency || 'USD').toUpperCase()
@@ -99,7 +105,8 @@ export function propertyToAvisoDto(property: Property, opts: ApMappingOptions): 
     Titulo: buildTitulo(property),
     Descripcion: property.description || buildTitulo(property),
     Codigo: opts.codigo,
-    ...(eff.APTO_CREDITO ? { AptoCredito: /^(s[ií]|true|1)$/i.test(eff.APTO_CREDITO.value_name ?? '') } : {}),
+    // AptoCredito en una operación que no es venta lo rechaza Argenprop (PUB003).
+    ...(eff.APTO_CREDITO && operacion === 'VENTA' ? { AptoCredito: /^(s[ií]|true|1)$/i.test(eff.APTO_CREDITO.value_name ?? '') } : {}),
     Categoria: { Tipo: tipo, ...(subtipo ? { Subtipo: subtipo } : {}) },
     Publicacion: { Visible: true },
     Precio: { Monto: Math.round(property.asking_price), Moneda: moneda, Operacion: operacion, Mostrar: true },

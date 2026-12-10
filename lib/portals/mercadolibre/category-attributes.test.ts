@@ -39,3 +39,15 @@ describe('classifyAttributes', () => {
     expect(area.allowedUnits).toEqual(['m²'])
   })
 })
+
+describe('atributos ocultos admitidos', () => {
+  it('apto crédito/profesional ocultos (casas) se admiten; otro oculto no', () => {
+    const r = classifyAttributes([
+      { id: 'SUITABLE_FOR_MORTGAGE_LOAN', name: 'Apto crédito', value_type: 'boolean', tags: { hidden: true } },
+      { id: 'PROFESSIONAL_USE_ALLOWED', name: 'Apto profesional', value_type: 'boolean', tags: { hidden: true } },
+      { id: 'OTRO_OCULTO', name: 'x', value_type: 'string', tags: { hidden: true } },
+      { id: 'SUITABLE_X', name: 'y', value_type: 'string', tags: { hidden: true, read_only: true } },
+    ])
+    expect(r.recommended.map(a => a.id)).toEqual(['SUITABLE_FOR_MORTGAGE_LOAN', 'PROFESSIONAL_USE_ALLOWED'])
+  })
+})

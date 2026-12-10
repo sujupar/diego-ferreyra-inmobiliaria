@@ -37,9 +37,18 @@ export interface AttributeOverride {
 
 const TTL_MS = 24 * 60 * 60 * 1000
 
+/**
+ * Atributos que ML marca `hidden` en algunas categorías (casas) pero ACEPTA
+ * al crear y editar: verificado con POST /items/validate el 2026-12-10 (valor
+ * 242085 aceptado, valores inválidos rechazados). Solo se admiten si la
+ * categoría los trae en su lista cruda: la lista blanca nunca inventa un id.
+ */
+export const ATRIBUTOS_OCULTOS_ADMITIDOS = new Set(['SUITABLE_FOR_MORTGAGE_LOAN', 'PROFESSIONAL_USE_ALLOWED'])
+
 function isUsable(a: MlRawAttribute): boolean {
   const t = a.tags ?? {}
-  return !t.hidden && !t.read_only && !t.variation_attribute
+  if (t.read_only || t.variation_attribute) return false
+  return !t.hidden || ATRIBUTOS_OCULTOS_ADMITIDOS.has(a.id)
 }
 
 function normalize(a: MlRawAttribute): CategoryAttribute {

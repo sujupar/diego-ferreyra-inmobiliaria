@@ -5,6 +5,7 @@ import { ML_MAX_FOTOS_AVISO } from '../photo-limits'
 import { fotosPublicables } from '../fotos-publicables'
 import { tituloSugerido, TITULO_MAX_ML } from '../titulo-sugerido'
 import { numeroArgentino } from '../edicion-comun'
+import { atributosMlDeFicha, descripcionMl, IDS_ML_DE_FICHA } from '../datos-de-ficha'
 
 export interface MlAttribute {
   id: string
@@ -162,25 +163,13 @@ function buildTitle(property: Property): string {
   return tituloSugerido(property, { max: TITULO_MAX_ML })
 }
 
-/** Atributos derivables de los campos de la propiedad (mapeo a ids ML conocidos). */
+/**
+ * Atributos que salen de la ficha (datos-de-ficha.ts, la misma traducción que
+ * usa la actualización de avisos publicados) más las expensas.
+ */
 function derivedAttributes(property: Property): MlAttribute[] {
-  const attrs: MlAttribute[] = []
-  if (property.rooms) attrs.push({ id: 'ROOMS', value_name: String(property.rooms) })
-  if (property.bedrooms) attrs.push({ id: 'BEDROOMS', value_name: String(property.bedrooms) })
-  if (property.bathrooms) attrs.push({ id: 'FULL_BATHROOMS', value_name: String(property.bathrooms) })
-  if (property.garages) attrs.push({ id: 'PARKING_LOTS', value_name: String(property.garages) })
-  if (property.covered_area) attrs.push({ id: 'COVERED_AREA', value_name: `${property.covered_area} m²` })
-  if (property.total_area) attrs.push({ id: 'TOTAL_AREA', value_name: `${property.total_area} m²` })
+  const attrs: MlAttribute[] = atributosMlDeFicha(property)
   if (property.expensas) attrs.push({ id: 'MAINTENANCE_FEE', value_name: `${property.expensas} ARS` })
-  if (property.age != null) {
-    // ML exige unidad explícita ("años", "meses", "días"). Sin la unidad:
-    // "Attribute PROPERTY_AGE with value X was omitted."
-    attrs.push({
-      id: 'PROPERTY_AGE',
-      value_name: property.age === 0 ? 'A estrenar' : `${property.age} años`,
-    })
-  }
-  if (property.floor != null) attrs.push({ id: 'FLOORS', value_name: String(property.floor) })
   return attrs
 }
 
@@ -231,6 +220,9 @@ function buildAttributes(property: Property, opts: MlPayloadOptions): MlAttribut
   const map = new Map<string, MlAttribute>()
   for (const a of derivedAttributes(property)) map.set(a.id, a)
   for (const [id, ov] of Object.entries(opts.attributeOverrides ?? {})) {
+    // La ficha manda: un dato que la ficha tiene no lo pisa un override viejo
+    // del asistente (los asistentes ya lo muestran de solo lectura).
+    if (IDS_ML_DE_FICHA.has(id) && map.has(id)) continue
     if (ov.value_id) map.set(id, { id, value_id: ov.value_id })
     else if (ov.value_name != null && ov.value_name !== '') map.set(id, { id, value_name: ov.value_name })
     else map.delete(id) // override vacío = limpiar
@@ -286,17 +278,14 @@ export function propertyToMlPayload(property: Property, opts: MlPayloadOptions =
     // Solo enlaces https: una foto incrustada en base64 (heredada de la
     // tasación) iba entera en el body y ML respondía 413 (2026-09-14).
     pictures: fotosPublicables(property.photos).validas.slice(0, ML_MAX_FOTOS_AVISO).map(source => ({ source })),
-    description: { plain_text: property.description || buildTitle(property) },
+    description: { plain_text: descripcionMl(property, opts.mediaChoice) },
     attributes: buildAttributes(property, opts),
     location: buildLocation(property),
   }
   if (opts.mediaChoice === 'video') {
     const ytId = extractYouTubeId(property.video_url)
     if (ytId) payload.video_id = ytId
-  } else if (opts.mediaChoice === 'tour' && property.tour_3d_url) {
-    // ML no tiene campo nativo de recorrido 3D → lo agregamos como link al final
-    // de la descripción (StepMedia se lo promete así al asesor).
-    payload.description.plain_text = `${payload.description.plain_text}\n\nRecorrido virtual 360°: ${property.tour_3d_url}`
   }
+  // El recorrido (mediaChoice 'tour') ya va al final del texto: descripcionMl.
   return payload
 }
