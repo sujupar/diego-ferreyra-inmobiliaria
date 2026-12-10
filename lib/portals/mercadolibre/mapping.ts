@@ -35,6 +35,8 @@ export interface MlPayload {
     neighborhood?: { name: string }
   }
   video_id?: string
+  /** Marca propia del aviso (no se ve en el portal). El worker la usa para reconocer un alta que quedó a medias. */
+  seller_custom_field?: string
 }
 
 export interface MlPayloadOptions {
@@ -43,6 +45,8 @@ export interface MlPayloadOptions {
   listingType?: string
   /** Si se pasa, se descartan los atributos cuyo id no esté en el set (los que la categoría no acepta). */
   allowedAttributeIds?: Set<string>
+  /** Va a `seller_custom_field` (ver decidirAdopcion en worker-decisiones.ts). */
+  sellerCustomField?: string
 }
 
 /**
@@ -159,7 +163,7 @@ export function todasLasCategorias(): { operacion: string; tipo: string; categor
 }
 
 /** Misma regla que muestra el paso Descripción del wizard (lib/portals/titulo-sugerido.ts). */
-function buildTitle(property: Property): string {
+export function buildTitle(property: Property): string {
   return tituloSugerido(property, { max: TITULO_MAX_ML })
 }
 
@@ -287,5 +291,6 @@ export function propertyToMlPayload(property: Property, opts: MlPayloadOptions =
     if (ytId) payload.video_id = ytId
   }
   // El recorrido (mediaChoice 'tour') ya va al final del texto: descripcionMl.
+  if (opts.sellerCustomField) payload.seller_custom_field = opts.sellerCustomField
   return payload
 }
