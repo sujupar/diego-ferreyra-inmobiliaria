@@ -135,40 +135,34 @@ describe('metadataTrasExito', () => {
   })
 })
 
-describe('metadataFinalTrasEnvio', () => {
-  // El trigger de la ficha corre en paralelo al envío al portal: si alguien
-  // toca precio/fotos/expensas MIENTRAS el worker está mandando el cambio
-  // anterior, el trigger mergea needs_update:true + cambios_ficha en la
-  // metadata SIN tocar update_in_progress. Escribir sobre la foto vieja
-  // (`locked`) pisaría ese cambio nuevo y se perdería para siempre.
-
-  it('éxito, re-marcado durante el envío → conserva needs_update y el cambio nuevo, solo saca el lock', () => {
-    const fresca = { update_in_progress: true, needs_update: true, cambios_ficha: ['precio', 'fotos'], ml_attributes: { A: 1 } }
-    expect(metadataFinalTrasEnvio(fresca, { ok: true }))
-      .toEqual({ needs_update: true, cambios_ficha: ['precio', 'fotos'], ml_attributes: { A: 1 } })
+describe('metadataFinalTrasEnvio por ficha_version (sin marca de lock)', () => {
+  it('éxito y la ficha no cambió durante el envío → limpia el ciclo, conserva la versión', () => {
+    const fresca = { needs_update: true, cambios_ficha: ['titulo'], ficha_version: 4, intentos_actualizacion: 1, ml_attributes: { A: 1 } }
+    expect(metadataFinalTrasEnvio(fresca, { ok: true }, 4)).toEqual({ ficha_version: 4, ml_attributes: { A: 1 } })
   })
-
-  it('éxito, no re-marcado → limpia todo (metadataTrasExito)', () => {
-    const fresca = { update_in_progress: true, cambios_ficha: ['precio'], ml_attributes: { A: 1 } }
-    expect(metadataFinalTrasEnvio(fresca, { ok: true })).toEqual({ ml_attributes: { A: 1 } })
+  it('éxito pero la ficha cambió durante el envío → deja needs_update y cambios para el próximo tick', () => {
+    const fresca = { needs_update: true, cambios_ficha: ['titulo', 'fotos'], ficha_version: 5, intentos_actualizacion: 2, actualizacion_fallida: { motivo: 'x' } }
+    expect(metadataFinalTrasEnvio(fresca, { ok: true }, 4)).toEqual({ needs_update: true, cambios_ficha: ['titulo', 'fotos'], ficha_version: 5 })
   })
-
-  it('fallo, re-marcado durante el envío → conserva el cambio unido y cuenta como un reintento normal', () => {
-    const fresca = { update_in_progress: true, needs_update: true, cambios_ficha: ['precio', 'fotos'], intentos_actualizacion: 1 }
-    const r = metadataFinalTrasEnvio(fresca, { ok: false, motivo: 'ML 500' })
-    expect(r).toMatchObject({ needs_update: true, cambios_ficha: ['precio', 'fotos'], intentos_actualizacion: 2 })
+  it('una marca update_in_progress vieja (código anterior) se borra siempre', () => {
+    const fresca = { needs_update: true, update_in_progress: true, cambios_ficha: ['fotos'], ficha_version: 2 }
+    expect(metadataFinalTrasEnvio(fresca, { ok: true }, 2)).toEqual({ ficha_version: 2 })
+    expect(metadataFinalTrasEnvio(fresca, { ok: true }, 1)).toEqual({ needs_update: true, cambios_ficha: ['fotos'], ficha_version: 2 })
   })
-
-  it('fallo, no re-marcado → comportamiento normal de estadoTrasFalloActualizacion', () => {
-    const fresca = { update_in_progress: true, cambios_ficha: ['precio'] }
-    const r = metadataFinalTrasEnvio(fresca, { ok: false, motivo: 'x' })
+  it('fallo con la misma versión → cuenta el intento', () => {
+    const r = metadataFinalTrasEnvio({ needs_update: true, cambios_ficha: ['titulo'], ficha_version: 3, intentos_actualizacion: 1 }, { ok: false, motivo: 'ML 500' }, 3)
+    expect(r).toMatchObject({ needs_update: true, intentos_actualizacion: 2 })
+  })
+  it('fallo pero la ficha cambió durante el envío → los intentos empiezan de nuevo', () => {
+    const r = metadataFinalTrasEnvio({ needs_update: true, cambios_ficha: ['titulo'], ficha_version: 9, intentos_actualizacion: 2 }, { ok: false, motivo: 'ML 500' }, 8)
     expect(r).toMatchObject({ needs_update: true, intentos_actualizacion: 1 })
+    expect(r).not.toHaveProperty('actualizacion_fallida')
   })
-
-  it('fallo, no re-marcado, último intento → deja actualizacion_fallida visible', () => {
-    const fresca = { update_in_progress: true, cambios_ficha: ['precio'], intentos_actualizacion: 2 }
-    const r = metadataFinalTrasEnvio(fresca, { ok: false, motivo: 'ML 400' })
-    expect(r.needs_update).toBe(false)
-    expect(r.actualizacion_fallida).toMatchObject({ motivo: 'ML 400', cambios_ficha: ['precio'] })
+  it('fallo en el último intento → deja actualizacion_fallida visible y apaga needs_update', () => {
+    const r = metadataFinalTrasEnvio({ needs_update: true, cambios_ficha: ['titulo'], ficha_version: 3, intentos_actualizacion: 2 }, { ok: false, motivo: 'ML 400' }, 3)
+    expect(r).toMatchObject({ needs_update: false, intentos_actualizacion: 3, actualizacion_fallida: { motivo: 'ML 400', cambios_ficha: ['titulo'] } })
+  })
+  it('sin versión en ninguna de las dos (filas viejas) cuenta como sin cambio', () => {
+    expect(metadataFinalTrasEnvio({ needs_update: true, cambios_ficha: ['fotos'] }, { ok: true }, undefined)).toEqual({})
   })
 })

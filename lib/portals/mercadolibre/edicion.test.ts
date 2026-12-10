@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { valoresDesdeItem, armarActualizacionMl, normalizarMl, type MlItemVivo } from './edicion'
+import { mismoTituloMl } from './edicion'
 import { mismoValor } from '../edicion-comun'
 import type { CategoryAttribute, MlRawAttribute } from './category-attributes'
 
@@ -92,5 +93,13 @@ describe('normalizarMl', () => {
     expect(
       mismoValor({ value_name: '600000' }, { value_name: '600.000 ARS' }, v => normalizarMl('MAINTENANCE_FEE', v)),
     ).toBe(true)
+  })
+})
+
+describe('mismoTituloMl', () => {
+  it('ML reescribe mayúsculas: no cuenta como cambio', () => {
+    expect(mismoTituloMl('[TEST SONDAS] Depto 2 amb', '[test Sondas] Depto 2 Amb')).toBe(true)
+    expect(mismoTituloMl('Depto  luminoso ', 'depto luminoso')).toBe(true)
+    expect(mismoTituloMl('Depto luminoso', 'Depto con balcón')).toBe(false)
   })
 })

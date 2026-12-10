@@ -12,17 +12,17 @@
 - [x] 1.2 Tipos de la base con las dos columnas
 
 ## 2. Lógica pura (TDD)
-- [ ] 2.1 `datos-de-ficha.ts`: características, UNIT_FLOOR, aptos, título (`tituloSugerido`), texto ML con recorrido
-- [ ] 2.2 Alta ML/AP usa `datos-de-ficha.ts` (sin cambios de comportamiento salvo piso y aptos; tests existentes verdes)
-- [ ] 2.3 `cambios-ficha.ts`: campos nuevos, descripción ML aparte
-- [ ] 2.4 Atributos ocultos admitidos en `fetchCategoryAttributes`/`allowedAttributeIds`/`validarIds`
-- [ ] 2.5 Precedencia ficha > overrides del asistente
-- [ ] 2.6 `estado-portal.ts`: tabla, pausas manuales, not_yet_active, cambios seguidos, idempotencia, `ap_estado`
-- [ ] 2.7 `editable-fields.ts`: title y aptos
-- [ ] 2.8 `metadataFinalTrasEnvio` por `ficha_version` (sin cambio / cambio durante el envío / fallo)
-- [ ] 2.9 Tabla de estados completa (alquiler→alquilado, failed/draft→nada, pausa manual no se marca)
-- [ ] 2.10 `buildStatusPatch`: guarda `status_antes_de_descartar` al descartar y lo restaura al salir
-- [ ] 2.11 0 se manda; vacío no borra; FLOORS escrito por la plataforma se vacía
+- [x] 2.1 `datos-de-ficha.ts`: características, UNIT_FLOOR, aptos, título (`tituloSugerido`), texto ML con recorrido
+- [x] 2.2 Alta ML/AP usa `datos-de-ficha.ts` (sin cambios de comportamiento salvo piso y aptos; tests existentes verdes)
+- [x] 2.3 `cambios-ficha.ts`: campos nuevos, descripción ML aparte
+- [x] 2.4 Atributos ocultos admitidos en `fetchCategoryAttributes`/`allowedAttributeIds`/`validarIds`
+- [x] 2.5 Precedencia ficha > overrides del asistente
+- [x] 2.6 `estado-portal.ts`: tabla, pausas manuales, not_yet_active, cambios seguidos, idempotencia, `ap_estado`
+- [x] 2.7 `editable-fields.ts`: title y aptos
+- [x] 2.8 `metadataFinalTrasEnvio` por `ficha_version` (sin cambio / cambio durante el envío / fallo)
+- [x] 2.9 Tabla de estados completa (alquiler→alquilado, failed/draft→nada, pausa manual no se marca)
+- [x] 2.10 `buildStatusPatch`: guarda `status_antes_de_descartar` al descartar y lo restaura al salir
+- [x] 2.11 0 se manda; vacío no borra; FLOORS escrito por la plataforma se vacía
 
 ## 3. Worker y rutas
 - [ ] 3.1 Presupuesto de tiempo `TECHO_TICK_MS` (medido en 0.4) y lotes de 5

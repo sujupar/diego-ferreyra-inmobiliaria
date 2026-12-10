@@ -148,3 +148,16 @@ describe('buildStatusPatch', () => {
     expect(p.status).toBeUndefined()
   })
 })
+
+describe('salir de descartada restaura el status anterior', () => {
+  it('approved → descartada → disponible = approved', () => {
+    expect(buildStatusPatch({ from: 'descartada', to: 'disponible', statusAntesDeDescartar: 'approved' }).status).toBe('approved')
+  })
+  it('sin dato guardado (descartes viejos) → draft, como antes', () => {
+    expect(buildStatusPatch({ from: 'descartada', to: 'reservada', statusAntesDeDescartar: null }).status).toBe('draft')
+    expect(buildStatusPatch({ from: 'descartada', to: 'disponible', statusAntesDeDescartar: 'descartada' }).status).toBe('draft')
+  })
+  it('sin salir de descartada no toca status', () => {
+    expect(buildStatusPatch({ from: 'disponible', to: 'reservada', statusAntesDeDescartar: 'approved' }).status).toBeUndefined()
+  })
+})
