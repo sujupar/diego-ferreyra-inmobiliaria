@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { leerJson } from '../leer-json'
-import { tituloSugerido, TITULO_MAX_AP } from '@/lib/portals/titulo-sugerido'
+import { tituloSugerido, TITULO_MAX_ML } from '@/lib/portals/titulo-sugerido'
+import { fichaConBorrador } from '@/lib/portals/borrador-texto'
 import type { ApAttributesResponse, ApDraft, ApListing, ApPreviewProperty } from './types'
 
 interface PreviewResponse {
@@ -10,6 +11,8 @@ interface PreviewResponse {
   payload: unknown | null
   validation: { ok: boolean; errors: string[]; warnings: string[] }
   listing: ApListing | null
+  /** metadata del listing: trae el borrador de título y texto (borrador-texto.ts). */
+  draft?: Record<string, unknown>
 }
 
 export function useApPublishDraft(propertyId: string) {
@@ -43,8 +46,10 @@ export function useApPublishDraft(propertyId: string) {
         listingType: attrJson?.listingTypeSelected ?? 'estandar',
         // Lo que se ve es lo que se publica: sin título propio, el mismo
         // sugerido que arma el mapper (antes la caja quedaba en blanco).
-        title: tituloSugerido(prev.property, { max: TITULO_MAX_AP, conjuncion: true, tipoPorDefecto: 'Propiedad' }),
-        description: prev.property.description ?? '',
+        // Con borrador guardado (pasa a la ficha recién al publicar), manda el borrador.
+        // Tope 60 y no 80: la ficha es una sola para los dos portales y ML corta en 60.
+        title: tituloSugerido(fichaConBorrador(prev.property, prev.draft), { max: TITULO_MAX_ML, conjuncion: true, tipoPorDefecto: 'Propiedad' }),
+        description: fichaConBorrador(prev.property, prev.draft).description ?? '',
         askingPrice: prev.property.asking_price,
         latitude: prev.property.latitude,
         longitude: prev.property.longitude,

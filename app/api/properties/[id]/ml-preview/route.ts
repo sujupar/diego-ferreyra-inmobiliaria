@@ -7,6 +7,7 @@ import { fetchCategoryAttributes } from '@/lib/portals/mercadolibre/category-att
 import { validateCommon } from '@/lib/portals/validation'
 import type { Database } from '@/types/database.types'
 import { puedeDifundir } from '@/lib/properties/difusion-access-server'
+import { fichaConBorrador, parcheBorrador } from '@/lib/portals/borrador-texto'
 
 type PropertyRow = Database['public']['Tables']['properties']['Row']
 
@@ -46,9 +47,9 @@ async function authorize(propertyId: string, userId: string, role: string) {
 async function buildPayloadAndValidation(
   supabase: ReturnType<typeof getAdmin>,
   propertyId: string,
-  property: PropertyRow,
+  propertyGuardada: PropertyRow,
 ) {
-  if (property.latitude == null || property.longitude == null) {
+  if (propertyGuardada.latitude == null || propertyGuardada.longitude == null) {
     return {
       payload: null,
       validation: {
@@ -62,6 +63,8 @@ async function buildPayloadAndValidation(
     .from('property_listings').select('metadata')
     .eq('property_id', propertyId).eq('portal', 'mercadolibre').maybeSingle()
   const meta = (listing?.metadata ?? {}) as Record<string, unknown>
+  // Lo que se va a publicar: el título y el texto del borrador encima de la ficha.
+  const property = fichaConBorrador(propertyGuardada, meta)
 
   let allowedAttributeIds: Set<string> | undefined
   try {
@@ -167,11 +170,11 @@ export async function PATCH(
 
     const supabase = getAdmin()
 
-    // 1) Campos de la propiedad
+    // 1) Campos de la propiedad. El título y el texto NO van a la ficha acá: quedan
+    //    en el borrador y pasan a la ficha al publicar (borrador-texto.ts). Con la
+    //    ficha mandando sobre los portales, escribirlos en cada "Siguiente"
+    //    cambiaría el aviso del otro portal con un texto a medio escribir.
     const update: Record<string, unknown> = {}
-    // Un título vacío NO pisa el de la ficha (antes cada "Siguiente" guardaba '').
-    if (typeof body.title === 'string' && body.title.trim()) update.title = body.title.trim().slice(0, 60)
-    if (typeof body.description === 'string') update.description = body.description.slice(0, 5000)
     if (Array.isArray(body.photos)) {
       // El wizard elige ORDEN, nunca el conjunto: reordenamos contra las fotos
       // actuales sin perder ni inyectar. Acá vivía un slice(0, 12) que dejaba
@@ -220,7 +223,7 @@ export async function PATCH(
     if (!property) return NextResponse.json({ error: 'property not found' }, { status: 404 })
 
     // 2) Draft de publicación en property_listings.metadata
-    const draftPatch: Record<string, unknown> = {}
+    const draftPatch: Record<string, unknown> = { ...parcheBorrador(body) }
     if (body.mlAttributes) draftPatch.ml_attributes = body.mlAttributes
     if (body.mediaChoice) draftPatch.media_choice = body.mediaChoice
     if (body.listingType) draftPatch.listing_type = body.listingType

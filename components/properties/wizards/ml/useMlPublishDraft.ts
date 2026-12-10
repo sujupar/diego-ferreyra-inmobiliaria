@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { leerJson } from '../leer-json'
 import { tituloSugerido, TITULO_MAX_ML } from '@/lib/portals/titulo-sugerido'
+import { fichaConBorrador } from '@/lib/portals/borrador-texto'
 import type { MlAttributesResponse, MlDraft, MlListing, MlPreviewProperty } from './types'
 
 interface PreviewResponse {
@@ -10,6 +11,8 @@ interface PreviewResponse {
   payload: unknown | null
   validation: { ok: boolean; errors: string[]; warnings: string[] }
   listing: MlListing | null
+  /** metadata del listing: trae el borrador de título y texto (borrador-texto.ts). */
+  draft?: Record<string, unknown>
 }
 
 export function useMlPublishDraft(propertyId: string) {
@@ -68,8 +71,9 @@ export function useMlPublishDraft(propertyId: string) {
         listingType: attrJson?.listingTypeSelected ?? 'free',
         // Lo que se ve es lo que se publica: sin título propio, el mismo
         // sugerido que arma el mapper (antes la caja quedaba en blanco).
-        title: tituloSugerido(prev.property, { max: TITULO_MAX_ML }),
-        description: prev.property.description ?? '',
+        // Con borrador guardado (se escribe en la ficha recién al publicar), manda el borrador.
+        title: tituloSugerido(fichaConBorrador(prev.property, prev.draft), { max: TITULO_MAX_ML }),
+        description: fichaConBorrador(prev.property, prev.draft).description ?? '',
         askingPrice: prev.property.asking_price,
         latitude: prev.property.latitude,
         longitude: prev.property.longitude,
