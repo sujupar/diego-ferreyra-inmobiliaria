@@ -43,13 +43,15 @@ Depende de `portales-ficha-manda` (reserva `reclamar_sync_listing` en todo el wo
 - `idsDeMercadoLibreEnPeriodo(listing, desde, hasta)`: actual + `ids_anteriores` cuyo intervalo se superpone.
 
 ## 4. Worker — `processRepublicaciones`
-Va PRIMERO en el tick (antes de las colas masivas) porque su tramo es el delicado; respeta el presupuesto global.
+Sigue el orden único del tick definido en `portales-ficha-manda` §3 (retomar renovaciones a medias primero; empezar
+una nueva después de las publicaciones) y su `TECHO_TICK_MS`.
 1. **Retomar** (a cualquier hora, aunque `activa=false`: una renovación empezada se termina): listings con
    `republicacion`, con `reclamar_sync_listing`.
-2. **Empezar** solo si `activa`, en ventana y queda margen de tiempo para `cerrar_viejo` + `publicar_nuevo` en el
-   mismo tick (≥ 25 s restantes).
+2. **Empezar** solo si `activa`, en ventana y lo que queda del tick alcanza para el peor caso medido de
+   `cerrar_viejo` + `publicar_nuevo`.
 3. Pasos:
-   - `copiar`: leer el vivo y guardar la copia armada (así un corte no depende de un aviso ya cerrado).
+   - `copiar`: leer el vivo; exige ML `active` / AP vigente (si ML lo cerró, pausó o está en revisión por fuera, se
+     aborta sin tocar nada y se anota). Guarda la copia armada (así un corte no depende de un aviso ya cerrado).
    - `cerrar_viejo`: ML `cerrar` (si ya está cerrado, seguir); AP `setEstado(eliminado)` (404/eliminado, seguir).
    - `publicar_nuevo`: antes, releer `commercial_status`/`estado_objetivo` → si ya no es disponible, se guarda el
      listing `closed`+`cerrado_por_estado` y termina (sin publicar). Antes de crear, **buscar si ya existe**:
@@ -69,8 +71,9 @@ Va PRIMERO en el tick (antes de las colas masivas) porque su tramo es el delicad
   aviso nuevo (si no, se usan las de la ficha)?, ¿conserva características, AptoCredito y video?
 
 ## 6. Consumidores
-- `lib/informes/fuentes/index.ts`: deja de leer el mapa sin orden (`limit(5)`) para los ids de ML y usa
-  `idsDeMercadoLibreEnPeriodo`.
+- `lib/informes/fuentes/index.ts`: ids de ML = `idsDeMercadoLibreEnPeriodo` del listing MÁS las filas del mapa de la
+  propiedad que no son de la plataforma (avisos subidos a mano y conectados: `notes` distinto de `property:<id>`),
+  ordenadas por `updated_at desc` (hoy `limit(5)` sin orden).
 - `processPictureChecks`: compara con `metadata.fotos_esperadas` si existe.
 - UI de Difusión: "Publicado el dd/mm · se renueva el dd/mm" (`last_published_at + dias`; si la config está
   apagada, sin "se renueva") y el fallo de republicación.
@@ -84,3 +87,16 @@ Va PRIMERO en el tick (antes de las colas masivas) porque su tramo es el delicad
   sin duplicar; reservar a mitad; consulta de prueba con el id viejo; informe con un período que cruza la renovación.
 - Al terminar: config `activa=false`, `solo_propiedades=NULL`, ventana 3–6.
 - Encendido: `solo_propiedades = {una propiedad que elija el dueño}` una noche → revisión a la mañana → `NULL`.
+
+## 8. Correcciones de la auditoría 2
+- **Reserva larga (N20):** también responden 409 "Se está renovando el aviso" `DELETE /ml-publish`, `POST
+  /ml-publish`, `POST /ap-publish` y `POST /portal-actualizacion` (cualquier tipo).
+- **Reintentar una renovación fallida (N16):** la ruta verifica que el listing siga `failed` con el mismo
+  `external_id` viejo antes de reencolar; si algo ya lo publicó, responde 409.
+- **Cerrado por estado a mitad (N13):** si se reserva después de `cerrar_viejo`, el listing queda
+  `closed`+`cerrado_por_estado`; al volver a Disponible, ML y AP se REPUBLICAN por `processPublishes` (en AP
+  `setEstado(publicado)` no sirve sobre un aviso eliminado). Ver tabla de estados en `portales-ficha-manda`.
+- **Sin marca buscable (B2 a medias):** si la sonda 1.1 muestra que ML no permite buscar por `seller_custom_field`,
+  se busca entre los activos de la cuenta con el mismo título creados después de `republicacion.desde`; si aparece
+  más de uno, se frena y se marca fallido para revisión (nunca se publica un tercero).
+- **QA aislada (N14):** `WORKER_SOLO_PROPIEDADES` en la vista previa, igual que en ficha-manda.

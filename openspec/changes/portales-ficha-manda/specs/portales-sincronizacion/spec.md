@@ -24,6 +24,18 @@ no se toca) y ocurre dentro de los 2 minutos.
 - **WHEN** se cambia "apto profesional" en una casa y Argenprop no admite ese dato para casas
 - **THEN** Argenprop no recibe el dato, el envío NO falla y MercadoLibre sí lo recibe
 
+#### Scenario: Cambio durante el envío
+- **WHEN** se cambia el título mientras se está mandando un cambio de fotos
+- **THEN** los dos cambios llegan al portal, y después no se vuelve a mandar nada si la ficha no cambia más
+
+#### Scenario: Cero y vacío
+- **WHEN** las cocheras pasan de 1 a 0, y la superficie total se borra de la ficha
+- **THEN** los avisos muestran 0 cocheras y conservan la superficie total que tenían
+
+#### Scenario: Consulta al aviso nuevo
+- **WHEN** la propiedad la muestra un asesor distinto del captador y su aviso de MercadoLibre se vuelve a publicar
+- **THEN** las consultas del aviso nuevo le llegan al asesor que la muestra
+
 #### Scenario: Aviso cerrado
 - **WHEN** la propiedad tiene un aviso de MercadoLibre cerrado
 - **THEN** ese aviso no recibe nada
@@ -114,8 +126,17 @@ proposal.
 - **THEN** no se publica ningún aviso activo: el listing queda cerrado por estado
 
 #### Scenario: Salir de descartada
-- **WHEN** una propiedad descartada vuelve a Disponible y después se cambia su título
-- **THEN** los avisos vuelven a publicarse y el título nuevo llega a los dos portales
+- **WHEN** una propiedad descartada (captada) vuelve a Disponible y después se cambia su título
+- **THEN** los avisos vuelven a publicarse, la pestaña Difusión y la landing vuelven a verse, y el título nuevo llega
+  a los dos portales
+
+#### Scenario: Alquiler marcado vendido
+- **WHEN** una propiedad en alquiler se marca "Vendida"
+- **THEN** MercadoLibre cierra el aviso y Argenprop lo marca "Alquilado"
+
+#### Scenario: Corte después de publicar
+- **WHEN** al volver a Disponible el worker publica el aviso de MercadoLibre y se corta antes de guardarlo
+- **THEN** el tick siguiente encuentra ese aviso y lo adopta; nunca queda un segundo aviso activo
 
 ### Requirement: Puesta al día de los estados actuales
 Antes de encender el envío automático, el sistema SHALL listar en una simulación cada aviso de propiedades que hoy no
@@ -153,3 +174,15 @@ Los datos que maneja la ficha SHALL verse de solo lectura en "Editar datos del a
 - **WHEN** un asesor abre "Editar datos del aviso" de MercadoLibre
 - **THEN** el título y la descripción aparecen sin poder editarse, con el enlace a Modificar ficha; un pedido por la
   red que intente cambiarlos responde 400
+
+### Requirement: Asistentes de publicación
+Los asistentes de MercadoLibre y Argenprop SHALL escribir título y descripción en la ficha recién al publicar,
+avisando que cambian los dos portales, y mostrar de solo lectura las características y aptos que maneja la ficha.
+
+#### Scenario: Borrador del asistente
+- **WHEN** un asesor avanza por el asistente de MercadoLibre con una descripción nueva y no publica
+- **THEN** la ficha y el aviso de Argenprop no cambian
+
+#### Scenario: Ambientes en el asistente
+- **WHEN** un asesor abre el paso Campos del asistente
+- **THEN** ambientes, superficies, antigüedad, piso y aptos se ven sin poder editarse, con el enlace a Modificar ficha

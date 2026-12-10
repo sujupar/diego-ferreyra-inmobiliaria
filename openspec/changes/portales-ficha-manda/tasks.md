@@ -4,6 +4,8 @@
 - [ ] 0.1 AP: PUT sobre un aviso reservado/suspendido → ¿cambia `EstadoPublicacion`?
 - [ ] 0.2 ML: `UNIT_FLOOR` = 0 y = 4 en depto y PH (`POST /items/validate`)
 - [ ] 0.3 ML: cambiar título y descripción de un aviso de inmuebles publicado
+- [ ] 0.4 Medir el techo real de una función en Netlify (duración de ticks en la vista previa) → `TECHO_TICK_MS`
+- [ ] 0.5 ML: `seller_custom_field` aceptado en inmuebles y búsqueda de ítems por esa marca
 
 ## 1. Base de datos (columnas, ANTES del deploy)
 - [ ] 1.1 `20261210000001_aptos_en_ficha.sql` + `scripts/apply-aptos-en-ficha-pg.ts` (verifica con SELECT)
@@ -17,6 +19,10 @@
 - [ ] 2.5 Precedencia ficha > overrides del asistente
 - [ ] 2.6 `estado-portal.ts`: tabla, pausas manuales, not_yet_active, cambios seguidos, idempotencia, `ap_estado`
 - [ ] 2.7 `editable-fields.ts`: title y aptos
+- [ ] 2.8 `metadataFinalTrasEnvio` por `ficha_version` (sin cambio / cambio durante el envío / fallo)
+- [ ] 2.9 Tabla de estados completa (alquiler→alquilado, failed/draft→nada, pausa manual no se marca)
+- [ ] 2.10 `buildStatusPatch`: salir de descartada → approved si cumple `evaluarCaptacion`
+- [ ] 2.11 0 se manda; vacío no borra; FLOORS escrito por la plataforma se vacía
 
 ## 3. Worker y rutas
 - [ ] 3.1 Presupuesto de tiempo (18 s) y lotes de 5
@@ -29,6 +35,11 @@
 - [ ] 3.8 `ml-aviso`/`ap-aviso`: campos de la ficha de solo lectura (400), con reserva
 - [ ] 3.9 `portal-actualizacion` con `tipo: ficha | estado`
 - [ ] 3.10 Ruta de edición de ficha con title/aptos (abogado 403)
+- [ ] 3.11 `processPublishes` con reserva con vencimiento, marca buscable y adopción; `publishing` viejos → `pending`
+- [ ] 3.12 Rutas manuales de estado y `republicarAp` actualizan `ap_estado` y borran marcas `*_por_estado`
+- [ ] 3.13 Mapa en modo agregar hereda quién muestra; `ids_anteriores` en todo camino que cambia `external_id`
+- [ ] 3.14 `ml-preview`/`ap-preview`: título y descripción a la ficha solo al publicar
+- [ ] 3.15 `WORKER_SOLO_PROPIEDADES` (ignorada en producción)
 
 ## 4. Interfaz
 - [ ] 4.1 "Modificar ficha": Título con contador y aptos (390 y 1280 px)
@@ -36,9 +47,10 @@
 - [ ] 4.3 Visita Sección 08 → columnas al captar
 - [ ] 4.4 Franja "Revisar" con `apto_en_conflicto`; tarjetas "Actualizando el estado…" y fallo de estado con Reintentar
 - [ ] 4.5 Reactivar manual con propiedad no disponible pide confirmación
+- [ ] 4.6 Asistentes: aviso "cambia los dos portales" al publicar; paso Campos de solo lectura para datos de la ficha
 
 ## 5. QA fase 1 — vista previa
-- [ ] 5.1 `[TEST FICHA MANDA]` publicada en ML y AP; marcas a mano + llamada al cron de la vista previa; cada escenario
+- [ ] 5.1 `[TEST FICHA MANDA]` publicada en ML y AP; vista previa con `WORKER_SOLO_PROPIEDADES`; marcas a mano + llamada al cron de la vista previa; cada escenario
 - [ ] 5.2 Abogado 403; consola y red limpias; 390 y 1280 px
 
 ## 6. Despliegue
@@ -46,7 +58,7 @@
 - [ ] 6.2 `20261210000002_ficha_manda_trigger.sql` + script con pruebas en SAVEPOINT
 - [ ] 6.3 QA fase 2 en producción con la `[TEST`; cerrar todo lo `[TEST` al terminar
 - [ ] 6.4 `scripts/cargar-aptos-desde-portales.ts` (simulación → `--commit`)
-- [ ] 6.5 `scripts/estados-a-portales.ts` (simulación → OK del dueño → `--commit`), incluye UNIT_FLOOR de los publicados
+- [ ] 6.5 `scripts/estados-a-portales.ts`: simulación con acciones de estado y diferencias campo por campo → OK del dueño → `--commit` (incluye UNIT_FLOOR y FLOORS)
 
 ## 7. Auditoría doble
 - [ ] 7.1 Auditor 1 contra los escenarios; auditor 2 sobre el change y la auditoría del 1; hasta cero hallazgos de peso; `auditoria.md`

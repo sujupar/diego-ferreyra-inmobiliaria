@@ -25,6 +25,7 @@ Dos migraciones, aditivas, aplicadas por script `pg` con verificación y ROLLBAC
     descartada `buildStatusPatch` deja `status='draft'`, lo que cortaría el envío en silencio): `titulo`,
     `descripcion`, `fotos`, `expensas`, `caracteristicas` (rooms, bedrooms, bathrooms, garages, age, floor,
     covered_area, total_area), `apto_credito`, `apto_profesional`. Listings ML/AP en `published` o `paused`.
+  - Cada marca de campos incrementa `metadata.ficha_version` (ver §3, N1).
   - **Estado:** si cambia `commercial_status` o el espejo `status` entra/sale de `'descartada'`, escribe
     `estado_objetivo = <estado efectivo>` (misma regla que `estadoComercialEfectivo`) en TODOS los listings ML/AP
     de la propiedad salvo `draft` (published, paused, closed, pending, publishing, failed). El que decide qué hacer
@@ -53,24 +54,31 @@ Dos migraciones, aditivas, aplicadas por script `pg` con verificación y ROLLBAC
   (aceptados por `POST /items/validate` en casas, 2026-12-10) aplicada donde hoy se caen los `hidden`:
   `fetchCategoryAttributes` → `allowedAttributeIds` (alta y worker) y `validarIds` de `ml-aviso`.
 - **Precedencia:** para los datos de la ficha, la ficha gana sobre los overrides guardados del asistente
-  (`metadata.ml_attributes`, overrides de AP). Los asistentes escriben esos datos en la ficha.
+  (`metadata.ml_attributes`, overrides de AP). Por eso el paso Campos de los asistentes muestra esos datos de solo
+  lectura con el enlace a Modificar ficha (ver §4), así nada de lo que cargue el asesor se descarta en silencio.
 - **`estado-portal.ts` (nuevo):** `decidirAccionEstado({portal, objetivo, listingStatus, marcas, vivo})` →
   `pausar | cerrar | reactivar | ap_estado(x) | republicar | nada | esperar`, con estas reglas:
   - Solo se reactivan avisos que la plataforma pausó/cerró POR ESTADO (`pausado_por_estado` /
     `cerrado_por_estado`); una pausa manual se respeta.
   - ML `not_yet_active`: `esperar` (reintenta el próximo tick; NO se delega en `needs_*_after_active`, y si
     existen, `processEstados` borra la marca opuesta al objetivo — así "manda el último" se cumple).
-  - Idempotencia: si el vivo ya está como debe, `nada` (y se completan las marcas).
+  - Idempotencia: si el vivo ya está como debe, `nada`. Las marcas `*_por_estado` se escriben SOLO cuando la
+    plataforma ejecutó la acción; si el aviso ya estaba pausado/cerrado a mano, no se marca y no se reactiva después.
   - AP guarda su estado real en `metadata.ap_estado` (`reservado`/`vendido`/`suspendido`/`publicado`).
 - **`editable-fields.ts`:** `title` (1–60, trim, NFC), `apto_credito` / `apto_profesional` (`true|false|null`).
 
 ## 3. Worker
-- **Presupuesto de tiempo global:** el tick no arranca trabajo nuevo pasados 18 s; lotes chicos (estados 5,
-  updates 5, publicaciones 5). Orden: estados → updates → publicaciones → resto.
+- **Presupuesto de tiempo:** UNA constante `TECHO_TICK_MS` en `worker.ts`, fijada después de MEDIR el techo real
+  de Netlify (tarea 0.4: loguear la duración de cada tick y forzar uno largo en la vista previa; `maxDuration` no
+  aplica en Netlify). Ningún paso arranca si lo que le queda al tick no alcanza para su peor caso. Orden único del
+  tick, para los dos changes: renovaciones a medias → estados → updates → publicaciones → empezar renovación →
+  resto. Lotes de 5.
 - **Exclusión mutua:** toda operación sobre un listing (estados, updates, sincronizar, `ml-aviso`/`ap-aviso`,
   publicar) toma `reclamar_sync_listing` (con vencimiento). `processUpdates` deja de usar `update_in_progress`
-  (marca sin vencimiento: un corte de Netlify trababa el aviso para siempre) y conserva `needs_update` hasta el
-  éxito o el tope de intentos.
+  (marca sin vencimiento: un corte de Netlify trababa el aviso para siempre). Para saber si la ficha cambió
+  DURANTE el envío, el trigger incrementa `metadata.ficha_version`; el worker anota la versión que tomó y, al
+  terminar, fusiona sobre una lectura fresca: si la versión sigue igual limpia `needs_update`/`cambios_ficha`; si
+  cambió, los deja para el próximo tick (`metadataFinalTrasEnvio` pasa a comparar versiones, no la marca).
 - **Metadata:** todas las escrituras del worker y de `ml-publish`/`portal-actualizacion` pasan a re-leer y fusionar
   solo sus claves (`fusionarMetadata`). `estado_objetivo` solo lo borra `processEstados`, y solo si sigue siendo
   el valor que ejecutó.
@@ -124,3 +132,53 @@ Dos migraciones, aditivas, aplicadas por script `pg` con verificación y ROLLBAC
 ## Riesgos
 - Orden: columnas → código → trigger → puesta al día (con OK).
 - Ningún mensaje a clientes. Cerrar en ML libera cupo (pack reutilizable).
+
+## 7. Correcciones de la auditoría 2
+
+- **Publicar sin duplicar (N2):** `processPublishes` deja de usar `status='publishing'` como reserva: toma
+  `reclamar_sync_listing` (vence a los 3 min) y anota `metadata.publicacion = {token, desde}` antes de llamar al
+  portal. ML: el POST lleva `seller_custom_field = pub:<listingId>:<token>`; si un intento anterior quedó a medias,
+  antes de publicar se busca el aviso por esa marca (o, si la sonda 0.5 muestra que no se puede buscar, entre los
+  activos de la cuenta con el mismo título creados después de `desde`) y se adopta en vez de crear otro. AP: se lee
+  el código y se adopta un aviso vivo con `IdAviso` distinto del último conocido. Un listing que quedó en
+  `publishing` por el código viejo vuelve a `pending` en el deploy.
+- **Tabla de estados (N12, N13, N16):**
+  | Portal | Objetivo | Acción | `status` del listing | Marca |
+  |---|---|---|---|---|
+  | ML | reservada | pausar | paused | pausado_por_estado |
+  | ML | vendida / dada de baja / descartada | cerrar | closed | cerrado_por_estado |
+  | ML | disponible | paused+marca → reactivar; closed+marca → republicar | published / pending | se borra |
+  | AP | reservada | estado `reservado` | paused | pausado_por_estado, ap_estado |
+  | AP | vendida (venta) / vendida (alquiler) | `vendido` / `alquilado` | paused | pausado_por_estado, ap_estado |
+  | AP | dada de baja / descartada | `suspendido` | paused | pausado_por_estado, ap_estado |
+  | AP | disponible | paused+marca → `publicado`; closed+marca (eliminado) → republicar | published / pending | se borra |
+  | ambos | cualquiera, listing `failed` o `draft` | nada (se limpia el objetivo) | sin cambio | — |
+  | ambos | cualquiera, listing `pending` | se aplica al publicar (relectura del estado) | — | — |
+  `processUpdates` no hace PUT a avisos de AP en `vendido`/`alquilado`/`suspendido` (solo `reservado` y
+  `publicado`); en `reservado`, reaplica `ap_estado` si la sonda 0.1 muestra que el PUT lo cambia.
+- **Acciones manuales (N4):** las rutas que cambian estado (ML PATCH/DELETE `ml-publish`, AP PATCH `ap-publish`,
+  plan B y `republicarAp` de `sincronizar-portal`) fusionan `ap_estado` con el estado real que dejaron y borran
+  `pausado_por_estado`/`cerrado_por_estado`. `republicarAp` reaplica `ap_estado` en vez de suspender siempre.
+- **Salir de descartada (N5):** `buildStatusPatch` restaura `status='approved'` si la propiedad cumple
+  `evaluarCaptacion` (`lib/properties/captacion.ts`); si no, `draft` como hoy. Así vuelven Difusión, Informes y la
+  landing.
+- **Mapa de consultas (N6):** en modo agregar, la fila nueva hereda `assigned_to` (quien MUESTRA, PR #68) de la fila
+  del id anterior del mismo listing; solo sin fila anterior usa `property.assigned_to`.
+- **`ids_anteriores` (N7):** lo escribe TODO camino que cambia `external_id`: plan B de ML (`finalizarReemplazo`),
+  `ml-publish`, `processPublishes` y la republicación.
+- **Asistentes (N8):** el autoguardado de `ml-preview`/`ap-preview` deja de escribir título y descripción en la
+  ficha en cada "Siguiente": los guarda en el borrador y los pasa a la ficha recién al PUBLICAR, con el aviso
+  "Esto cambia el título y el texto en los dos portales". El orden de fotos sigue como hoy (la ficha ya es la única
+  lista). Características y aptos en el paso Campos: solo lectura con enlace a Modificar ficha.
+- **Piso viejo (N10):** si el `FLOORS` vivo es igual al `floor` de la ficha (lo escribió la plataforma), se vacía
+  (`ML_VALOR_VACIO`) en todas las categorías. En casas no se manda piso.
+- **Primer envío de características (N11):** la simulación de la puesta al día lista, por aviso y por campo, el
+  valor vivo y el de la ficha (reusa `diferencias-con-ficha`); el dueño aprueba con eso a la vista. El proposal lo
+  avisa: la primera edición de una característica alinea las ocho.
+- **0 y vacío (N17):** 0 se manda como "0" (cocheras, baños, dormitorios, ambientes; antigüedad 0 = "A estrenar").
+  Un dato vacío en la ficha NO borra lo que tenga el portal (regla escrita en el spec).
+- **Atributos ocultos (N18):** lista blanca ∩ atributos crudos de la categoría (`getRawAttributes`).
+- **Aislamiento de la QA (N14):** env var `WORKER_SOLO_PROPIEDADES` (solo en la vista previa; en producción se
+  ignora si `CONTEXT=production`): con valor, TODAS las colas del worker se limitan a esas propiedades. Para que el
+  worker viejo de producción no tome la `[TEST` en `pending`, durante la fase 1 su `next_attempt_at` va en el futuro
+  y el worker filtrado de la vista previa lo toma igual.

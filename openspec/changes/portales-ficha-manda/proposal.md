@@ -31,6 +31,12 @@ Argenprop: título, texto, fotos y el estado (reservada, vendida, dada de baja).
   | Vendida | se cierra (libera el cupo) | estado "Vendido" |
   | Dada de baja / descartada | se cierra | se suspende |
   | Vuelve a Disponible | pausado → se reactiva; cerrado → se publica de nuevo solo | se vuelve a publicar ("Publicado") |
+- **Primer envío de características:** como la ficha pasa a mandar, la primera edición de cualquier característica
+  alinea las ocho en los dos portales; antes se muestra una simulación campo por campo para que el dueño la apruebe.
+- **Asistentes de publicación:** título y texto pasan a la ficha recién al publicar; los datos de la ficha se ven de
+  solo lectura en el asistente.
+- **Corrección de un error actual:** el piso se mandaba a MercadoLibre como "Cantidad de pisos" del edificio; pasa
+  a "Número de piso de la unidad" y se borra el dato mal cargado de los avisos publicados.
 - Si un envío falla 3 veces, la ficha lo muestra con "Reintentar" (mecanismo existente `actualizacion_fallida`).
 
 ## Qué queda afuera
