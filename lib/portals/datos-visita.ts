@@ -13,6 +13,7 @@
 import type { SaleVisitData, VisitDataSnapshot, ValorAtributoPortal } from '@/types/visit-data.types'
 import type { CategoryAttribute } from './mercadolibre/category-attributes'
 import type { ApField } from './argenprop/field-schema'
+import { APTO_SI_ML, APTO_NO_ML } from './datos-de-ficha'
 
 export type ValoresPortal = Record<string, ValorAtributoPortal>
 
@@ -101,8 +102,12 @@ export interface CamposPendientes {
  */
 export function camposPendientesDeVisita(schemas: SchemasDePortales): CamposPendientes {
   const mlTodos = schemas.ml ? [...schemas.ml.required, ...schemas.ml.recommended] : []
-  const mlPendientes = mlTodos.filter(a => !ML_DERIVADOS.includes(a.id) && !ATRIBUTOS_ML_ADMINISTRATIVOS.includes(a.id))
   const apTodos = schemas.ap ? [...schemas.ap.required, ...schemas.ap.recommended] : []
+  // Un apto se pregunta UNA vez: si Argenprop ya lo pide, no se repite en MercadoLibre
+  // (al captar va a la ficha, y la ficha lo manda a los dos portales).
+  const idsAp = new Set(apTodos.map(f => f.id))
+  const aptoRepetido = (id: string) => Object.entries(APTOS_ML_A_AP).some(([ml, ap]) => ml === id && idsAp.has(ap))
+  const mlPendientes = mlTodos.filter(a => !ML_DERIVADOS.includes(a.id) && !ATRIBUTOS_ML_ADMINISTRATIVOS.includes(a.id) && !aptoRepetido(a.id))
   return {
     ml: {
       checklist: mlPendientes.filter(a => a.valueType === 'boolean'),
@@ -133,8 +138,37 @@ export function resolverIdsDeLista(valores: ValoresPortal, atributos: readonly C
   return out
 }
 
+/** El mismo apto en cada portal. */
+const APTOS_ML_A_AP: Record<string, string> = {
+  SUITABLE_FOR_MORTGAGE_LOAN: 'APTO_CREDITO',
+  PROFESSIONAL_USE_ALLOWED: 'APTO_PROFESIONAL',
+}
+
+/** Sí / No de un valor de portal (ML por value_id, AP o texto por value_name); null si no se sabe. */
+function siNo(v: ValorAtributoPortal | undefined): boolean | null {
+  if (!v) return null
+  if (v.value_id === APTO_SI_ML) return true
+  if (v.value_id === APTO_NO_ML) return false
+  const t = (v.value_name ?? v.value_id ?? '').trim().toLowerCase()
+  if (/^(s[ií]|true|1)$/.test(t)) return true
+  if (/^(no|false|0)$/.test(t)) return false
+  return null
+}
+
+/** Apto crédito / profesional que se contestó en la visita (Argenprop primero, si no MercadoLibre). */
+export function aptosDesdeVisita(portal: { ml: ValoresPortal; ap: ValoresPortal }): { apto_credito: boolean | null; apto_profesional: boolean | null } {
+  const de = (ml: string, ap: string) => siNo(portal.ap[ap]) ?? siNo(portal.ml[ml])
+  return {
+    apto_credito: de('SUITABLE_FOR_MORTGAGE_LOAN', 'APTO_CREDITO'),
+    apto_profesional: de('PROFESSIONAL_USE_ALLOWED', 'APTO_PROFESIONAL'),
+  }
+}
+
 export interface DatosDifusionHeredados {
   expensas: number | null
+  /** Columnas de la ficha (manda en los dos portales). null = no se contestó. */
+  apto_credito: boolean | null
+  apto_profesional: boolean | null
   portal_data: { ml: ValoresPortal; ap: ValoresPortal }
   landing_answers: Record<string, string>
 }
@@ -162,12 +196,14 @@ export function armarDatosDifusionDesdeVisita(snapshot: VisitDataSnapshot | null
   for (const [k, v] of Object.entries(snapshot?.landing ?? {})) {
     if (typeof v === 'string' && v.trim()) landing[k] = v.trim()
   }
+  const portal_data = {
+    ml: { ...atributosMlDerivadosDeVisita(sale), ...limpiarValores(portales?.ml) },
+    ap: { ...atributosApDerivadosDeVisita(sale), ...limpiarValores(portales?.ap) },
+  }
   return {
     expensas,
-    portal_data: {
-      ml: { ...atributosMlDerivadosDeVisita(sale), ...limpiarValores(portales?.ml) },
-      ap: { ...atributosApDerivadosDeVisita(sale), ...limpiarValores(portales?.ap) },
-    },
+    ...aptosDesdeVisita(portal_data),
+    portal_data,
     landing_answers: landing,
   }
 }

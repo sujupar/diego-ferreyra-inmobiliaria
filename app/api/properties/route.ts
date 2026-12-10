@@ -302,6 +302,9 @@ export async function POST(request: NextRequest) {
     const heredado = dealId ? await heredarDatosDeVisita(dealId) : null
     if (heredado) {
       if (body.expensas === undefined && heredado.expensas != null) body.expensas = heredado.expensas
+      // Aptos de la Sección 08 → columnas de la ficha (la ficha los manda a los dos portales).
+      if (body.apto_credito === undefined && heredado.apto_credito != null) body.apto_credito = heredado.apto_credito
+      if (body.apto_profesional === undefined && heredado.apto_profesional != null) body.apto_profesional = heredado.apto_profesional
       const hayPortalData = Object.keys(heredado.portal_data.ml).length + Object.keys(heredado.portal_data.ap).length > 0
       if (body.portal_data === undefined && hayPortalData) body.portal_data = heredado.portal_data
       if (body.landing_answers === undefined && Object.keys(heredado.landing_answers).length > 0) {

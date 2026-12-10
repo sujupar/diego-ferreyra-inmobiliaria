@@ -31,6 +31,9 @@ export interface OverviewProperty {
   location_refs?: unknown
   property_type: string
   operation_type?: string | null
+  title?: string | null
+  apto_credito?: boolean | null
+  apto_profesional?: boolean | null
   description?: string | null
   amenities?: unknown
   expensas?: number | null
@@ -184,6 +187,9 @@ export function OverviewTab({ property, isAbogado, onChanged }: { property: Over
             <PropertyDetailsEditor
               propertyId={property.id}
               valores={{
+                title: property.title,
+                apto_credito: property.apto_credito,
+                apto_profesional: property.apto_profesional,
                 property_type: property.property_type,
                 operation_type: property.operation_type,
                 asking_price: property.asking_price,

@@ -7,6 +7,8 @@
     "lib/portals/**/*.ts",
     "lib/properties/**/*.ts",
     "app/api/properties/[id]/**/*.ts",
+    "app/api/properties/route.ts",
+    "components/properties/detail/**/*.tsx",
     "app/api/cron/publish-listings/**/*.ts",
     "components/properties/**/*.tsx",
     "components/properties/**/*.ts"

@@ -9,8 +9,10 @@ import { formatearMiles, parsearMonto } from '@/lib/properties/money-input'
 import { formatMoney } from '@/lib/properties/detail-view'
 import { PROPERTY_TYPES, PROPERTY_TYPE_LABELS } from '@/lib/properties/property-type'
 import { SincronizarPortalesDialog } from '@/components/properties/portales/SincronizarPortalesDialog'
+import { LARGO_TITULO } from '@/lib/properties/editable-fields'
 
 export interface FichaEditable {
+  title?: string | null
   property_type?: string | null
   operation_type?: string | null
   asking_price?: number | null
@@ -28,6 +30,8 @@ export interface FichaEditable {
   floor?: number | null
   expensas?: number | null
   description?: string | null
+  apto_credito?: boolean | null
+  apto_profesional?: boolean | null
 }
 
 /** Compatibilidad con el nombre anterior del tipo. */
@@ -55,6 +59,12 @@ const OPERACIONES = [
   { id: 'venta', label: 'Venta' },
   { id: 'alquiler', label: 'Alquiler' },
   { id: 'temporario', label: 'Alquiler temporario' },
+]
+
+/** Sí / No / Sin definir. "Sin definir" no se manda a los portales (no borra lo que tengan). */
+const APTOS: { id: 'apto_credito' | 'apto_profesional'; label: string; ayuda: string }[] = [
+  { id: 'apto_credito', label: 'Apto crédito', ayuda: 'En Argenprop se muestra solo en ventas.' },
+  { id: 'apto_profesional', label: 'Apto profesional', ayuda: 'En Argenprop se muestra solo en departamentos y PH.' },
 ]
 
 const FECHAS: { id: keyof FichaEditable; label: string }[] = [
@@ -152,7 +162,7 @@ export function PropertyDetailsEditor({ propertyId, valores, onChanged }: Props)
   function confirmar(campo: string) {
     const crudo = borrador[campo] ?? ''
     if (crudo === (inicial.current[campo] ?? '')) return
-    const esTexto = campo === 'description' || campo === 'property_type'
+    const esTexto = campo === 'description' || campo === 'title' || campo === 'property_type'
       || campo === 'operation_type' || campo === 'currency'
       || campo === 'contract_start_date' || campo === 'contract_end_date'
     const valor = crudo === '' ? null : esTexto ? crudo : Number(crudo)
@@ -260,6 +270,21 @@ export function PropertyDetailsEditor({ propertyId, valores, onChanged }: Props)
 
       {/* 1. Qué es y cómo se comercializa */}
       <p className="eyebrow mb-2">Datos principales</p>
+      <label className="block space-y-1 mb-3">
+        <span className="flex items-baseline justify-between text-xs text-muted-foreground">
+          <span>Título del aviso</span>
+          <span className="tabular-n" aria-live="polite">{(borrador.title ?? '').length}/{LARGO_TITULO}</span>
+        </span>
+        <input
+          type="text" aria-label="Título del aviso" maxLength={LARGO_TITULO}
+          value={borrador.title ?? ''}
+          placeholder="Vacío: se usa el título sugerido"
+          onChange={e => escribir('title', e.target.value)}
+          onBlur={() => confirmar('title')}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() } }}
+          className="w-full rounded-md border px-2.5 py-1.5 text-sm max-md:min-h-11"
+        />
+      </label>
       <div className="grid grid-cols-2 gap-3">
         <label className="space-y-1">
           <span className="text-xs text-muted-foreground">Tipo</span>
@@ -370,6 +395,25 @@ export function PropertyDetailsEditor({ propertyId, valores, onChanged }: Props)
         ))}
       </div>
 
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+        {APTOS.map(a => (
+          <label key={a.id} className="space-y-1">
+            <span className="text-xs text-muted-foreground">{a.label}</span>
+            <select
+              aria-label={a.label}
+              value={borrador[a.id] ?? ''}
+              onChange={e => elegirApto(a.id, e.target.value)}
+              className="w-full rounded-md border px-2.5 py-1.5 text-sm bg-background max-md:min-h-11"
+            >
+              <option value="">Sin definir</option>
+              <option value="si">Sí</option>
+              <option value="no">No</option>
+            </select>
+            <span className="block text-[11px] text-muted-foreground">{a.ayuda}</span>
+          </label>
+        ))}
+      </div>
+
       {/* 4. Contrato */}
       <p className="eyebrow mt-4 mb-2">Contrato</p>
       <div className="grid grid-cols-2 gap-3">
@@ -403,15 +447,23 @@ export function PropertyDetailsEditor({ propertyId, valores, onChanged }: Props)
 
       <p className="mt-3 text-xs text-muted-foreground">
         Si la propiedad tiene landing publicada, estos datos se actualizan solos ahí; los
-        textos que ya escribió la IA no se reescriben. Los avisos ya publicados en los
-        portales no se actualizan solos: si cambiás tipo, operación o precio, te
-        preguntamos si querés actualizarlos.
+        textos que ya escribió la IA no se reescriben. En MercadoLibre y Argenprop, el
+        título, la descripción, las fotos, las características y los aptos se actualizan
+        solos en los dos portales en un par de minutos. Si cambiás tipo, operación o
+        precio, te preguntamos si querés actualizar los avisos.
       </p>
     </div>
   )
 
   // El cuadro de avisos se renderiza una sola vez, abierto o cerrado el panel.
   return <>{dialogo}{abierto ? panel : boton}</>
+
+  /** Sí / No / Sin definir → true / false / null. */
+  function elegirApto(campo: 'apto_credito' | 'apto_profesional', valor: string) {
+    escribir(campo, valor)
+    if (valor === (inicial.current[campo] ?? '')) return
+    enviar({ [campo]: valor === 'si' ? true : valor === 'no' ? false : null }, { [campo]: valor })
+  }
 
   /** Los desplegables guardan al elegir: no hay estado intermedio que proteger. */
   function confirmarCampo(campo: string, valor: string) {
@@ -434,5 +486,8 @@ function aTexto(v: FichaEditable): Record<string, string> {
   out.contract_start_date = v.contract_start_date ?? ''
   out.contract_end_date = v.contract_end_date ?? ''
   out.description = v.description ?? ''
+  out.title = v.title ?? ''
+  out.apto_credito = v.apto_credito == null ? '' : v.apto_credito ? 'si' : 'no'
+  out.apto_profesional = v.apto_profesional == null ? '' : v.apto_profesional ? 'si' : 'no'
   return out
 }

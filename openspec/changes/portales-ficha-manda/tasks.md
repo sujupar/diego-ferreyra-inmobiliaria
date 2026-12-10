@@ -42,9 +42,9 @@
 - [x] 3.15 Filtro `solo` del worker según el host (fuera de inmodf.com.ar sin `solo` no procesa nada)
 
 ## 4. Interfaz
-- [ ] 4.1 "Modificar ficha": Título con contador y aptos (390 y 1280 px)
-- [ ] 4.2 "Editar datos del aviso": campos de ficha de solo lectura con enlace
-- [ ] 4.3 Visita Sección 08 → columnas al captar
+- [x] 4.1 "Modificar ficha": Título con contador y aptos (390 y 1280 px)
+- [x] 4.2 "Editar datos del aviso": campos de ficha de solo lectura con enlace
+- [x] 4.3 Visita Sección 08 → columnas al captar
 - [ ] 4.4 Franja "Revisar" con `apto_en_conflicto`; tarjetas "Actualizando el estado…" y fallo de estado con Reintentar
 - [ ] 4.5 Reactivar manual con propiedad no disponible pide confirmación
 - [ ] 4.6 Asistentes: aviso "cambia los dos portales" al publicar; paso Campos de solo lectura para datos de la ficha

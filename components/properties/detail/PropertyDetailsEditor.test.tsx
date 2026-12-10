@@ -25,8 +25,12 @@ function mockFetch(r: { ok: boolean; body?: unknown } = { ok: true }) {
   vi.stubGlobal('fetch', fn)
   return fn
 }
+// Solo los guardados (con cuerpo): la ventana "¿actualizamos los avisos?" también
+// consulta al servidor, con un GET sin cuerpo.
 const cuerpos = (fn: ReturnType<typeof mockFetch>) =>
-  fn.mock.calls.map(c => JSON.parse((c[1] as { body: string }).body))
+  fn.mock.calls
+    .filter(c => typeof (c[1] as { body?: unknown } | undefined)?.body === 'string')
+    .map(c => JSON.parse((c[1] as { body: string }).body))
 
 async function abrir(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: /modificar ficha/i }))
@@ -187,5 +191,31 @@ describe('el precio conserva sus protecciones dentro del panel', () => {
     await user.tab()
     expect(fetchMock).not.toHaveBeenCalled()
     expect(screen.getByLabelText(/^precio$/i)).toHaveValue('63.000')
+  })
+})
+
+describe('título y aptos (la ficha manda en los portales)', () => {
+  it('el título muestra el contador y se guarda al salir del campo', async () => {
+    const fn = mockFetch()
+    const user = userEvent.setup()
+    render(<PropertyDetailsEditor propertyId="p1" valores={{ ...valores, title: 'PH en Caballito' }} onChanged={() => {}} />)
+    await abrir(user)
+    expect(screen.getByText('15/60')).toBeInTheDocument()
+    const campo = screen.getByLabelText('Título del aviso')
+    await user.clear(campo)
+    await user.type(campo, 'PH reciclado')
+    await user.tab()
+    await waitFor(() => expect(cuerpos(fn)).toContainEqual({ title: 'PH reciclado' }))
+  })
+  it('apto crédito Sí → true; Sin definir → null', async () => {
+    const fn = mockFetch()
+    const user = userEvent.setup()
+    render(<PropertyDetailsEditor propertyId="p1" valores={{ ...valores, apto_credito: false }} onChanged={() => {}} />)
+    await abrir(user)
+    expect(screen.getByLabelText('Apto crédito')).toHaveValue('no')
+    await user.selectOptions(screen.getByLabelText('Apto crédito'), 'si')
+    await waitFor(() => expect(cuerpos(fn)).toContainEqual({ apto_credito: true }))
+    await user.selectOptions(screen.getByLabelText('Apto crédito'), '')
+    await waitFor(() => expect(cuerpos(fn)).toContainEqual({ apto_credito: null }))
   })
 })

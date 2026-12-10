@@ -11,6 +11,8 @@ interface Aviso {
   titulo: string; descripcion: string; descripcionFicha: string | null; tituloMax: number
   valores: Valores; sugeridos: Valores; required: CampoAtributo[]; recommended: CampoAtributo[]
   externalUrl: string | null; permiteVaciar: boolean; otroPortal: string | null
+  /** Ids que maneja la ficha: se muestran, pero se cambian en "Modificar ficha". */
+  deFicha?: string[]
 }
 const NOMBRE: Record<Portal, string> = { mercadolibre: 'MercadoLibre', argenprop: 'Argenprop' }
 const RUTA: Record<Portal, string> = { mercadolibre: 'ml-aviso', argenprop: 'ap-aviso' }
@@ -21,11 +23,12 @@ async function leerJson(r: Response): Promise<Record<string, unknown>> {
   try { return JSON.parse(t) } catch { return { error: r.status === 504 ? 'El portal tardó demasiado. Probá de nuevo.' : `Error ${r.status}` } }
 }
 
+/** Valor legible de un dato del aviso (los de la ficha se muestran, no se editan). */
+const legible = (v: { value_name?: string; value_id?: string } | null | undefined) => v?.value_name || v?.value_id || '—'
+
 export function EditarAvisoPanel({ propertyId, portal, onCerrar }: { propertyId: string; portal: Portal; onCerrar: () => void }) {
   const [aviso, setAviso] = useState<Aviso | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [titulo, setTitulo] = useState('')
-  const [descripcion, setDescripcion] = useState('')
   const [valores, setValores] = useState<Valores>({})
   const [confirmando, setConfirmando] = useState(false)
   const [enviando, setEnviando] = useState(false)
@@ -37,16 +40,22 @@ export function EditarAvisoPanel({ propertyId, portal, onCerrar }: { propertyId:
     const j = await leerJson(r)
     if (!r.ok) { setError(String(j.error ?? 'No se pudo traer el aviso.')); return }
     const a = j as unknown as Aviso
-    setAviso(a); setTitulo(a.titulo); setDescripcion(a.descripcion)
-    setValores(aplicarCambios(a.valores, a.sugeridos)) // lo sugerido arranca completado y cuenta como cambio
+    setAviso(a)
+    // Lo sugerido arranca completado y cuenta como cambio — salvo los datos de la
+    // ficha, que los actualiza la plataforma sola en los dos portales.
+    const deFicha = new Set(a.deFicha ?? [])
+    const sugeridos = Object.fromEntries(Object.entries(a.sugeridos).filter(([id]) => !deFicha.has(id)))
+    setValores(aplicarCambios(a.valores, sugeridos))
   }, [propertyId, portal])
   useEffect(() => { void cargar() }, [cargar])
 
   const cambiosValores = useMemo(() => (aviso ? diferencias(aviso.valores, valores) : {}), [aviso, valores])
-  const cambioTitulo = aviso && titulo.trim() !== aviso.titulo.trim()
-  const cambioDescripcion = aviso && descripcion !== aviso.descripcion
-  const total = Object.keys(cambiosValores).length + (cambioTitulo ? 1 : 0) + (cambioDescripcion ? 1 : 0)
-  const campos = aviso ? [...aviso.required, ...aviso.recommended] : []
+  const total = Object.keys(cambiosValores).length
+  const deFicha = useMemo(() => new Set(aviso?.deFicha ?? []), [aviso])
+  const todos = aviso ? [...aviso.required, ...aviso.recommended] : []
+  const campos = todos.filter(a => !deFicha.has(a.id))
+  const camposDeFicha = todos.filter(a => deFicha.has(a.id))
+  const enlaceFicha = `/properties/${propertyId}?tab=propiedad`
 
   async function guardar() {
     if (!aviso) return
@@ -56,11 +65,7 @@ export function EditarAvisoPanel({ propertyId, portal, onCerrar }: { propertyId:
       try {
         r = await fetch(`/api/properties/${propertyId}/${RUTA[portal]}`, {
           method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ cambios: {
-            ...(cambioTitulo ? { titulo: titulo.trim() } : {}),
-            ...(cambioDescripcion ? { descripcion } : {}),
-            valores: cambiosValores,
-          } }),
+          body: JSON.stringify({ cambios: { valores: cambiosValores } }),
         })
       } catch (e) {
         // El fetch mismo tiró (sin conexión) — no hay Response que leer con
@@ -93,13 +98,27 @@ export function EditarAvisoPanel({ propertyId, portal, onCerrar }: { propertyId:
   return (
     <div className="space-y-6">
       <Button variant="ghost" size="sm" onClick={onCerrar}><ArrowLeft className="h-4 w-4 mr-1" />Volver</Button>
-      <section className="space-y-2">
-        <p className="text-xs font-semibold uppercase text-muted-foreground">Título y descripción (como están hoy en {NOMBRE[portal]})</p>
-        <input value={titulo} maxLength={aviso.tituloMax} onChange={e => setTitulo(e.target.value)} className="w-full rounded-md border border-input px-3 py-2 text-sm max-md:min-h-11" />
-        <textarea value={descripcion} maxLength={5000} rows={8} onChange={e => setDescripcion(e.target.value)} className="w-full rounded-md border border-input px-3 py-2 text-sm" />
-        {aviso.descripcionFicha && aviso.descripcionFicha !== descripcion && (
-          <Button type="button" size="sm" variant="outline" onClick={() => setDescripcion(aviso.descripcionFicha ?? '')}>Usar la descripción de la ficha</Button>
-        )}
+      <section className="space-y-2 rounded-lg border bg-muted/40 p-3">
+        <p className="text-xs font-semibold uppercase text-muted-foreground">Datos de la ficha (como están hoy en {NOMBRE[portal]})</p>
+        <p className="text-sm">
+          El título, la descripción, las características y los aptos se editan en{' '}
+          <a href={enlaceFicha} className="underline text-[color:var(--brand)]">Modificar ficha</a>{' '}
+          y se actualizan solos en los dos portales.
+        </p>
+        <dl className="space-y-2 text-sm">
+          <div><dt className="text-xs text-muted-foreground">Título</dt><dd className="break-words">{aviso.titulo || '—'}</dd></div>
+          <div>
+            <dt className="text-xs text-muted-foreground">Descripción</dt>
+            <dd className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words rounded border bg-background p-2 text-xs">{aviso.descripcion || '—'}</dd>
+          </div>
+          {camposDeFicha.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {camposDeFicha.map(a => (
+                <div key={a.id}><dt className="text-xs text-muted-foreground">{a.name}</dt><dd>{legible(aviso.valores[a.id])}</dd></div>
+              ))}
+            </div>
+          )}
+        </dl>
       </section>
       <section className="space-y-2">
         <p className="text-xs font-semibold uppercase text-muted-foreground">Datos del aviso</p>
@@ -124,8 +143,6 @@ export function EditarAvisoPanel({ propertyId, portal, onCerrar }: { propertyId:
         <div className="space-y-3 rounded-lg border p-4 text-sm">
           <p className="font-medium">Vas a cambiar en {NOMBRE[portal]}:</p>
           <ul className="list-disc pl-5 space-y-0.5">
-            {cambioTitulo && <li>Título</li>}
-            {cambioDescripcion && <li>Descripción</li>}
             {resumenDeCambios(cambiosValores, campos, aviso.valores).map(l => <li key={l}>{l}</li>)}
           </ul>
           <div className="flex gap-2">
