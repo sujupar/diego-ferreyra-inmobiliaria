@@ -1,106 +1,126 @@
-# Diseño — portales-ficha-manda
+# Diseño — portales-ficha-manda (v2, tras la auditoría 1)
 
-## Lo que ya existe y se reusa
-- Trigger `requeue_listings_on_update` (última versión: `20261111000001_requeue_sin_precio.sql`): al cambiar
-  `photos`/`expensas` de una propiedad `status='approved'` marca `metadata.needs_update=true` y agrega el campo a
-  `metadata.cambios_ficha` en los listings `published`.
-- Worker `lib/portals/worker.ts` → `processUpdates`: lee el aviso VIVO, arma SOLO lo cambiado con
-  `armarActualizacionMl` / `armarAvisoActualizado` (puros, testeados) y lo envía. Reintentos y
-  `actualizacion_fallida` visible con "Reintentar" (`POST /portal-actualizacion`) a los 3 fallos.
-- `CambiosMl`/`CambiosAp` ya aceptan `titulo`, `descripcion`, `valores` por atributo (usado por "Editar datos del
-  aviso", PR #34).
-- Reserva atómica `reclamar_sync_listing` / `liberar_sync_listing` (`20261111000002`).
-- Adaptadores: ML `pause`, `cerrar`, `unpublish`; Argenprop `setEstado(codigo, 'reservado'|'vendido'|'suspendido'|'publicado'|…)`.
-- ML pausar/cerrar desde `not_yet_active`: flags `needs_pause_after_active` / `needs_close_after_active` del worker.
+## Lo que ya existe y se reusa (verificado en el código)
+- Trigger `trg_requeue_listings_on_update` (AFTER UPDATE en `properties`, activo; función en
+  `20261111000001_requeue_sin_precio.sql`): marca `needs_update` + `cambios_ficha` (fotos, expensas) en listings
+  `published` de propiedades `status='approved'`.
+- Worker `lib/portals/worker.ts` (pg_cron `publish-listings`, cada minuto): `processUnpublishes`, `processUpdates`,
+  `processPausesAfterActive`, `processClosesAfterActive`, `processPictureChecks`, `processPublishes`.
+- Edición sobre el aviso VIVO: `armarActualizacionMl` (ML; `CambiosMl` = título, valores, precio, fotos; la
+  descripción va aparte como 3er argumento de `enviarEdicion`) y `armarAvisoActualizado` (AP; título, descripción,
+  valores, precio, fotos; PUT reemplaza el aviso entero).
+- Reserva con vencimiento `reclamar_sync_listing` / `liberar_sync_listing` (3 min).
+- Adaptadores: ML `pause`, `cerrar`, reactivar (`PUT status:active`); AP `setEstado(codigo, …)`.
+- Mapa de consultas `syncPortalPropertyMap` (`lib/portals/mapa-avisos.ts`) — HOY BORRA la fila anterior de la
+  propiedad+portal antes de insertar (línea 37).
 
-## Base de datos — dos migraciones
-`20261210000001_aptos_en_ficha.sql` (punto 1, ANTES del deploy: el código nuevo lee y escribe las columnas) y
-`20261210000002_ficha_manda_trigger.sql` (punto 2, DESPUÉS del deploy). Aditivas. Se aplica con `scripts/apply-ficha-manda-pg.ts` dentro de una transacción que verifica y hace ROLLBACK si
-algo no cuadra, contra `mncsnastmcjdjxrehdep`.
-1. `properties.apto_credito boolean NULL`, `properties.apto_profesional boolean NULL` (NULL = sin definir). RLS: la
-   tabla ya la tiene; las columnas la heredan. Sin índices (no se filtra por ellas).
-2. `CREATE OR REPLACE FUNCTION requeue_listings_on_update()`:
-   - Campos que viajan solos (`cambios_ficha`): `titulo` (title), `descripcion` (description), `fotos`, `expensas`,
-     `caracteristicas` (rooms, bedrooms, bathrooms, garages, age, floor, covered_area, total_area), `apto_credito`
-     (apto_credito), `apto_profesional`.
-   - Alcance: listings `status IN ('published','paused')` (antes solo `published`): un aviso pausado por
-     "Reservada" tiene que quedar al día para cuando se reactive.
-   - Condición `NEW.status='approved'` se mantiene (solo propiedades captadas tienen avisos).
-   - **Estado comercial:** si `OLD.commercial_status IS DISTINCT FROM NEW.commercial_status` (o el espejo
-     `status` pasa a/desde `'descartada'`), escribe `metadata.estado_objetivo = <estado efectivo>` y
-     `metadata.estado_objetivo_desde = now()` en los listings `published`, `paused` y — solo si el objetivo es
-     `disponible` — `closed` que la plataforma cerró por estado (`metadata.cerrado_por_estado = true`). Manda el
-     último: un nuevo cambio pisa el objetivo anterior. Se quita la rama vieja `status IN ('sold','withdrawn')` →
-     `needs_unpublish` (valores que la app ya no escribe; verificado con grep antes de borrarla).
-   - El trigger solo ANOTA; nunca llama a portales (sin red dentro de Postgres).
-3. Carga inicial de apto crédito/profesional: NO va en la migración. La hace `scripts/cargar-aptos-desde-portales.ts`
-   (modo `--commit`), que lee los avisos vivos: si los dos portales coinciden (o hay uno solo) copia el valor; si no
-   coinciden deja NULL y anota `metadata.apto_en_conflicto = {ml, ap}` en los listings para la franja "Revisar".
-   La carga se hace con el trigger activo pero los valores ya coinciden con el aviso → el envío no cambia nada.
+## 1. Base de datos
+Dos migraciones, aditivas, aplicadas por script `pg` con verificación y ROLLBACK si algo no cuadra
+(`mncsnastmcjdjxrehdep`):
+- **`20261210000001_aptos_en_ficha.sql` (ANTES del deploy):** `properties.apto_credito boolean NULL`,
+  `properties.apto_profesional boolean NULL` (NULL = sin definir). Heredan la RLS de `properties`.
+- **`20261210000002_ficha_manda_trigger.sql` (DESPUÉS del deploy):** reemplaza la función, ahora
+  `SECURITY DEFINER SET search_path = public` (escribe `property_listings`, que solo tiene política SELECT):
+  - **Campos** (sin exigir `status='approved'`: hay avisos solo si la propiedad se publicó, y al volver de
+    descartada `buildStatusPatch` deja `status='draft'`, lo que cortaría el envío en silencio): `titulo`,
+    `descripcion`, `fotos`, `expensas`, `caracteristicas` (rooms, bedrooms, bathrooms, garages, age, floor,
+    covered_area, total_area), `apto_credito`, `apto_profesional`. Listings ML/AP en `published` o `paused`.
+  - **Estado:** si cambia `commercial_status` o el espejo `status` entra/sale de `'descartada'`, escribe
+    `estado_objetivo = <estado efectivo>` (misma regla que `estadoComercialEfectivo`) en TODOS los listings ML/AP
+    de la propiedad salvo `draft` (published, paused, closed, pending, publishing, failed). El que decide qué hacer
+    es el worker (ver §3); el trigger solo anota.
+  - Se quita la rama heredada `status IN ('sold','withdrawn')` → `needs_unpublish` (grep 2026-12-10: la app ya no
+    escribe esos valores).
 
-Verificación (en el script de aplicación): columnas presentes; el trigger marca `cambios_ficha=['titulo']` al
-cambiar `title` de una propiedad de prueba dentro de SAVEPOINT; `estado_objetivo` al cambiar `commercial_status`;
-ROLLBACK de las pruebas.
+## 2. Módulos puros (lib/portals) — con tests
+- **`datos-de-ficha.ts` (nuevo, compartido por alta y actualización)** — una sola traducción ficha → portal:
+  - ML: `ROOMS, BEDROOMS, FULL_BATHROOMS, PARKING_LOTS, PROPERTY_AGE ("N años" / "A estrenar"),
+    COVERED_AREA ("N m²"), TOTAL_AREA ("N m²")`, **`UNIT_FLOOR`** (piso de la unidad; solo categorías que lo
+    tienen: depto y PH; PB = 0; subsuelos no se mandan) — corrige el bug actual que manda el piso a `FLOORS`
+    ("Cantidad de pisos", verificado en `/categories/MLA401686/attributes`). `SUITABLE_FOR_MORTGAGE_LOAN` y
+    `PROFESSIONAL_USE_ALLOWED` (`242085` Sí / `242084` No).
+  - AP: los mismos ids que hoy usa `argenprop/mapping.ts`; `AptoCredito` top-level solo si la operación es VENTA
+    (si no `PUB003`); `APTO_PROFESIONAL` solo DEPARTAMENTO/PH.
+  - Valor NULL en la ficha → no se manda (no borra lo del portal).
+  - **Título:** `tituloSugerido(p, {max})` (60 ML / 80 AP): recorta y, si está vacío, usa el sugerido. Un título
+    largo escrito por otro camino (titular de IA en `guardarDescripcion`, CSV) nunca traba el envío.
+  - **Texto ML:** la misma función que arma la descripción del alta (incluye el agregado "Recorrido virtual 360°"
+    si el borrador usa tour), para que un cambio de texto no borre ese enlace.
+  - `derivedAttributes` (ML) y el prellenado de AP pasan a usar este módulo.
+- **`cambios-ficha.ts`:** campos nuevos → `CambiosMl` (con `descripcion` como campo aparte que el worker pasa a
+  `enviarEdicion`) y `CambiosAp`.
+- **Atributos ocultos admitidos:** lista blanca `['SUITABLE_FOR_MORTGAGE_LOAN','PROFESSIONAL_USE_ALLOWED']`
+  (aceptados por `POST /items/validate` en casas, 2026-12-10) aplicada donde hoy se caen los `hidden`:
+  `fetchCategoryAttributes` → `allowedAttributeIds` (alta y worker) y `validarIds` de `ml-aviso`.
+- **Precedencia:** para los datos de la ficha, la ficha gana sobre los overrides guardados del asistente
+  (`metadata.ml_attributes`, overrides de AP). Los asistentes escriben esos datos en la ficha.
+- **`estado-portal.ts` (nuevo):** `decidirAccionEstado({portal, objetivo, listingStatus, marcas, vivo})` →
+  `pausar | cerrar | reactivar | ap_estado(x) | republicar | nada | esperar`, con estas reglas:
+  - Solo se reactivan avisos que la plataforma pausó/cerró POR ESTADO (`pausado_por_estado` /
+    `cerrado_por_estado`); una pausa manual se respeta.
+  - ML `not_yet_active`: `esperar` (reintenta el próximo tick; NO se delega en `needs_*_after_active`, y si
+    existen, `processEstados` borra la marca opuesta al objetivo — así "manda el último" se cumple).
+  - Idempotencia: si el vivo ya está como debe, `nada` (y se completan las marcas).
+  - AP guarda su estado real en `metadata.ap_estado` (`reservado`/`vendido`/`suspendido`/`publicado`).
+- **`editable-fields.ts`:** `title` (1–60, trim, NFC), `apto_credito` / `apto_profesional` (`true|false|null`).
 
-## Módulos puros (lib/portals) — con tests
-- `cambios-ficha.ts`: `CampoFicha` suma `titulo | descripcion | caracteristicas | apto_credito | apto_profesional`.
-  `cambiosMlDesdeFicha`/`cambiosApDesdeFicha` traducen:
-  - características → ML `ROOMS, BEDROOMS, FULL_BATHROOMS, PARKING_LOTS, PROPERTY_AGE ("N años"), FLOORS/UNIT_FLOOR?,
-    COVERED_AREA ("N m²"), TOTAL_AREA ("N m²")` usando LOS MISMOS ids/unidades que `derivedAttributes` de
-    `mercadolibre/mapping.ts` (se extrae a una función compartida para que publicar y actualizar no diverjan);
-    Argenprop con los ids de `argenprop/mapping.ts` (misma extracción).
-  - apto crédito → ML `SUITABLE_FOR_MORTGAGE_LOAN` (`242085`=Sí / `242084`=No), AP top-level `AptoCredito`
-    (solo si la operación es VENTA; si no, se omite → evita `PUB003`).
-  - apto profesional → ML `PROFESSIONAL_USE_ALLOWED`, AP `APTO_PROFESIONAL` solo DEPARTAMENTO/PH (si no, se omite).
-  - Un valor NULL de la ficha no se manda (no borra lo que el portal tenga).
-- `mercadolibre/edicion.ts`: hoy `armarActualizacionMl` filtra por el schema `raw` de la categoría excluyendo
-  `hidden`. Se agrega una lista blanca `ATRIBUTOS_OCULTOS_ADMITIDOS = ['SUITABLE_FOR_MORTGAGE_LOAN',
-  'PROFESSIONAL_USE_ALLOWED']` verificada con `POST /items/validate` (2026-12-10). Mismo cambio en el payload de
-  alta (`propertyToMlPayload` + `allowedAttributeIds`).
-- **Precedencia al publicar:** para los datos que maneja la ficha, la ficha gana sobre los overrides guardados del
-  asistente (`metadata.ml_attributes`, overrides de AP). Caso Doblas: el override `PROPERTY_AGE=10` guardado ya no
-  pisa los 17 de la ficha. El asistente, al guardar esos datos, los escribe en la ficha.
-- `estado-portal.ts` (nuevo): `accionParaEstado(portal, estadoObjetivo, estadoListing, estadoVivo)` →
-  `'pausar' | 'cerrar' | 'reactivar' | 'republicar' | 'ap:<estado>' | 'nada' | 'esperar'`. Tabla del proposal;
-  `'esperar'` si ML está `not_yet_active` (se delega en los flags `needs_*_after_active` existentes). Idempotente:
-  si el vivo ya está como debe, `'nada'`.
+## 3. Worker
+- **Presupuesto de tiempo global:** el tick no arranca trabajo nuevo pasados 18 s; lotes chicos (estados 5,
+  updates 5, publicaciones 5). Orden: estados → updates → publicaciones → resto.
+- **Exclusión mutua:** toda operación sobre un listing (estados, updates, sincronizar, `ml-aviso`/`ap-aviso`,
+  publicar) toma `reclamar_sync_listing` (con vencimiento). `processUpdates` deja de usar `update_in_progress`
+  (marca sin vencimiento: un corte de Netlify trababa el aviso para siempre) y conserva `needs_update` hasta el
+  éxito o el tope de intentos.
+- **Metadata:** todas las escrituras del worker y de `ml-publish`/`portal-actualizacion` pasan a re-leer y fusionar
+  solo sus claves (`fusionarMetadata`). `estado_objetivo` solo lo borra `processEstados`, y solo si sigue siendo
+  el valor que ejecutó.
+- **`processEstados` (nuevo):** lee el vivo, aplica `decidirAccionEstado`, actualiza `property_listings.status`
+  (`paused`+`pausado_por_estado` / `closed`+`cerrado_por_estado` / `published`), evento `payload.origen='estado'`.
+  Fallos en `metadata.estado_fallido` (clave propia), 3 intentos.
+- **`processUpdates`:** incluye `paused`. En AP, después del PUT se vuelve a aplicar `metadata.ap_estado` si la
+  sonda 0.2 muestra que el PUT lo cambia.
+- **Volver a disponible desde cerrado (`republicar`):** el listing pasa a `pending` con `next_attempt_at=now()`,
+  `attempts=0` y SIN las claves del ciclo anterior. `processPublishes`:
+  - relee `commercial_status`/`status` justo antes de publicar; si no es disponible, no publica y deja
+    `closed`+`cerrado_por_estado` (cubre "se reserva mientras se vuelve a publicar"; lo mismo en
+    `ml-publish`/`ap-publish`, que devuelven 409 "La propiedad está {estado}");
+  - AP: usa el `metadata.codigo` guardado (hoy `buildPublishOpts` devuelve `{}` para AP y el adaptador recalcula
+    `apCodigo`: se corrige) y los overrides del asistente;
+  - tras el éxito: metadata fusionada sobre una lectura nueva, `needs_picture_check` (ML), `ids_anteriores` con el
+    id viejo y `syncPortalPropertyMap` en modo **agregar**.
+- **`syncPortalPropertyMap`:** deja de borrar; dedup por `(portal, external_code)`. AP usa el `IdAviso` como
+  `external_code` (como `ap-publish`).
+- **Puesta al día (una vez):** `scripts/estados-a-portales.ts` en modo simulación lista cada aviso de propiedades
+  hoy no disponibles (ej. Doblas 248 reservada) con la acción que tomaría; con el OK del dueño, `--commit` escribe
+  `estado_objetivo`. Lo mismo para corregir `FLOORS`→`UNIT_FLOOR` en los avisos ya publicados (marca
+  `cambios_ficha=['caracteristicas']`).
 
-## Worker
-- `processUpdates`: incluye listings `paused`. Usa `reclamar_sync_listing` además de la marca
-  `update_in_progress` (hoy compiten con `/portales/sincronizar`).
-- `processEstados` (nuevo, ANTES de `processUpdates`): toma hasta 5 listings con `metadata.estado_objetivo`,
-  reserva con `reclamar_sync_listing`, lee el vivo, ejecuta `accionParaEstado`, actualiza `property_listings.status`
-  (`paused` / `closed` + `cerrado_por_estado` / `published`), borra `estado_objetivo` SOLO si sigue siendo el mismo
-  valor que se ejecutó (si cambió durante el envío, queda para el próximo tick) y escribe evento con
-  `payload.origen='estado'`. Fallos: 3 intentos → `actualizacion_fallida` con el motivo (misma UI).
-- `republicar` desde cerrado (vuelve a disponible): pone el listing en `status='pending'` con su metadata (borrador
-  del asistente) → `processPublishes` lo publica como hoy (ML con `buildPublishOpts`; Argenprop con el
-  `metadata.codigo` guardado → `publicarConCodigoLibre`). Ya actualiza `external_id`, `external_url` y el mapa de
-  consultas (`syncPortalPropertyMap`, el viejo se conserva para que sigan llegando consultas del aviso anterior).
-  Argenprop "vendido"/"suspendido" no es eliminado: vuelve con `setEstado('publicado')`, no se republica.
+## 4. Rutas y UI
+- **"Modificar ficha"** (`PropertyDetailsEditor`): Título (contador /60) y Apto crédito / Apto profesional
+  (Sí / No / Sin definir). Ruta de edición existente con la lista blanca nueva (abogado 403).
+- **"Editar datos del aviso"** (`ml-aviso`/`ap-aviso`): los campos que maneja la ficha quedan de solo lectura con
+  "Se edita en Modificar ficha y se actualiza en los dos portales"; el resto sigue editable. Toman la reserva.
+- **Visita, Sección 08:** apto crédito/profesional se heredan a las columnas al captar.
+- **Ficha:** la franja "Revisar" suma `apto_en_conflicto`; las tarjetas de Difusión muestran "Actualizando el
+  estado…" con `estado_objetivo`, y `estado_fallido` con su motivo y "Reintentar". `POST /portal-actualizacion`
+  recibe `tipo: 'ficha' | 'estado'` y reencola lo que corresponde (acepta `closed` si el fallo es de estado).
+- **Pausar/Reactivar manual** con la propiedad no disponible: Reactivar pide confirmación ("La propiedad está
+  reservada").
 
-## UI
-- `PropertyDetailsEditor` ("Modificar ficha"): campo Título (contador /60) y dos selectores Sí/No/Sin definir.
-  `lib/properties/editable-fields.ts` suma `title` (1–60, trim) y `apto_credito`/`apto_profesional` (boolean|null).
-- Visita, Sección 08: el apto crédito/profesional que hoy va a `portal_data.ap` pasa a escribir también las
-  columnas al captar (`armarDatosDifusionDesdeVisita`).
-- Ficha: franja "Revisar" existente (`AvisosDesincronizados`) suma el caso `apto_en_conflicto` ("MercadoLibre dice
-  Sí, Argenprop dice No: elegí en Modificar ficha").
-- Tarjetas de Difusión: si hay `estado_objetivo` pendiente → "Actualizando el estado en {Portal}…".
+## 5. Verificaciones antes de codear (sondas con `[TEST`)
+- 0.1 AP: ¿un `PUT /v1/avisos` sobre un aviso `reservado`/`suspendido` le cambia el estado?
+- 0.2 ML: `UNIT_FLOOR` con 0 en depto y PH por `POST /items/validate`.
+- 0.3 ML: título y descripción editables en un aviso de inmuebles publicado (PUT con título nuevo).
 
-## Riesgos y cómo se cubren
-- **Orden de despliegue:** columnas → código → trigger. El trigger va ENSEGUIDA del deploy. Con el trigger nuevo y el worker viejo, `leerCambiosFicha` ignora campos desconocidos y limpia la
-  marca sin enviar (no rompe, pero pierde el envío) → por eso el trigger va después del deploy, no antes.
-- **Ráfaga:** guardar la ficha con 5 campos genera UNA marca por listing (el trigger agrega a un array) → un envío.
-- **Límite de tiempo de Netlify:** el worker procesa como mucho 5 estados + 10 updates por tick; cada uno son 1–3
-  llamadas a un portal. Sin IA.
-- **Mensajes a clientes / dinero:** ninguno. Cerrar en ML libera cupo (plan "Pack 60 plata", `quota_type:
-  reusable`, verificado 2026-12-10).
-- **Doble escritura del título:** los asistentes siguen escribiendo `title` en la ficha → ahora viaja al otro portal.
-  Es el comportamiento buscado (una sola verdad).
+## 6. QA (dos fases, por A14)
+1. **Vista previa:** sin instalar el trigger, se escriben las marcas a mano en el listing de `[TEST FICHA MANDA]` y
+   se llama a `/api/cron/publish-listings` DE LA VISTA PREVIA con el secreto; se verifica cada escenario en los
+   portales. El worker VIEJO de producción también lee la base: ignora `estado_objetivo` (no lo conoce) pero
+   limpiaría sin enviar un `needs_update` con campos nuevos. Por eso las marcas se escriben a los ~10 s de cada
+   minuto (el cron de producción corre al segundo ~1) y se llama a la vista previa enseguida; si el viejo ganó la
+   carrera (se ve porque la marca desaparece sin evento `updated`), se repite.
+2. **Producción**, después del merge y del trigger: los escenarios automáticos de punta a punta con la misma `[TEST`.
 
-## Pruebas
-- Unit (vitest node, config acotada `vitest.ficha-manda.config.ts`): `cambios-ficha`, `estado-portal`,
-  `editable-fields`, edición ML con atributos ocultos admitidos, precedencia ficha > override.
-- Migración: verificaciones dentro del script de aplicación (SAVEPOINT + ROLLBACK).
-- QA en la vista previa con una propiedad `[TEST FICHA MANDA]` publicada en los dos portales: cada escenario del spec.
+## Riesgos
+- Orden: columnas → código → trigger → puesta al día (con OK).
+- Ningún mensaje a clientes. Cerrar en ML libera cupo (pack reutilizable).

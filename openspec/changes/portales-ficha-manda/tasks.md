@@ -1,39 +1,52 @@
 # Tareas — portales-ficha-manda
 
-## 1. Base de datos (columnas)
-- [ ] 1.1 `supabase/migrations/20261210000001_aptos_en_ficha.sql` (apto_credito, apto_profesional boolean NULL)
-- [ ] 1.2 `scripts/apply-aptos-en-ficha-pg.ts`: aplica y verifica con SELECT; aplicar ANTES del deploy
-- [ ] 1.3 Regenerar/ajustar `types/database.types` con las dos columnas
+## 0. Sondas antes de codear (con avisos `[TEST`)
+- [ ] 0.1 AP: PUT sobre un aviso reservado/suspendido → ¿cambia `EstadoPublicacion`?
+- [ ] 0.2 ML: `UNIT_FLOOR` = 0 y = 4 en depto y PH (`POST /items/validate`)
+- [ ] 0.3 ML: cambiar título y descripción de un aviso de inmuebles publicado
 
-## 2. Lógica pura (TDD: test rojo → verde)
-- [ ] 2.1 Extraer de los mappers una función compartida ficha→atributos (ML y AP) que usan publicar y actualizar
-- [ ] 2.2 `cambios-ficha.ts`: campos titulo, descripcion, caracteristicas, apto_credito, apto_profesional
-- [ ] 2.3 ML: atributos ocultos admitidos (`SUITABLE_FOR_MORTGAGE_LOAN`, `PROFESSIONAL_USE_ALLOWED`) en edición y alta
-- [ ] 2.4 AP: AptoCredito solo en VENTA; APTO_PROFESIONAL solo DEPARTAMENTO/PH
-- [ ] 2.5 Precedencia ficha > overrides del asistente para los datos que maneja la ficha
-- [ ] 2.6 `estado-portal.ts`: `accionParaEstado` (tabla completa, idempotencia, not_yet_active, cambios seguidos)
-- [ ] 2.7 `editable-fields.ts`: title (1–60) y aptos (Sí/No/Sin definir)
+## 1. Base de datos (columnas, ANTES del deploy)
+- [ ] 1.1 `20261210000001_aptos_en_ficha.sql` + `scripts/apply-aptos-en-ficha-pg.ts` (verifica con SELECT)
+- [ ] 1.2 Tipos de la base con las dos columnas
+
+## 2. Lógica pura (TDD)
+- [ ] 2.1 `datos-de-ficha.ts`: características, UNIT_FLOOR, aptos, título (`tituloSugerido`), texto ML con recorrido
+- [ ] 2.2 Alta ML/AP usa `datos-de-ficha.ts` (sin cambios de comportamiento salvo piso y aptos; tests existentes verdes)
+- [ ] 2.3 `cambios-ficha.ts`: campos nuevos, descripción ML aparte
+- [ ] 2.4 Atributos ocultos admitidos en `fetchCategoryAttributes`/`allowedAttributeIds`/`validarIds`
+- [ ] 2.5 Precedencia ficha > overrides del asistente
+- [ ] 2.6 `estado-portal.ts`: tabla, pausas manuales, not_yet_active, cambios seguidos, idempotencia, `ap_estado`
+- [ ] 2.7 `editable-fields.ts`: title y aptos
 
 ## 3. Worker y rutas
-- [ ] 3.1 `processUpdates` con listings pausados + reserva `reclamar_sync_listing`
-- [ ] 3.2 `processEstados` (pausar/cerrar/reactivar/republicar/estados AP, eventos `origen='estado'`, 3 intentos)
-- [ ] 3.3 Volver a disponible desde cerrado → `pending` con su borrador; mapa de consultas conserva el viejo
-- [ ] 3.4 Ruta de edición de ficha acepta title/aptos (permisos iguales; abogado 403)
+- [ ] 3.1 Presupuesto de tiempo (18 s) y lotes de 5
+- [ ] 3.2 `processUpdates` con `reclamar_sync_listing`, sin `update_in_progress`, incluye `paused`, reaplica `ap_estado` si 0.1 lo pide
+- [ ] 3.3 Escrituras de metadata con relectura y fusión (worker, `ml-publish`, `portal-actualizacion`)
+- [ ] 3.4 `processEstados` con `estado_fallido`
+- [ ] 3.5 `processPublishes`: relee estado comercial, código AP guardado, `needs_picture_check`, `ids_anteriores`, mapa
+- [ ] 3.6 `syncPortalPropertyMap` en modo agregar (sin borrar)
+- [ ] 3.7 `ml-publish`/`ap-publish` 409 si la propiedad no está disponible
+- [ ] 3.8 `ml-aviso`/`ap-aviso`: campos de la ficha de solo lectura (400), con reserva
+- [ ] 3.9 `portal-actualizacion` con `tipo: ficha | estado`
+- [ ] 3.10 Ruta de edición de ficha con title/aptos (abogado 403)
 
 ## 4. Interfaz
-- [ ] 4.1 "Modificar ficha": Título con contador y selectores de apto crédito/profesional (390 y 1280 px)
-- [ ] 4.2 Visita Sección 08 → columnas al captar
-- [ ] 4.3 Franja "Revisar" con `apto_en_conflicto`; tarjeta de Difusión "Actualizando el estado…"
+- [ ] 4.1 "Modificar ficha": Título con contador y aptos (390 y 1280 px)
+- [ ] 4.2 "Editar datos del aviso": campos de ficha de solo lectura con enlace
+- [ ] 4.3 Visita Sección 08 → columnas al captar
+- [ ] 4.4 Franja "Revisar" con `apto_en_conflicto`; tarjetas "Actualizando el estado…" y fallo de estado con Reintentar
+- [ ] 4.5 Reactivar manual con propiedad no disponible pide confirmación
 
-## 5. Datos
-- [ ] 5.1 Trigger `20261210000002_ficha_manda_trigger.sql` + script de aplicación con pruebas en SAVEPOINT (DESPUÉS del deploy)
-- [ ] 5.2 `scripts/cargar-aptos-desde-portales.ts` (simulación y `--commit`)
-- [ ] 5.3 Doblas 248: reservada hoy y publicada → al activar el trigger, verificar que queda pausada/"Reservado"
+## 5. QA fase 1 — vista previa
+- [ ] 5.1 `[TEST FICHA MANDA]` publicada en ML y AP; marcas a mano + llamada al cron de la vista previa; cada escenario
+- [ ] 5.2 Abogado 403; consola y red limpias; 390 y 1280 px
 
-## 6. QA en la vista previa (escritorio y celular)
-- [ ] 6.1 Propiedad `[TEST FICHA MANDA]` publicada en ML y AP; recorrer cada escenario del spec con evidencia
-- [ ] 6.2 Abogado 403; consola y red limpias; borrar/cerrar todo lo `[TEST` al terminar
+## 6. Despliegue
+- [ ] 6.1 Merge (rebase) y deploy verificado
+- [ ] 6.2 `20261210000002_ficha_manda_trigger.sql` + script con pruebas en SAVEPOINT
+- [ ] 6.3 QA fase 2 en producción con la `[TEST`; cerrar todo lo `[TEST` al terminar
+- [ ] 6.4 `scripts/cargar-aptos-desde-portales.ts` (simulación → `--commit`)
+- [ ] 6.5 `scripts/estados-a-portales.ts` (simulación → OK del dueño → `--commit`), incluye UNIT_FLOOR de los publicados
 
 ## 7. Auditoría doble
-- [ ] 7.1 Auditor 1 revisa el change contra sus escenarios; auditor 2 revisa el change y la auditoría del 1; se repite
-      hasta cero hallazgos de peso; registro en `auditoria.md`
+- [ ] 7.1 Auditor 1 contra los escenarios; auditor 2 sobre el change y la auditoría del 1; hasta cero hallazgos de peso; `auditoria.md`

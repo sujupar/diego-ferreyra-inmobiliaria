@@ -1,68 +1,86 @@
-# Diseño — portales-republicacion-mensual
+# Diseño — portales-republicacion-mensual (v2, tras la auditoría 1)
 
-## Base de datos — `20261210000003_republicacion_config.sql` (antes del deploy)
-- Tabla `portal_republicacion_config` (fila única `id boolean PRIMARY KEY DEFAULT true CHECK (id)`): `activa boolean
-  NOT NULL DEFAULT false`, `dias integer NOT NULL DEFAULT 30 CHECK (dias BETWEEN 7 AND 90)`, `hora_desde smallint
-  DEFAULT 3`, `hora_hasta smallint DEFAULT 6` (CHECK 0–23, desde < hasta), `max_por_noche smallint DEFAULT 5 CHECK
-  (1–20)`, `updated_at`. Se inserta la fila con `activa=false`.
-- RLS: habilitada; SELECT para `is_operations_user()`; sin INSERT/UPDATE/DELETE para `authenticated` (solo
-  service_role). Sin índices (una fila).
-- Verificación con `scripts/apply-republicacion-config-pg.ts` (SELECT de la fila, `activa=false`, RLS activa).
-- Sin columnas nuevas en `property_listings`: el estado del proceso vive en `metadata.republicacion` y la historia de
-  ids en `metadata.ids_anteriores` (`[{id, url, hasta}]`), escritos con `fusionarMetadata` (re-lee y fusiona solo sus
-  claves).
+Depende de `portales-ficha-manda` (reserva `reclamar_sync_listing` en todo el worker, presupuesto de tiempo,
+`processEstados`, mapa en modo agregar, `ids_anteriores`, metadata con relectura y fusión).
 
-## Módulo puro `lib/portals/republicacion.ts` (tests)
+## 1. Base de datos — `20261210000003_republicacion_config.sql` (antes del deploy)
+- Tabla `portal_republicacion_config`, fila única (`id boolean PRIMARY KEY DEFAULT true CHECK (id)`):
+  `activa boolean NOT NULL DEFAULT false`, `dias integer NOT NULL DEFAULT 30 CHECK (dias BETWEEN 7 AND 90)`,
+  `hora_desde smallint NOT NULL DEFAULT 3`, `hora_hasta smallint NOT NULL DEFAULT 6` (CHECK 0–23 y desde < hasta),
+  `max_por_noche smallint NOT NULL DEFAULT 5 CHECK (max_por_noche BETWEEN 1 AND 20)`,
+  **`solo_propiedades uuid[] NULL`** (si no es NULL, SOLO esas son elegibles: QA y encendido gradual sin tocar
+  avisos reales), `updated_at`. Se inserta la fila con `activa=false`.
+- RLS habilitada; SELECT para `is_operations_user()`; escritura solo service_role. Sin índices.
+- Verificación con script `pg`: fila presente, `activa=false`, RLS activa, un INSERT de `authenticated` rechazado.
+
+## 2. Estado de una renovación (en `property_listings.metadata`)
+- `republicacion = { paso, token, desde, viejo: {id, url, id_aviso?, codigo?}, copia, nuevo?, intentos }`.
+  `paso ∈ copiar | cerrar_viejo | publicar_nuevo | guardar`. Mientras exista, el listing está "renovándose".
+- **Es una reserva larga que todos respetan:** `processEstados`, `processUpdates`, `processPublishes`,
+  `/portales/sincronizar`, `ml-aviso`/`ap-aviso`, `ml-publish`/`ap-publish` (PATCH de pausa) no tocan un listing con
+  `republicacion`: los procesos dejan sus marcas para después y las rutas responden 409 "Se está renovando el aviso,
+  probá en unos minutos". El listing sigue `published` durante la renovación.
+- Tras 3 fallos: `status='failed'`, `republicacion_fallida = {motivo, viejo, paso}`, y se borra `republicacion`.
+  La tarjeta dice "No se pudo volver a publicar: <motivo>" con "Reintentar" (`portal-actualizacion` con
+  `tipo:'republicacion'` → vuelve a poner `republicacion` en el paso guardado con `intentos=0`).
+- `ids_anteriores = [{id, url, desde, hasta, id_aviso?}]` (desde = `last_published_at` del viejo).
+
+## 3. Módulo puro `lib/portals/republicacion.ts` (tests)
 - `estaEnVentana(ahora, cfg)` en America/Argentina/Buenos_Aires.
-- `elegirParaRepublicar(listings, propiedades, cfg, ahora, yaHechasEstaNoche)` → como mucho UNA propiedad (sus dos
-  avisos), la de `last_published_at` más vieja entre las elegibles: listing `published`, portal ML/AP, propiedad
-  `commercial_status='disponible'` y `status='approved'`, `last_published_at <= ahora - dias`, sin
-  `needs_update`, `estado_objetivo`, `sync_en_curso` vigente, `reemplazo_pendiente` ni `republicacion` en curso.
-  Respeta `max_por_noche` contando eventos `origen='republicacion'` desde el inicio de la ventana de hoy.
-- `siguientePaso(estado)`: máquina `copiar → cerrar_viejo → publicar_nuevo → guardar → listo`, y `reintentar` con
-  `intentos` (tope 3 → `fallida`).
-- `copiaDeAvisoMl(itemVivo, descripcion)` → body de `POST /items`: `title, category_id, price, currency_id,
-  listing_type_id, buying_mode, condition, available_quantity, channels, location, attributes` (sin read_only,
-  calculados, `hidden` salvo los admitidos), `pictures: [{id}]` (reusa las fotos ya procesadas por ML, mismo orden),
-  `video_id`. La descripción va después por `POST /items/{id}/description`.
-- `copiaDeAvisoAp(avisoVivo, idAnunciante)` → `armarAvisoRepublicado(aviso, {mismo tipo/subtipo}, todas sus
-  características, [] /* fotos del vivo */, …)` (función existente).
-- `idsDeMercadoLibreEnPeriodo(listing, desde, hasta)` para el informe.
+- `elegible(listing, propiedad, cfg, ahora)`: portal ML/AP, `status='published'`, `commercial_status='disponible'`,
+  `status` de la propiedad ≠ `descartada`, `last_published_at <= ahora - dias`, `solo_propiedades` (si hay), y SIN
+  ninguna de: `needs_update`, `estado_objetivo`, `estado_fallido`, `actualizacion_fallida`, `sync_en_curso` vigente,
+  `reemplazo_pendiente`, `republicacion`, `republicacion_fallida`, `needs_pause_after_active`,
+  `needs_close_after_active`, `needs_picture_check`, `pausado_por_estado`, `cerrado_por_estado`.
+- `elegirSiguiente(candidatos, hechasEstaNoche, cfg)`: cada aviso por SU fecha; como mucho UNA propiedad por tick
+  (todos sus avisos vencidos juntos); el tope cuenta **propiedades distintas** con evento `published`
+  `origen='republicacion'` desde el inicio de la ventana de hoy. Primero la publicación más vieja.
+- `siguientePaso`, reintentos, retomar.
+- `copiaDeAvisoMl(item, descripcion, marca)` → body de `POST /items` (o relist, ver §5) con
+  `seller_custom_field = marca` (`rep:<listingId>:<token>`), fotos por `{id}` en el mismo orden, atributos
+  escribibles + ocultos admitidos, video, ubicación, tipo de publicación. `copiaDeAvisoAp(aviso, …)` →
+  `armarAvisoRepublicado` del mismo tipo con fotos según la sonda 1.2.
+- `idsDeMercadoLibreEnPeriodo(listing, desde, hasta)`: actual + `ids_anteriores` cuyo intervalo se superpone.
 
-## Verificación previa (tarea 1, con un aviso `[TEST`)
-MercadoLibre tiene `POST /items/{id}/relist` (republicar un cerrado). Se prueba con un `[TEST` si en inmuebles copia
-descripción, fotos y atributos. Si funciona entero, el paso `publicar_nuevo` de ML usa relist; si no, la copia
-`copiaDeAvisoMl`. La decisión y la evidencia quedan en `auditoria.md`. El orden es SIEMPRE cerrar el viejo primero
-(relist lo exige y evita dos avisos activos iguales, que ML trata como duplicados); el hueco es de segundos y de
-madrugada.
+## 4. Worker — `processRepublicaciones`
+Va PRIMERO en el tick (antes de las colas masivas) porque su tramo es el delicado; respeta el presupuesto global.
+1. **Retomar** (a cualquier hora, aunque `activa=false`: una renovación empezada se termina): listings con
+   `republicacion`, con `reclamar_sync_listing`.
+2. **Empezar** solo si `activa`, en ventana y queda margen de tiempo para `cerrar_viejo` + `publicar_nuevo` en el
+   mismo tick (≥ 25 s restantes).
+3. Pasos:
+   - `copiar`: leer el vivo y guardar la copia armada (así un corte no depende de un aviso ya cerrado).
+   - `cerrar_viejo`: ML `cerrar` (si ya está cerrado, seguir); AP `setEstado(eliminado)` (404/eliminado, seguir).
+   - `publicar_nuevo`: antes, releer `commercial_status`/`estado_objetivo` → si ya no es disponible, se guarda el
+     listing `closed`+`cerrado_por_estado` y termina (sin publicar). Antes de crear, **buscar si ya existe**:
+     ML por `seller_custom_field` (`/users/{id}/items/search` con el filtro que confirme la sonda 1.1); AP leyendo
+     el código siguiente (`partirCodigo`/`codigoNumero`) y aceptando solo un aviso vivo con **`IdAviso` distinto del
+     viejo** (si aparece el viejo vivo, volver a `cerrar_viejo`). Recién ahí publicar.
+   - `guardar`: `external_id`, `external_url`, `last_published_at=now()`, AP `codigo`/`aviso_id`,
+     `ids_anteriores += viejo`, ML `needs_picture_check` con `fotos_esperadas` = cantidad de la copia (no la ficha),
+     `syncPortalPropertyMap` en modo agregar (AP con IdAviso), evento `published` `origen='republicacion'` con el id
+     viejo, borrar `republicacion`. Si quedó `needs_update`/`estado_objetivo` pendiente, se procesa sobre el aviso
+     nuevo en los ticks siguientes (ya no está bloqueado).
 
-## Worker — `processRepublicaciones` (al final del tick, después de publicar)
-1. Retomar: listings con `metadata.republicacion.paso` distinto de `listo`/`fallida` → continuar ese paso, a
-   cualquier hora (una propiedad nunca queda sin aviso esperando la noche).
-2. Si `config.activa` y en ventana: `elegirParaRepublicar` → para cada aviso de esa propiedad, con
-   `reclamar_sync_listing`:
-   - `copiar`: leer el vivo y guardar la copia armada en `metadata.republicacion.copia` (así un corte posterior no
-     depende de un aviso que ya se cerró).
-   - `cerrar_viejo`: ML `cerrar` (si ya está cerrado, seguir); AP `setEstado(eliminado)` (si 404, seguir).
-   - `publicar_nuevo`: ML relist/copia + descripción; AP `publicarConCodigoLibre` (código guardado → siguiente libre).
-     Antes de publicar se busca si ya existe el nuevo (ML: `ids_anteriores`/`metadata.republicacion.nuevo`; AP: lectura
-     del código) para no duplicar tras un corte.
-   - `guardar`: `external_id`, `external_url`, `last_published_at=now()`, `metadata.aviso_id`/`codigo` (AP),
-     `ids_anteriores += {id viejo, url, hasta: now}`, `needs_picture_check` (ML), `syncPortalPropertyMap` (agrega el
-     nuevo, conserva el viejo), evento `published` `origen='republicacion'`.
-3. Fallo: `intentos+1`; al 3º → `actualizacion_fallida` con "No se pudo volver a publicar: <motivo>" (UI existente
-   con "Reintentar", que pone `intentos=0`) y evento `failed`.
-Límite de tiempo: una propiedad por tick (≤ 8 llamadas a portales); sin IA.
+## 5. Sondas antes de codear (con avisos `[TEST`)
+- 1.1 ML: cerrar + `POST /items/{id}/relist` en inmuebles: ¿copia descripción, fotos, atributos, video, ubicación?
+  ¿acepta `seller_custom_field`? ¿se puede buscar por él? Decide relist vs copia; evidencia en `auditoria.md`.
+- 1.2 AP: eliminar + POST: ¿el código queda libre o salta a `…r2`?, ¿acepta las URLs de fotos de Argenprop en un
+  aviso nuevo (si no, se usan las de la ficha)?, ¿conserva características, AptoCredito y video?
 
-## Consumidores a tocar
-- `lib/informes/fuentes/index.ts`: suma visitas de `idsDeMercadoLibreEnPeriodo` (viejo + nuevo), no solo el actual.
-- `lib/integrations/portal-inquiries` / `portal_property_map`: ya resuelve por código guardado en el mapa; verificar
-  con una consulta de prueba al id viejo (QA).
-- `app/api/admin/portal-health`, `lib/descripcion/servicio.ts`, `lib/marketing/portal-description-bridge.ts`: leen
-  `external_id` actual → siguen funcionando (grep hecho 2026-12-10).
-- UI de Difusión: "Publicado el · se renueva el" (`last_published_at + dias`) y fallo de republicación.
+## 6. Consumidores
+- `lib/informes/fuentes/index.ts`: deja de leer el mapa sin orden (`limit(5)`) para los ids de ML y usa
+  `idsDeMercadoLibreEnPeriodo`.
+- `processPictureChecks`: compara con `metadata.fotos_esperadas` si existe.
+- UI de Difusión: "Publicado el dd/mm · se renueva el dd/mm" (`last_published_at + dias`; si la config está
+  apagada, sin "se renueva") y el fallo de republicación.
+- `portal-health`, `descripcion/servicio`, `portal-description-bridge`: leen el `external_id` actual (siguen igual).
 
-## Riesgos
-- Duplicado si se corta entre publicar y guardar → paso `publicar_nuevo` busca el nuevo antes de crear otro.
-- Avisos editados a mano en el portal: se copia el VIVO, así que lo corregido a mano se conserva.
-- Interruptor apagado por defecto; se enciende con UNA propiedad (`dias` de prueba vía SQL sobre una `[TEST`).
+## 7. QA
+- Vista previa: `solo_propiedades = {[TEST REPUBLICAR]}`, `activa=true` y `last_published_at` de la `[TEST`
+  retrocedido 31 días; ventana de prueba = hora actual por SQL; llamar al cron de la VISTA PREVIA. El worker viejo
+  de producción no conoce la tabla ni `republicacion`: no interfiere. Casos: renovación completa en los dos
+  portales; corte forzado DESPUÉS del POST (variable de entorno de prueba que corta tras `publicar_nuevo`) y retomar
+  sin duplicar; reservar a mitad; consulta de prueba con el id viejo; informe con un período que cruza la renovación.
+- Al terminar: config `activa=false`, `solo_propiedades=NULL`, ventana 3–6.
+- Encendido: `solo_propiedades = {una propiedad que elija el dueño}` una noche → revisión a la mañana → `NULL`.

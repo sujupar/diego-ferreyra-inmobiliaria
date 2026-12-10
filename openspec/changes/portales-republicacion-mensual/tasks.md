@@ -1,37 +1,39 @@
 # Tareas — portales-republicacion-mensual
 
-## 1. Verificación previa
-- [ ] 1.1 Sonda con un aviso `[TEST` en ML: cerrar + `POST /items/{id}/relist`; comparar título, atributos, fotos,
-      descripción, video y ubicación. Decidir relist o copia; evidencia en `auditoria.md`
-- [ ] 1.2 Sonda Argenprop con `[TEST`: eliminar + POST con el mismo código; anotar si queda libre o salta a `…r2`
+(Empieza cuando `portales-ficha-manda` está en producción.)
+
+## 1. Sondas antes de codear (avisos `[TEST`)
+- [ ] 1.1 ML: relist vs copia (descripción, fotos, atributos, video, ubicación), `seller_custom_field` y búsqueda por él
+- [ ] 1.2 AP: eliminar + POST (código libre o `…r2`), fotos alojadas en Argenprop aceptadas, características/AptoCredito/video
 
 ## 2. Base de datos
-- [ ] 2.1 `20261210000003_republicacion_config.sql` + script de aplicación con verificación (ANTES del deploy)
+- [ ] 2.1 `20261210000003_republicacion_config.sql` (con `solo_propiedades`) + script con verificación (ANTES del deploy)
 
 ## 3. Lógica pura (TDD)
-- [ ] 3.1 `estaEnVentana`, `elegirParaRepublicar` (elegibilidad, orden, tope por noche)
-- [ ] 3.2 Máquina de pasos, reintentos y retomar tras corte
-- [ ] 3.3 `copiaDeAvisoMl` / `copiaDeAvisoAp`
+- [ ] 3.1 `estaEnVentana`, `elegible` (todas las exclusiones), `elegirSiguiente` (por propiedad, tope por propiedades distintas)
+- [ ] 3.2 Pasos, reintentos, retomar, estado fallido
+- [ ] 3.3 `copiaDeAvisoMl` (con marca buscable) / `copiaDeAvisoAp`; AP acepta como nuevo solo `IdAviso` distinto del viejo
 - [ ] 3.4 `idsDeMercadoLibreEnPeriodo`
 
-## 4. Worker y consumidores
-- [ ] 4.1 `processRepublicaciones` con `reclamar_sync_listing`
-- [ ] 4.2 Mapa de consultas conserva el id viejo
-- [ ] 4.3 Informe quincenal con visitas de viejo + nuevo
-- [ ] 4.4 "Reintentar" resetea `republicacion.intentos`
+## 4. Worker, rutas y consumidores
+- [ ] 4.1 `processRepublicaciones` primero en el tick, con margen de tiempo para el tramo destructivo
+- [ ] 4.2 `republicacion` como reserva larga: procesos la respetan; rutas manuales 409
+- [ ] 4.3 Releer estado comercial antes de publicar el nuevo
+- [ ] 4.4 `guardar`: ids, mapa en modo agregar, `ids_anteriores`, `fotos_esperadas`, evento
+- [ ] 4.5 Informe quincenal con `idsDeMercadoLibreEnPeriodo`; `processPictureChecks` con `fotos_esperadas`
+- [ ] 4.6 `portal-actualizacion` con `tipo: 'republicacion'`
 
 ## 5. Interfaz
-- [ ] 5.1 Tarjetas de Difusión: "Publicado el · se renueva el" y fallo (390 y 1280 px)
+- [ ] 5.1 "Publicado el · se renueva el" y fallo de renovación con Reintentar (390 y 1280 px)
 
-## 6. QA en la vista previa
-- [ ] 6.1 Propiedad `[TEST REPUBLICAR]` en los dos portales; config `dias` corto y ventana actual vía SQL; republicar,
-      cortar a mitad (forzando un paso) y retomar; consulta de prueba al id viejo
-- [ ] 6.2 Dejar el interruptor apagado; cerrar todo lo `[TEST`
+## 6. QA en la vista previa (con `solo_propiedades = {[TEST REPUBLICAR]}`)
+- [ ] 6.1 Renovación completa en los dos portales; corte después del POST y retomar sin duplicar; reservar a mitad;
+      editar a mitad; consulta al id viejo; informe que cruza la renovación
+- [ ] 6.2 Dejar `activa=false`, `solo_propiedades=NULL`, ventana 3–6; cerrar todo lo `[TEST`
 
 ## 7. Encendido en producción
-- [ ] 7.1 Encender con `max_por_noche=1` una noche; verificar a la mañana el aviso nuevo, el viejo cerrado y el evento
-- [ ] 7.2 Subir a 5
+- [ ] 7.1 `activa=true` con `solo_propiedades = {una elegida por el dueño}` una noche; revisar a la mañana
+- [ ] 7.2 `solo_propiedades = NULL`
 
 ## 8. Auditoría doble
-- [ ] 8.1 Auditor 1 contra los escenarios; auditor 2 sobre el change y la auditoría del 1; hasta cero hallazgos de
-      peso; registro en `auditoria.md`
+- [ ] 8.1 Auditor 1 contra los escenarios; auditor 2 sobre el change y la auditoría del 1; hasta cero hallazgos de peso; `auditoria.md`

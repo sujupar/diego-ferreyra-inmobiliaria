@@ -25,10 +25,15 @@ cuya última publicación tenga 30 días o más, copiando el aviso vivo, entre l
 
 #### Scenario: Interruptor apagado
 - **WHEN** el interruptor está apagado
-- **THEN** no se republica nada y el worker no llama a ningún portal por este motivo
+- **THEN** no EMPIEZA ninguna renovación; una que ya había empezado se termina (para no dejar la propiedad sin aviso)
+
+#### Scenario: Solo algunas propiedades
+- **WHEN** la configuración tiene una lista de propiedades habilitadas
+- **THEN** solo esas se renuevan, aunque haya otros avisos vencidos
 
 ### Requirement: Ritmo
-El sistema SHALL republicar como mucho 5 propiedades por noche, una por vez, empezando por la publicación más vieja.
+El sistema SHALL republicar como mucho 5 propiedades distintas por noche (los avisos vencidos de una misma propiedad
+cuentan como una), una por vez, empezando por la publicación más vieja. Cada aviso se renueva por su propia fecha.
 
 #### Scenario: Primer mes
 - **WHEN** hay 12 propiedades con avisos vencidos
@@ -48,6 +53,23 @@ Si se corta a mitad de camino, el próximo tick retoma el paso pendiente sin dup
 - **WHEN** el proceso se corta después de cerrar el viejo y antes de guardar el nuevo
 - **THEN** el siguiente tick no cierra nada más y termina la publicación; nunca quedan dos avisos activos de la
   misma propiedad en el mismo portal
+
+### Requirement: Nadie toca un aviso que se está renovando
+Mientras un aviso se renueva, el sistema SHALL postergar los cambios de ficha y de estado hasta terminar, y las
+acciones manuales sobre ese aviso SHALL responder "Se está renovando el aviso, probá en unos minutos".
+
+#### Scenario: Se reserva a mitad de la renovación
+- **WHEN** el aviso viejo ya se cerró y la propiedad se marca Reservada antes de publicar el nuevo
+- **THEN** no se publica el nuevo: el aviso queda cerrado por estado y, al volver a Disponible, se publica de nuevo
+
+#### Scenario: Se edita la ficha a mitad de la renovación
+- **WHEN** se cambia el título mientras el aviso se renueva
+- **THEN** el aviso nuevo termina con el título nuevo (el cambio se aplica apenas termina la renovación)
+
+#### Scenario: Fallo definitivo
+- **WHEN** el aviso nuevo falla 3 veces
+- **THEN** el listing queda en estado fallido, la tarjeta dice "No se pudo volver a publicar: <motivo>" y
+  "Reintentar" retoma desde el paso que falló, sin volver a cerrar nada
 
 ### Requirement: Consultas y métricas siguen el aviso
 Las consultas del aviso viejo y del nuevo SHALL llegar al asesor de la propiedad, y el informe quincenal SHALL sumar
