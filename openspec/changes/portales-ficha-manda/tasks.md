@@ -1,11 +1,11 @@
 # Tareas — portales-ficha-manda
 
 ## 0. Sondas antes de codear (con avisos `[TEST`)
-- [ ] 0.1 AP: PUT sobre un aviso reservado/suspendido → ¿cambia `EstadoPublicacion`?
-- [ ] 0.2 ML: `UNIT_FLOOR` = 0 y = 4 en depto y PH (`POST /items/validate`)
-- [ ] 0.3 ML: cambiar título y descripción de un aviso de inmuebles publicado
+- [x] 0.1 AP: PUT sobre un aviso reservado/suspendido → ¿cambia `EstadoPublicacion`?
+- [x] 0.2 ML: `UNIT_FLOOR` = 0 y = 4 en depto y PH (`POST /items/validate`)
+- [x] 0.3 ML: cambiar título y descripción de un aviso de inmuebles publicado
 - [ ] 0.4 Medir el techo real de una función en Netlify (duración de ticks en la vista previa) → `TECHO_TICK_MS`
-- [ ] 0.5 ML: `seller_custom_field` aceptado en inmuebles y búsqueda de ítems por esa marca
+- [x] 0.5 ML: `seller_custom_field` aceptado en inmuebles y búsqueda de ítems por esa marca
 
 ## 1. Base de datos (columnas, ANTES del deploy)
 - [ ] 1.1 `20261210000001_aptos_en_ficha.sql` (aptos + `status_antes_de_descartar`) + `scripts/apply-aptos-en-ficha-pg.ts` (verifica con SELECT)

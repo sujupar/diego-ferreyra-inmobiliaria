@@ -212,3 +212,24 @@ Dos migraciones, aditivas, aplicadas por script `pg` con verificación y ROLLBAC
 - **`publishing` viejos (C7):** consultado el 2026-12-10: hay 0 listings en `publishing`. Igual, el deploy los cuenta
   y, si hubiera alguno, se revisan a mano antes de pasarlos a `pending`.
 - **Tarea 3.1:** el presupuesto es `TECHO_TICK_MS` medido (0.4), no 18 s.
+
+## 9. Resultados de las sondas (2026-12-10, con `[TEST SONDAS]`, avisos cerrados al terminar)
+
+- **0.1 AP:** `PUT /v1/avisos` sobre un aviso `RESERVADO`, `VENDIDO`, `SUSPENDIDO` y `ALQUILADO` cambia el título y
+  NO toca `EstadoPublicacion`; `publicado` lo devuelve a `VIGENTE`. Consecuencia: **no se reaplica `ap_estado`
+  después de un PUT, y `processUpdates` NO excluye a los avisos de AP en ningún estado** (anula la exclusión de C1:
+  menos piezas; el cambio sale aunque el aviso esté oculto, así queda listo cuando vuelva).
+  Ojo: el aviso recién publicado no trae `AptoCredito` y el PUT lo deja en `false` — con el apto en la ficha,
+  `datos-de-ficha` lo manda explícito.
+- **0.2 ML:** `UNIT_FLOOR` = 0 y = 4 aceptados por `POST /items/validate` en depto (MLA401686) y PH (MLA105182).
+  `PARKING_LOTS` es **obligatorio** en depto: sin cocheras en la ficha, el alta falla → `datos-de-ficha` manda
+  `PARKING_LOTS = 0` cuando la ficha tiene 0, y el asistente lo sigue pidiendo si está vacío.
+- **0.3 ML:** `PUT /items/{id}` con `title`, `PUT /items/{id}/description`, `UNIT_FLOOR`, `FLOORS=""` (lo borra) y
+  `SUITABLE_FOR_MORTGAGE_LOAN` funcionan, **también en `not_yet_active`** (el aviso estuvo >3 min en revisión).
+  ML **reescribe las mayúsculas del título** (`[TEST SONDAS] Depto 2 amb` → `[test Sondas] Depto 2 Amb`):
+  la comparación de título vivo vs ficha es sin distinguir mayúsculas/acentos de caja, o el worker reenvía siempre.
+- **0.5 ML:** `seller_custom_field` se acepta al crear y al editar, pero **no se puede buscar** (`seller_sku`,
+  `sku` y `seller_custom_field` no filtran). `GET /users/{id}/items/search?q=<título>` SÍ encuentra el aviso,
+  incluso en `not_yet_active`. Adopción (§7 N2 / C2): buscar por `q=<título enviado>`, leer los candidatos con
+  `GET /items?ids=` y adoptar solo el que tenga `seller_custom_field` igual a la marca del intento.
+- **0.4 (techo de Netlify):** pendiente, se mide en la vista previa del PR.
