@@ -5,6 +5,7 @@
 import { estadoComercialEfectivo, commercialStatusDef } from '@/lib/properties/commercial-status'
 import { fusionarMetadata } from './sincronizar-portal'
 import { CLAVES_BORRADOR } from './borrador-texto'
+import { idsAnterioresCon } from './ids-anteriores'
 
 /**
  * Freno: no se publica un aviso activo de una propiedad que no está disponible
@@ -49,9 +50,7 @@ export interface DatosPublicacion {
  */
 export function metadataTrasPublicar(fresca: unknown, d: DatosPublicacion): Record<string, unknown> {
   const previa = (fresca && typeof fresca === 'object' ? fresca : {}) as Record<string, unknown>
-  const anteriores = Array.isArray(previa.ids_anteriores) ? (previa.ids_anteriores as unknown[]).filter(x => typeof x === 'string') as string[] : []
-  const ids = d.externalIdAnterior && d.externalIdAnterior !== d.externalIdNuevo && !anteriores.includes(d.externalIdAnterior)
-    ? [...anteriores, d.externalIdAnterior] : anteriores
+  const ids = idsAnterioresCon(previa, d.externalIdAnterior, d.externalIdNuevo)
   const poner: Record<string, unknown> = {}
   if (ids.length > 0) poner.ids_anteriores = ids
   if (d.listingTypeUsado) poner.listing_type = d.listingTypeUsado

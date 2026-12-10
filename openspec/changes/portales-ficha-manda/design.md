@@ -233,3 +233,22 @@ Dos migraciones, aditivas, aplicadas por script `pg` con verificación y ROLLBAC
   incluso en `not_yet_active`. Adopción (§7 N2 / C2): buscar por `q=<título enviado>`, leer los candidatos con
   `GET /items?ids=` y adoptar solo el que tenga `seller_custom_field` igual a la marca del intento.
 - **0.4 (techo de Netlify):** pendiente, se mide en la vista previa del PR.
+
+## 10. Decisiones al implementar la fase 3 (2026-12-10)
+
+- **Cambio de tipo con el aviso oculto por estado (corrige §7 N4 para este camino):** el plan B de ML y la
+  republicación de AP **conservan** `pausado_por_estado`. El aviso nuevo sigue oculto por la misma razón (ej.
+  la propiedad sigue reservada); si se borrara la marca, al volver a disponible no se reactivaría solo. En AP,
+  el aviso republicado vuelve al estado que tenía (`metadata.ap_estado`: reservado, vendido, alquilado o
+  suspendido), no siempre a suspendido. Las rutas manuales de pausar/reactivar SÍ borran las marcas (ahí la
+  persona toma el control).
+- **`ids_anteriores` y mapa heredado** en plan B, republicación de AP, asistentes y worker
+  (`lib/portals/ids-anteriores.ts`, `syncPortalPropertyMap(..., { idAnterior })`).
+- **Alta sin duplicar en AP:** no hace falta buscar: el alta con el mismo Codigo ya actualiza el aviso vivo
+  (`publicarConCodigoLibre`). En ML se busca por título y se adopta solo el que tiene la marca del intento.
+- **Handler viejo de Netlify (`netlify/functions/publish-listings.mts`):** corría el worker completo sin pedir
+  el secreto, también en las vistas previas (que usan la base de producción). Queda respondiendo 410 sin hacer
+  nada.
+- **Host:** la ruta del cron usa `x-forwarded-host` (o el host de la URL). Después del deploy se verifica que la
+  llamada de pg_cron responda `alcance: "completo"`.
+- **`TECHO_TICK_MS = 20 s` es provisorio** hasta medir la sonda 0.4 en la vista previa.

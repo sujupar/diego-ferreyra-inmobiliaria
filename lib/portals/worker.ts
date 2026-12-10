@@ -17,7 +17,8 @@ import { armarAvisoActualizado } from '@/lib/portals/argenprop/edicion'
 import { MercadoLibreAdapter } from '@/lib/portals/mercadolibre/adapter'
 import { ArgenpropAdapter } from '@/lib/portals/argenprop/adapter'
 import { getApSchema } from '@/lib/portals/argenprop/field-schema'
-import { fusionarMetadata, limiteReclamo } from '@/lib/portals/sincronizar-portal'
+import { fusionarMetadata } from '@/lib/portals/sincronizar-portal'
+import { conReservaListing } from '@/lib/portals/reserva-listing'
 import { decidirAccionEstado, type AccionEstado } from '@/lib/portals/estado-portal'
 import { isCommercialStatus } from '@/lib/properties/commercial-status'
 import {
@@ -144,18 +145,13 @@ export async function runPublishWorker(alcance: Alcance): Promise<ResumenTick> {
  * Netlify no lo traba para siempre (vence a los 3 min).
  */
 async function conReserva(t: Tick, listingId: string, trabajo: () => Promise<void>): Promise<boolean> {
-  const token = crypto.randomUUID()
-  const { data, error } = await t.supabase.rpc('reclamar_sync_listing', {
-    p_listing: listingId, p_token: token, p_limite: limiteReclamo(new Date()),
-  })
-  if (error || data !== true) return false
   try {
-    await trabajo()
-  } finally {
-    const { error: e } = await t.supabase.rpc('liberar_sync_listing', { p_listing: listingId, p_token: token })
-    if (e) console.warn('[publish-worker] no se pudo liberar la reserva (vence sola en 3 min)', e.message)
+    const r = await conReservaListing(t.supabase, listingId, trabajo)
+    return !r.ocupado
+  } catch (err) {
+    console.error('[publish-worker] reserva', mensajeYDetalle(err).paraElLog)
+    return false
   }
-  return true
 }
 
 /** Relee la metadata (para fusionar sobre lo último, nunca sobre una foto vieja). */

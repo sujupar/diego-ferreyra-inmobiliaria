@@ -33,6 +33,8 @@ import {
 import { fotosPublicables } from './fotos-publicables'
 import { mensajeYDetalle, type PublishResult } from './types'
 import type { AuditEventType } from './audit'
+import type { EstadoAp } from './estado-portal'
+import { idsAnterioresCon } from './ids-anteriores'
 
 export type FichaSincronizable = FichaComercial & { photos: readonly unknown[] | null }
 
@@ -83,7 +85,8 @@ export interface EventoAuditoria {
 /** Escrituras propias de la plataforma (listing, mapa de consultas, auditoría). */
 export interface DepsComunes {
   guardarListing: (cambios: CambiosListing) => Promise<void>
-  sincronizarMapa: (externalCode: string, externalUrl: string) => Promise<void>
+  /** `idAnterior`: el aviso que este reemplaza; la fila nueva hereda quién MUESTRA la propiedad. */
+  sincronizarMapa: (externalCode: string, externalUrl: string, idAnterior?: string) => Promise<void>
   auditar: (evento: EventoAuditoria) => Promise<void>
   ahora: () => string
   /**
@@ -115,8 +118,8 @@ export interface DepsAp extends DepsComunes {
   caracteristicasDeCategoria: (tipo: string) => Promise<ReadonlySet<string>>
   republicar: (codigo: string, dto: Record<string, unknown>) => Promise<{ avisoId: number; codigo: string }>
   enviarAviso: (dto: Record<string, unknown>) => Promise<void>
-  /** setEstado(codigo, 'suspendido'): un aviso pausado republicado vuelve a quedar pausado. */
-  suspender: (codigo: string) => Promise<void>
+  /** setEstado(codigo, estado): un aviso oculto republicado vuelve a quedar como estaba (reservado, suspendido…). */
+  ponerEstado: (codigo: string, estado: EstadoAp) => Promise<void>
   /** apPublicUrl(property, avisoId). */
   urlPublica: (avisoId: number) => string
 }
@@ -253,9 +256,9 @@ async function guardarTrasExito(deps: DepsComunes, cambios: CambiosListing): Pro
   }
 }
 
-async function mapaSeguro(deps: DepsComunes, code: string, url: string): Promise<void> {
+async function mapaSeguro(deps: DepsComunes, code: string, url: string, idAnterior?: string): Promise<void> {
   // Igual que en ml-publish/ap-publish: el mapa de consultas no puede tumbar una publicación hecha.
-  try { await deps.sincronizarMapa(code, url) } catch (e) { console.warn('[sincronizar] no se pudo sincronizar portal_property_map', e) }
+  try { await (idAnterior ? deps.sincronizarMapa(code, url, idAnterior) : deps.sincronizarMapa(code, url)) } catch (e) { console.warn('[sincronizar] no se pudo sincronizar portal_property_map', e) }
 }
 
 // ─── MercadoLibre ──────────────────────────────────────────────────────────
@@ -423,6 +426,7 @@ async function finalizarReemplazo(
       poner: {
         ...(p.listingType ? { listing_type: p.listingType } : {}),
         reemplaza_a: p.desde,
+        ids_anteriores: idsAnterioresCon(listing.metadata, p.desde, p.nuevo),
         // Igual que ml-publish: el worker verifica que ML haya bajado las fotos.
         needs_picture_check: true,
         ...(pausado ? { needs_pause_after_active: true } : {}),
@@ -430,7 +434,7 @@ async function finalizarReemplazo(
       quitar: ['reemplazo_pendiente'],
     },
   })
-  await mapaSeguro(deps, p.nuevo, p.url)
+  await mapaSeguro(deps, p.nuevo, p.url, p.desde)
   await auditarSeguro(deps, {
     eventType: 'published',
     payload: {
@@ -446,6 +450,12 @@ async function finalizarReemplazo(
 }
 
 // ─── Argenprop ─────────────────────────────────────────────────────────────
+
+const ESTADOS_AP_OCULTOS: readonly EstadoAp[] = ['reservado', 'vendido', 'alquilado', 'suspendido']
+/** El estado en que estaba un aviso de AP oculto (metadata.ap_estado); sin dato, suspendido. */
+function estadoApOculto(v: unknown): EstadoAp {
+  return ESTADOS_AP_OCULTOS.find(e => e === v) ?? 'suspendido'
+}
 
 const eliminado = (estado: string | undefined) => (estado ?? '').trim().toUpperCase() === 'ELIMINADO'
 
@@ -540,12 +550,16 @@ async function republicarAp(
   }
 
   const externalUrl = deps.urlPublica(avisoId)
-  // El POST deja el aviso vigente: si estaba pausado, se vuelve a suspender. El
-  // status de la base no se toca (sigue 'paused').
+  // El POST deja el aviso vigente: si estaba oculto, vuelve al MISMO estado que
+  // tenía (reservado, vendido, suspendido…), no siempre a suspendido. El status
+  // de la base no se toca (sigue 'paused'). Las marcas `*_por_estado` se
+  // conservan: el aviso sigue oculto por la misma razón, y si se borraran no
+  // volvería solo cuando la propiedad esté disponible.
+  const estadoOculto = estadoApOculto(listing.metadata.ap_estado)
   let errorAlSuspender: string | null = null
   if (listing.status === 'paused') {
     try {
-      await deps.suspender(codigo)
+      await deps.ponerEstado(codigo, estadoOculto)
     } catch (err) {
       errorAlSuspender = mensajeYDetalle(err).paraElLog
     }
@@ -555,10 +569,16 @@ async function republicarAp(
     external_url: externalUrl,
     last_published_at: deps.ahora(),
     last_error: errorAlSuspender ? `Se republicó pero no se pudo volver a pausar: ${errorAlSuspender}` : null,
-    metadata: { poner: { aviso_id: avisoId, codigo } },
+    metadata: {
+      poner: {
+        aviso_id: avisoId, codigo,
+        ap_estado: listing.status === 'paused' && !errorAlSuspender ? estadoOculto : 'publicado',
+        ids_anteriores: idsAnterioresCon(listing.metadata, listing.external_id, codigo),
+      },
+    },
   })
   // external_code = IdAviso numérico, como en ap-publish (es lo que trae el email de consulta).
-  await mapaSeguro(deps, String(avisoId), externalUrl)
+  await mapaSeguro(deps, String(avisoId), externalUrl, String(aviso.IdAviso))
   await auditarSeguro(deps, {
     eventType: 'published',
     payload: { origen: 'sincronizar', campos, accion: 'republicar', avisoAnterior: aviso.IdAviso, avisoId },

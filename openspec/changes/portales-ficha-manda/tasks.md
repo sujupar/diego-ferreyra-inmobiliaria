@@ -25,21 +25,21 @@
 - [x] 2.11 0 se manda; vacío no borra; FLOORS escrito por la plataforma se vacía
 
 ## 3. Worker y rutas
-- [ ] 3.1 Presupuesto de tiempo `TECHO_TICK_MS` (medido en 0.4) y lotes de 5
-- [ ] 3.2 `processUpdates` con `reclamar_sync_listing`, sin `update_in_progress`, incluye `paused`, reaplica `ap_estado` si 0.1 lo pide
-- [ ] 3.3 Escrituras de metadata con relectura y fusión (worker, `ml-publish`, `portal-actualizacion`)
-- [ ] 3.4 `processEstados` con `estado_fallido`
-- [ ] 3.5 `processPublishes`: relee estado comercial, código AP guardado, `needs_picture_check`, `ids_anteriores`, mapa
-- [ ] 3.6 `syncPortalPropertyMap` en modo agregar (sin borrar)
-- [ ] 3.7 `ml-publish`/`ap-publish` 409 si la propiedad no está disponible
-- [ ] 3.8 `ml-aviso`/`ap-aviso`: campos de la ficha de solo lectura (400), con reserva
-- [ ] 3.9 `portal-actualizacion` con `tipo: ficha | estado`
-- [ ] 3.10 Ruta de edición de ficha con title/aptos (abogado 403)
-- [ ] 3.11 `processPublishes` con reserva con vencimiento, marca buscable y adopción; `publishing` viejos → `pending`
-- [ ] 3.12 Rutas manuales de estado y `republicarAp` actualizan `ap_estado` y borran marcas `*_por_estado`
-- [ ] 3.13 Mapa en modo agregar hereda quién muestra; `ids_anteriores` en todo camino que cambia `external_id`
-- [ ] 3.14 `ml-preview`/`ap-preview`: título y descripción a la ficha solo al publicar
-- [ ] 3.15 Filtro `solo` del worker según el host (fuera de inmodf.com.ar sin `solo` no procesa nada)
+- [ ] 3.1 Presupuesto de tiempo `TECHO_TICK_MS` (medido en 0.4) y lotes de 5 — código listo con 20 s provisorio; falta el valor medido
+- [x] 3.2 `processUpdates` con `reclamar_sync_listing`, sin `update_in_progress`, incluye `paused`, reaplica `ap_estado` si 0.1 lo pide
+- [x] 3.3 Escrituras de metadata con relectura y fusión (worker, `ml-publish`, `portal-actualizacion`)
+- [x] 3.4 `processEstados` con `estado_fallido`
+- [x] 3.5 `processPublishes`: relee estado comercial, código AP guardado, `needs_picture_check`, `ids_anteriores`, mapa
+- [x] 3.6 `syncPortalPropertyMap` en modo agregar (sin borrar)
+- [x] 3.7 `ml-publish`/`ap-publish` 409 si la propiedad no está disponible
+- [x] 3.8 `ml-aviso`/`ap-aviso`: campos de la ficha de solo lectura (400), con reserva
+- [x] 3.9 `portal-actualizacion` con `tipo: ficha | estado`
+- [x] 3.10 Ruta de edición de ficha con title/aptos (abogado 403)
+- [x] 3.11 `processPublishes` con reserva con vencimiento, marca buscable y adopción; `publishing` viejos → `pending`
+- [x] 3.12 Rutas manuales de estado y `republicarAp` actualizan `ap_estado` y borran marcas `*_por_estado`
+- [x] 3.13 Mapa en modo agregar hereda quién muestra; `ids_anteriores` en todo camino que cambia `external_id`
+- [x] 3.14 `ml-preview`/`ap-preview`: título y descripción a la ficha solo al publicar
+- [x] 3.15 Filtro `solo` del worker según el host (fuera de inmodf.com.ar sin `solo` no procesa nada)
 
 ## 4. Interfaz
 - [ ] 4.1 "Modificar ficha": Título con contador y aptos (390 y 1280 px)

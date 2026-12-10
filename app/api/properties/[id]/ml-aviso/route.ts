@@ -9,11 +9,14 @@ import { valoresDesdeItem, armarActualizacionMl, ML_VALOR_VACIO } from '@/lib/po
 import { derivedPrefill } from '@/lib/portals/mercadolibre/prefill'
 import { resolverIdsDeLista } from '@/lib/portals/datos-visita'
 import { sugeridosPara, type Valores } from '@/lib/portals/edicion-comun'
-import { esquemaCambios, validarIds, expensasDesdeCambio, expensasMlValidas } from '@/lib/portals/edicion-validacion'
+import { esquemaCambios, validarIds, cambiosDeFicha, expensasDesdeCambio, expensasMlValidas } from '@/lib/portals/edicion-validacion'
 import { writeAudit } from '@/lib/portals/audit'
 import { mensajeYDetalle } from '@/lib/portals/types'
 import { TITULO_MAX_ML } from '@/lib/portals/titulo-sugerido'
 import type { Database } from '@/types/database.types'
+import { IDS_ML_DE_FICHA } from '@/lib/portals/datos-de-ficha'
+import { conReservaListing } from '@/lib/portals/reserva-listing'
+import { MENSAJE_EN_CURSO } from '@/lib/portals/sincronizar-portal'
 
 const admin = () => createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
 
@@ -59,6 +62,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       portal: 'mercadolibre', titulo: item.title, descripcion, descripcionFicha: ctx.property.description,
       tituloMax: TITULO_MAX_ML, valores, sugeridos, required, recommended, estado: item.status,
       externalUrl: item.permalink ?? ctx.listing.external_url, permiteVaciar: ML_VALOR_VACIO !== null,
+      deFicha: [...IDS_ML_DE_FICHA],
       otroPortal: otro?.external_id ? 'Argenprop' : null,
     })
   } catch (err) {
@@ -73,6 +77,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const parsed = esquemaCambios(TITULO_MAX_ML).safeParse(await req.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ error: 'Datos inválidos.' }, { status: 400 })
   const { cambios } = parsed.data
+  const deFicha = cambiosDeFicha(cambios, IDS_ML_DE_FICHA)
+  if (deFicha) return NextResponse.json({ error: deFicha[0].toUpperCase() + deFicha.slice(1) }, { status: 400 })
+  try {
+    const r = await conReservaListing(ctx.supabase, ctx.listing.id, () => guardar(ctx, id, cambios))
+    return r.ocupado ? NextResponse.json({ error: MENSAJE_EN_CURSO }, { status: 409 }) : r.valor
+  } catch (err) {
+    return NextResponse.json({ error: mensajeYDetalle(err).mensaje }, { status: 502 })
+  }
+}
+
+type Ctx = Exclude<Awaited<ReturnType<typeof contexto>>, { error: unknown }>
+type Cambios = { titulo?: string; descripcion?: string; valores: Record<string, { value_name?: string; value_id?: string } | null> }
+
+async function guardar(ctx: Ctx, id: string, cambios: Cambios): Promise<Response> {
   try {
     // Se RE-lee el aviso: si alguien lo tocó en ML mientras la pantalla estaba abierta, se respeta.
     const { item, descripcion } = await ctx.ml.leerAviso(ctx.listing.external_id)
