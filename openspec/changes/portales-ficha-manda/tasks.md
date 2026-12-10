@@ -8,8 +8,8 @@
 - [x] 0.5 ML: `seller_custom_field` aceptado en inmuebles y búsqueda de ítems por esa marca
 
 ## 1. Base de datos (columnas, ANTES del deploy)
-- [ ] 1.1 `20261210000001_aptos_en_ficha.sql` (aptos + `status_antes_de_descartar`) + `scripts/apply-aptos-en-ficha-pg.ts` (verifica con SELECT)
-- [ ] 1.2 Tipos de la base con las dos columnas
+- [x] 1.1 `20261210000001_aptos_en_ficha.sql` (aptos + `status_antes_de_descartar`) + `scripts/apply-aptos-en-ficha-pg.ts` (verifica con SELECT)
+- [x] 1.2 Tipos de la base con las dos columnas
 
 ## 2. Lógica pura (TDD)
 - [ ] 2.1 `datos-de-ficha.ts`: características, UNIT_FLOOR, aptos, título (`tituloSugerido`), texto ML con recorrido
