@@ -15,7 +15,21 @@ export interface MlItemVivo {
   currency_id?: string
   attributes: { id: string; value_id: string | null; value_name: string | null }[]
 }
-export interface CambiosMl { titulo?: string; valores: CambiosDeValores; precio?: number; fotos?: string[] }
+export interface CambiosMl {
+  titulo?: string; valores: CambiosDeValores; precio?: number; fotos?: string[]
+  /** Va por su propio endpoint (PUT /items/{id}/description): el worker la compara con la viva y la pasa a enviarEdicion. */
+  descripcion?: string
+}
+
+/**
+ * ML reescribe las mayúsculas del título ("[TEST SONDAS] Depto 2 amb" queda
+ * "[test Sondas] Depto 2 Amb", sonda 0.3 del 2026-12-10). Comparar con
+ * mayúsculas haría que la plataforma lo reenviara para siempre.
+ */
+export function mismoTituloMl(a: string, b: string): boolean {
+  const n = (s: string) => s.normalize('NFC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('es')
+  return n(a) === n(b)
+}
 
 /**
  * Sonda 2026-09-30 sobre un ítem [TEST]: `{ value_name: '' }` quita el atributo;
@@ -74,7 +88,7 @@ export function armarActualizacionMl(item: MlItemVivo, cambios: CambiosMl, raw: 
     ...Object.entries(cambios.valores).filter(([id, v]) => v === null && permitidos.has(id) && vivos[id]).map(([id]) => ({ id, ...ML_VALOR_VACIO })),
   ]
   const body: Record<string, unknown> = { attributes }
-  const cambiaTitulo = cambios.titulo !== undefined && cambios.titulo.trim() !== item.title.trim()
+  const cambiaTitulo = cambios.titulo !== undefined && !mismoTituloMl(cambios.titulo, item.title)
   const cambiaPrecio = cambios.precio !== undefined && cambios.precio !== item.price
   if (cambiaTitulo) body.title = cambios.titulo!.trim() // `!`: cambiaTitulo ya garantiza que existe
   if (cambiaPrecio) body.price = cambios.precio

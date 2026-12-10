@@ -55,13 +55,15 @@ const NUMERICOS: Record<string, { etiqueta: string; min: number; max: number; en
 }
 
 const LARGO_DESCRIPCION = 5000
+/** MercadoLibre corta en 60 (Argenprop admite 80): la ficha usa el más corto para que los dos avisos digan lo mismo. */
+export const LARGO_TITULO = 60
 
 export const CAMPOS_EDITABLES = [
   'property_type', 'operation_type',
   'asking_price', 'currency', 'commission_percentage',
   'contract_start_date', 'contract_end_date',
   ...Object.keys(NUMERICOS),
-  'description',
+  'description', 'title', 'apto_credito', 'apto_profesional',
 ] as const
 
 export type ResultadoEdicion =
@@ -166,6 +168,32 @@ export function sanearEdicion(body: unknown, monedaActual?: string): ResultadoEd
     } else {
       patch.description = v.slice(0, LARGO_DESCRIPCION)
     }
+  }
+
+  if ('title' in entrada) {
+    const v = entrada.title
+    if (v === null || v === '') {
+      patch.title = null // los portales usan el título sugerido (tipo, ambientes y barrio)
+    } else if (typeof v !== 'string') {
+      return { ok: false, error: 'El título tiene que ser texto.' }
+    } else {
+      // NFC: macOS entrega las tildes descompuestas y contarían doble en el límite.
+      const t = v.normalize('NFC').replace(/\s+/g, ' ').trim()
+      if (t.length > LARGO_TITULO) {
+        return { ok: false, error: `El título puede tener hasta ${LARGO_TITULO} caracteres (tiene ${t.length}).` }
+      }
+      patch.title = t || null
+    }
+  }
+
+  for (const campo of ['apto_credito', 'apto_profesional'] as const) {
+    if (!(campo in entrada)) continue
+    const v = entrada[campo]
+    // null = "Sin definir": no se manda nada al portal.
+    if (v !== null && typeof v !== 'boolean') {
+      return { ok: false, error: 'Apto crédito y apto profesional son Sí, No o Sin definir.' }
+    }
+    patch[campo] = v
   }
 
   if (Object.keys(patch).length === 0) {

@@ -32,3 +32,28 @@ export function esFalloActualizacion(x: unknown): x is { motivo: string } {
 export function mensajeDeErrorDeRed(_e: unknown): string {
   return 'No se pudo conectar. Revisá la conexión y probá de nuevo.'
 }
+
+export interface AvisoEnCamino {
+  /** El estado comercial cambió y el worker todavía no lo aplicó en el portal. */
+  actualizandoEstado: boolean
+  /** Fallo al aplicar el estado; `rendido` = se agotaron los intentos y hace falta Reintentar. */
+  falloEstado: { motivo: string; intentos: number; rendido: boolean } | null
+  /** Fallo al mandar cambios de la ficha (3 intentos agotados). */
+  falloFicha: { motivo: string } | null
+}
+
+/** Lo que la tarjeta del portal muestra sobre envíos automáticos en curso o fallidos. Puro. */
+export function avisoEnCamino(metadata: Record<string, unknown> | null | undefined): AvisoEnCamino {
+  const m = metadata ?? {}
+  const objetivo = typeof m.estado_objetivo === 'string' && m.estado_objetivo.length > 0
+  const f = m.estado_fallido as { motivo?: unknown; intentos?: unknown } | undefined
+  const falloEstado = f && typeof f === 'object' && typeof f.motivo === 'string'
+    ? { motivo: f.motivo, intentos: typeof f.intentos === 'number' ? f.intentos : 1, rendido: !objetivo }
+    : null
+  const ff = m.actualizacion_fallida
+  return {
+    actualizandoEstado: objetivo,
+    falloEstado,
+    falloFicha: esFalloActualizacion(ff) ? { motivo: ff.motivo } : null,
+  }
+}

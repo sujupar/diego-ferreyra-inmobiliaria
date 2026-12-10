@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { requireAuth } from '@/lib/auth/require-role'
 import { getApSchema, derivedPrefill, type AttributeOverride } from '@/lib/portals/argenprop/field-schema'
 import type { Database } from '@/types/database.types'
+import { valoresApDeFicha } from '@/lib/portals/datos-de-ficha'
 import { puedeDifundir } from '@/lib/properties/difusion-access-server'
 
 function getAdmin() {
@@ -35,13 +36,17 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
     // columnas de la propiedad < lo cargado en la VISITA (portal_data.ap) < borrador del wizard.
     const deLaVisita = ((property.portal_data ?? {}) as { ap?: Record<string, AttributeOverride> }).ap ?? {}
-    const prefill: Record<string, AttributeOverride> = { ...derivedPrefill(property), ...deLaVisita, ...saved }
+    // Lo que sale de la ficha va al final: al publicar, la ficha manda sobre el borrador.
+    const deFicha = valoresApDeFicha(property) as Record<string, AttributeOverride>
+    const prefill: Record<string, AttributeOverride> = { ...derivedPrefill(property), ...deLaVisita, ...saved, ...deFicha }
 
     return NextResponse.json({
       categoryId: schema.categoryId,
       required: schema.required,
       recommended: schema.recommended,
       prefill,
+      /** Ids que maneja la ficha: el paso Campos los muestra de solo lectura. */
+      deFicha: Object.keys(deFicha),
       // Tier diferido: una sola opción "Estándar" para mantener la UI idéntica a ML.
       listingTypes: [{ id: 'estandar', label: 'Estándar' }],
       listingTypeSelected: (meta.listing_type as string) ?? 'estandar',

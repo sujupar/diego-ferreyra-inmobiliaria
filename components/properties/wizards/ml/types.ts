@@ -31,6 +31,8 @@ export interface MlAttributesResponse {
   required: CategoryAttribute[]
   recommended: CategoryAttribute[]
   prefill: Record<string, AttributeOverride>
+  /** Ids que maneja la ficha: se muestran de solo lectura (al publicar, la ficha manda). */
+  deFicha?: string[]
   listingTypes: { id: string; label: string }[]
   listingTypeSelected: string
   mediaChoice: 'video' | 'tour' | 'none'

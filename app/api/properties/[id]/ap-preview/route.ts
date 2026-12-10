@@ -7,6 +7,7 @@ import { reordenarSinPerder } from '@/lib/portals/photo-reorder'
 import { leerRefArgenprop } from '@/lib/properties/location-selection'
 import type { Database } from '@/types/database.types'
 import { puedeDifundir } from '@/lib/properties/difusion-access-server'
+import { fichaConBorrador, parcheBorrador } from '@/lib/portals/borrador-texto'
 
 type PropertyRow = Database['public']['Tables']['properties']['Row']
 
@@ -76,7 +77,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({
       property,
       payload: null, // Argenprop no previsualiza un payload tipado en la UI (form opaco)
-      validation: validateForArgenprop(property, meta),
+      validation: validateForArgenprop(fichaConBorrador(property, meta), meta),
       listing: listing ?? null,
       draft: meta,
     })
@@ -102,11 +103,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
     const supabase = getAdmin()
 
-    // 1) Campos de la propiedad (mismo set y saneo que ml-preview)
+    // 1) Campos de la propiedad (mismo set y saneo que ml-preview). El título y el
+    //    texto quedan en el borrador y pasan a la ficha al publicar (borrador-texto.ts).
     const update: Record<string, unknown> = {}
-    // Un título vacío NO pisa el de la ficha (antes cada "Siguiente" guardaba '').
-    if (typeof body.title === 'string' && body.title.trim()) update.title = body.title.trim().slice(0, 60)
-    if (typeof body.description === 'string') update.description = body.description.slice(0, 5000)
     if (Array.isArray(body.photos)) {
       // Reorden sin pérdida: el wizard elige el orden, el conjunto lo gobierna
       // el módulo de media. El límite del aviso (AP_MAX_FOTOS_AVISO) se aplica
@@ -159,7 +158,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (!property) return NextResponse.json({ error: 'property not found' }, { status: 404 })
 
     // 2) Draft en property_listings.metadata (status 'draft' — NO 'pending')
-    const draftPatch: Record<string, unknown> = {}
+    const draftPatch: Record<string, unknown> = { ...parcheBorrador(body) }
     if (body.apAttributes) draftPatch.ap_attributes = body.apAttributes
     if (body.mediaChoice) draftPatch.media_choice = body.mediaChoice
     if (body.listingType) draftPatch.listing_type = body.listingType
@@ -179,7 +178,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       meta = (existing?.metadata as Record<string, unknown>) ?? {}
     }
 
-    return NextResponse.json({ property, payload: null, validation: validateForArgenprop(property, meta) })
+    return NextResponse.json({ property, payload: null, validation: validateForArgenprop(fichaConBorrador(property, meta), meta) })
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Error' }, { status: 500 })
   }

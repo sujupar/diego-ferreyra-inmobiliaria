@@ -63,7 +63,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const db = admin()
     const { data: prop, error: readErr } = await db
       .from('properties')
-      .select('commercial_status, currency, status')
+      .select('commercial_status, currency, status, status_antes_de_descartar')
       .eq('id', id)
       .maybeSingle()
     if (readErr) throw readErr
@@ -87,6 +87,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       soldPrice: typeof body.soldPrice === 'number' ? body.soldPrice : null,
       soldCurrency: typeof body.soldCurrency === 'string' ? body.soldCurrency : (to === 'vendida' ? prop.currency : null),
       soldAt: typeof body.soldAt === 'string' ? body.soldAt : null,
+      statusAntesDeDescartar: prop.status_antes_de_descartar,
     }
 
     const check = validateStatusChange(input)

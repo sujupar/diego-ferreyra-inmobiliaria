@@ -7,7 +7,7 @@ import { evaluarCambioDePrecio } from '@/lib/properties/price-guard'
 
 /**
  * PATCH /api/properties/[id]/details — edición de datos de la propiedad desde
- * su ficha (precio, moneda y características).
+ * su ficha (título, precio, moneda, características y aptos).
  *
  * Ruta propia y NO el `PUT /api/properties/[id]` genérico: aquel acepta
  * cualquier columna que venga en el body. Acá solo pasa lo que aprueba
@@ -21,8 +21,10 @@ import { evaluarCambioDePrecio } from '@/lib/properties/price-guard'
  * sin caché) y hay pauta apuntándole, el freno se repite acá.
  *
  * La landing NO necesita nada más: lee `properties` en vivo, así que el cambio
- * aparece en el siguiente refresh. Los avisos ya publicados en los portales SÍ
- * quedan con el precio viejo — decisión tomada: se dejan como están.
+ * aparece en el siguiente refresh. A los avisos publicados los actualiza el
+ * trigger de la ficha + el worker (título, texto, fotos, características y
+ * aptos, change portales-ficha-manda); el precio y el tipo se siguen
+ * preguntando aparte (sincronizar portales).
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {

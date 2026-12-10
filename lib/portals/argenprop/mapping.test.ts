@@ -104,6 +104,27 @@ describe('propertyToAvisoDto', () => {
   })
 })
 
+describe('propertyToAvisoDto — la ficha manda', () => {
+  const car = (d: ReturnType<typeof propertyToAvisoDto>, id: string) => d.Caracteristicas.find(c => c.Id === id)?.Valor
+  it('apto crédito de la ficha va en venta y no en alquiler (PUB003)', () => {
+    const venta = propertyToAvisoDto({ ...(prop as object), apto_credito: true } as never, opts)
+    expect(venta.AptoCredito).toBe(true)
+    const alquiler = propertyToAvisoDto({ ...(prop as object), apto_credito: true, operation_type: 'alquiler' } as never, opts)
+    expect(alquiler.AptoCredito).toBeUndefined()
+  })
+  it('un override viejo del asistente no pisa un dato de la ficha, pero completa uno vacío', () => {
+    const d = propertyToAvisoDto({ ...(prop as object), rooms: 3, garages: null } as never, {
+      ...opts, attributeOverrides: { CANTIDAD_AMBIENTES: { value_name: '9' }, CANTIDAD_COCHERAS: { value_name: '2' } },
+    })
+    expect(car(d, 'CANTIDAD_AMBIENTES')).toBe(3)
+    expect(car(d, 'CANTIDAD_COCHERAS')).toBe(2)
+  })
+  it('cocheras 0 se manda', () => {
+    const d = propertyToAvisoDto({ ...(prop as object), garages: 0 } as never, opts)
+    expect(car(d, 'CANTIDAD_COCHERAS')).toBe(0)
+  })
+})
+
 describe('parseCalleFromAddress', () => {
   it('extrae calle + altura de un blob con sufijo barrio/ciudad', () => {
     expect(parseCalleFromAddress('José Luis Cantilo 4300, Villa Devoto, Capital Federal'))

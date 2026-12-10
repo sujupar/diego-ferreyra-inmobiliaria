@@ -5,6 +5,7 @@ import { asegurarCategoriaPublicable } from './category-attributes'
 import { validateCommon } from '../validation'
 import { PortalAdapterError, mensajeYDetalle } from '../types'
 import type { MlItemVivo } from './edicion'
+import type { CandidatoMl } from '../worker-decisiones'
 import type {
   PortalAdapter,
   Property,
@@ -151,6 +152,33 @@ export class MercadoLibreAdapter implements PortalAdapter {
     // (edicion.ts, puro y testeado) + enviarEdicion. Este `update` mandaba la
     // FICHA completa y pisaba lo que alguien haya corregido a mano en el portal.
     throw new Error('update() quedó en desuso: usar leerAviso + armarActualizacionMl + enviarEdicion (ver cambios-ficha.ts)')
+  }
+
+  /**
+   * Avisos de la cuenta cuyo título coincide con `titulo`, con su marca
+   * propia. `seller_custom_field` no se puede buscar (sonda 0.5, 2026-12-10),
+   * así que se busca por título y se compara la marca leyendo cada candidato.
+   * La búsqueda de ML incluye avisos en revisión (`not_yet_active`).
+   */
+  async buscarCandidatos(titulo: string): Promise<CandidatoMl[]> {
+    const me = await mlFetch<{ id: number }>('/users/me')
+    const busqueda = await mlFetch<{ results?: string[] }>(
+      `/users/${me.id}/items/search?q=${encodeURIComponent(titulo)}&limit=50`,
+    )
+    const ids = (busqueda.results ?? []).slice(0, 20)
+    if (ids.length === 0) return []
+    const filas = await mlFetch<{ code: number; body: { id: string; seller_custom_field?: string | null; permalink?: string; status?: string } }[]>(
+      `/items?ids=${ids.join(',')}&attributes=id,seller_custom_field,permalink,status`,
+    )
+    return filas.filter(f => f.code === 200 && f.body?.id).map(f => ({
+      id: f.body.id, seller_custom_field: f.body.seller_custom_field ?? null,
+      permalink: f.body.permalink ?? null, status: f.body.status ?? null,
+    }))
+  }
+
+  /** Reactiva un aviso pausado. */
+  async reactivar(externalId: string): Promise<void> {
+    await mlFetch(`/items/${encodeURIComponent(externalId)}`, { method: 'PUT', body: JSON.stringify({ status: 'active' }) })
   }
 
   /** Lee el ítem VIVO y su descripción (sub-recurso aparte en ML). */

@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { requireAuth } from '@/lib/auth/require-role'
 import { resolveCategory, mensajeSinCategoria, ML_LISTING_TYPES } from '@/lib/portals/mercadolibre/mapping'
 import { fetchCategoryAttributes, type AttributeOverride } from '@/lib/portals/mercadolibre/category-attributes'
-import { derivedPrefill } from '@/lib/portals/mercadolibre/prefill'
+import { derivedPrefill, prefillDeFicha } from '@/lib/portals/mercadolibre/prefill'
 import { fetchAvailableListingTypes } from '@/lib/portals/mercadolibre/listing-types'
 import { resolverIdsDeLista } from '@/lib/portals/datos-visita'
 import type { Database } from '@/types/database.types'
@@ -49,10 +49,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       (((property.portal_data ?? {}) as { ml?: Record<string, AttributeOverride> }).ml ?? {}),
       [...required, ...recommended],
     )
+    // Lo que sale de la ficha va AL FINAL: al publicar, la ficha manda sobre el
+    // borrador (mapping.ts), así que la pantalla tiene que mostrar lo mismo.
+    const deFicha = prefillDeFicha(property)
     const prefill: Record<string, AttributeOverride> = {
       ...derivedPrefill(property),
       ...deLaVisita,
       ...saved, // lo guardado pisa lo derivado
+      ...deFicha,
     }
 
     // Tipos de publicación REALMENTE disponibles para la cuenta en esta categoría
@@ -79,6 +83,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       required,
       recommended,
       prefill,
+      /** Ids que maneja la ficha: el paso Campos los muestra de solo lectura. */
+      deFicha: Object.keys(deFicha),
       listingTypes,
       listingTypeSelected,
       mediaChoice: (meta.media_choice as string) ?? 'none',

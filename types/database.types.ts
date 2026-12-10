@@ -582,6 +582,13 @@ export interface Database {
                     location_refs: Json
                     portal_data: Json
                     landing_answers: Json
+                    apto_credito: boolean | null
+                    apto_profesional: boolean | null
+                    status_antes_de_descartar: string | null
+                    commercial_status: string
+                    sold_price: number | null
+                    sold_currency: string | null
+                    sold_at: string | null
                 }
                 Insert: {
                     id?: string
@@ -639,6 +646,13 @@ export interface Database {
                     location_refs?: Json
                     portal_data?: Json
                     landing_answers?: Json
+                    apto_credito?: boolean | null
+                    apto_profesional?: boolean | null
+                    status_antes_de_descartar?: string | null
+                    commercial_status?: string
+                    sold_price?: number | null
+                    sold_currency?: string | null
+                    sold_at?: string | null
                 }
                 Update: {
                     id?: string
@@ -696,6 +710,13 @@ export interface Database {
                     location_refs?: Json
                     portal_data?: Json
                     landing_answers?: Json
+                    apto_credito?: boolean | null
+                    apto_profesional?: boolean | null
+                    status_antes_de_descartar?: string | null
+                    commercial_status?: string
+                    sold_price?: number | null
+                    sold_currency?: string | null
+                    sold_at?: string | null
                 }
                 Relationships: []
             }

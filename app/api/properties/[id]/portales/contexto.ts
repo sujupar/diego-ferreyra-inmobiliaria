@@ -153,7 +153,7 @@ export function depsComunes(
         .eq('id', listing.id)
       if (error) throw new Error(`No se pudo guardar el aviso en la plataforma: ${error.message}`)
     },
-    sincronizarMapa: (code, url) => syncPortalPropertyMap(supabase, listing.portal, property, code, url),
+    sincronizarMapa: (code, url, idAnterior) => syncPortalPropertyMap(supabase, listing.portal, property, code, url, { idAnterior: idAnterior ?? null }),
     auditar: (evento: EventoAuditoria) => writeAudit(supabase, {
       listingId: listing.id, propertyId: property.id, portal: listing.portal,
       eventType: evento.eventType, payload: evento.payload, errorMessage: evento.errorMessage,
@@ -208,7 +208,7 @@ export function depsApPara(comunes: DepsComunes, ap: ArgenpropAdapter, property:
     caracteristicasDeCategoria: tipo => ap.caracteristicasDeCategoria(tipo),
     republicar: (codigo, dto) => ap.republicar(codigo, dto),
     enviarAviso: dto => ap.enviarAviso(dto),
-    suspender: codigo => ap.setEstado(codigo, 'suspendido'),
+    ponerEstado: (codigo, estado) => ap.setEstado(codigo, estado),
     urlPublica: avisoId => apPublicUrl(property, avisoId),
   }
 }

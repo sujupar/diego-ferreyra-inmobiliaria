@@ -5,6 +5,7 @@ import {
   camposPendientesDeVisita,
   armarDatosDifusionDesdeVisita,
   ATRIBUTOS_ML_ADMINISTRATIVOS,
+  aptosDesdeVisita,
 } from './datos-visita'
 import type { SaleVisitData, VisitDataSnapshot } from '@/types/visit-data.types'
 import type { CategoryAttribute } from './mercadolibre/category-attributes'
@@ -144,6 +145,29 @@ describe('armarDatosDifusionDesdeVisita', () => {
   })
   it('sin datos de visita (null) no explota', () => {
     const r = armarDatosDifusionDesdeVisita(null)
-    expect(r).toEqual({ expensas: null, portal_data: { ml: {}, ap: {} }, landing_answers: {} })
+    expect(r).toEqual({ expensas: null, apto_credito: null, apto_profesional: null, portal_data: { ml: {}, ap: {} }, landing_answers: {} })
+  })
+})
+
+describe('aptos de la visita → ficha', () => {
+  it('Argenprop manda; si no, MercadoLibre; sin respuesta queda null', () => {
+    expect(aptosDesdeVisita({ ml: {}, ap: { APTO_CREDITO: { value_name: 'Sí' } } })).toEqual({ apto_credito: true, apto_profesional: null })
+    expect(aptosDesdeVisita({ ml: { SUITABLE_FOR_MORTGAGE_LOAN: { value_id: '242084' } }, ap: {} })).toEqual({ apto_credito: false, apto_profesional: null })
+    expect(aptosDesdeVisita({ ml: { PROFESSIONAL_USE_ALLOWED: { value_id: '242085' } }, ap: { APTO_PROFESIONAL: { value_name: 'No' } } }))
+      .toEqual({ apto_credito: null, apto_profesional: false })
+  })
+  it('al captar se heredan a las columnas', () => {
+    const d = armarDatosDifusionDesdeVisita({ portales: { ap: { APTO_CREDITO: { value_name: 'Sí' } } } } as never)
+    expect(d.apto_credito).toBe(true)
+  })
+  it('un apto que ya pide Argenprop no se repite en MercadoLibre', () => {
+    const r = camposPendientesDeVisita({
+      ml: { required: [], recommended: [
+        { id: 'SUITABLE_FOR_MORTGAGE_LOAN', name: 'Apto crédito', valueType: 'boolean' },
+        { id: 'PROFESSIONAL_USE_ALLOWED', name: 'Apto profesional', valueType: 'boolean' },
+      ] as never },
+      ap: { required: [], recommended: [{ id: 'APTO_CREDITO', name: 'Apto crédito', valueType: 'boolean', required: false }] },
+    })
+    expect(r.ml.checklist.map(a => a.id)).toEqual(['PROFESSIONAL_USE_ALLOWED'])
   })
 })

@@ -125,25 +125,38 @@ export function metadataTrasExito(metadata: unknown): Record<string, unknown> {
 /** El resultado del envío a un portal: éxito, o fallo con el motivo para el log/la ficha. */
 export type ResultadoEnvioFicha = { ok: true } | { ok: false; motivo: string }
 
+const versionDe = (m: unknown): number | null => {
+  const v = (m as { ficha_version?: unknown } | null)?.ficha_version
+  return typeof v === 'number' ? v : null
+}
+
 /**
  * Metadata final tras terminar un envío, calculada sobre una lectura FRESCA
- * de la fila (no la foto `locked` de cuando arrancó el envío). El trigger de
- * la ficha puede correr MIENTRAS el adapter está en el aire: mergea
- * `needs_update:true` + el nuevo `cambios_ficha` en la metadata sin tocar
- * `update_in_progress` (ese lock es cosa del worker). Si eso pasó, escribir
- * sobre la foto vieja pisaría el cambio nuevo y se perdería para siempre —
- * por eso todo lo que decide qué guardar vive acá, sobre la metadata fresca.
+ * de la fila (no la foto de cuando arrancó). El trigger de la ficha puede
+ * correr MIENTRAS el envío está en el aire: suma campos a `cambios_ficha` y
+ * sube `metadata.ficha_version`. El worker anota la versión que tomó
+ * (`versionTomada`) y acá se compara: si la ficha no cambió, el ciclo se
+ * limpia; si cambió, `needs_update` queda para el próximo tick.
+ *
+ * Reemplaza a la marca `update_in_progress`, que no vencía: un corte de
+ * Netlify a mitad del envío trababa el aviso para siempre. La exclusión
+ * mutua ahora la da la reserva con vencimiento (`reclamar_sync_listing`).
  */
-export function metadataFinalTrasEnvio(fresca: unknown, resultado: ResultadoEnvioFicha): Record<string, unknown> {
-  const reMarcado = ((fresca as { needs_update?: unknown } | null)?.needs_update) === true
+export function metadataFinalTrasEnvio(
+  fresca: unknown,
+  resultado: ResultadoEnvioFicha,
+  versionTomada?: number | null,
+): Record<string, unknown> {
+  const m = stripFlag(fresca, 'update_in_progress')
+  const cambio = versionDe(m) !== (versionTomada ?? null)
   if (resultado.ok) {
-    // Re-marcado: alguien volvió a tocar la ficha durante el envío. Se deja
-    // needs_update en true (y su cambios_ficha ya mergeado) para que el
-    // próximo tick del worker lo mande — solo se saca el lock del envío que
-    // recién terminó.
-    return reMarcado ? stripFlag(fresca, 'update_in_progress') : metadataTrasExito(fresca)
+    if (!cambio) return metadataTrasExito(m)
+    let r = m
+    for (const k of ['intentos_actualizacion', 'actualizacion_fallida']) r = stripFlag(r, k)
+    return { ...r, needs_update: true }
   }
-  // Fallo: el flujo normal de reintentos/tope sirve igual esté re-marcado o
-  // no, porque `fresca.cambios_ficha` YA es la unión que dejó el trigger.
-  return estadoTrasFalloActualizacion(fresca, resultado.motivo)
+  // Si la ficha cambió durante el envío, lo que falló ya no es lo que hay
+  // que mandar: los intentos empiezan de nuevo.
+  const base = cambio ? stripFlag(stripFlag(m, 'intentos_actualizacion'), 'actualizacion_fallida') : m
+  return estadoTrasFalloActualizacion(base, resultado.motivo)
 }

@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { soloElMensaje } from '@/lib/portals/types'
 import { Loader2, ArrowLeft, ExternalLink, Play, Trash2, Building2, Pencil } from 'lucide-react'
 import { EditarAvisoPanel } from '../EditarAvisoPanel'
-import { esFalloActualizacion } from '../editar-aviso-estado'
+import { AvisoEnCaminoCard } from '../AvisoEnCaminoCard'
 import type { ApListing } from './types'
 
 export function ManageListingPanel({
@@ -26,7 +26,7 @@ export function ManageListingPanel({
   managing: 'baja' | 'republish' | null
   onAction: (action: 'baja' | 'republish') => void
   onBackToDetail: () => void
-  onReintentarEnvio: () => void
+  onReintentarEnvio: (tipo: 'ficha' | 'estado') => void
 }) {
   const [editando, setEditando] = useState(false)
   if (editando) return <EditarAvisoPanel propertyId={propertyId} portal="argenprop" onCerrar={() => setEditando(false)} />
@@ -76,16 +76,7 @@ export function ManageListingPanel({
             )}
           </div>
 
-          {(() => {
-            const f = listing.metadata?.actualizacion_fallida ?? null
-            if (!esFalloActualizacion(f)) return null
-            return (
-              <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 space-y-2">
-                <p>No se pudo mandar un cambio de la ficha a este portal: {soloElMensaje(f.motivo)}</p>
-                <Button size="sm" variant="outline" onClick={onReintentarEnvio}>Reintentar</Button>
-              </div>
-            )
-          })()}
+          <AvisoEnCaminoCard metadata={listing.metadata} onReintentar={onReintentarEnvio} />
 
           <div className="border-t pt-4 space-y-2">
             <Button onClick={() => setEditando(true)} className="w-full justify-start">

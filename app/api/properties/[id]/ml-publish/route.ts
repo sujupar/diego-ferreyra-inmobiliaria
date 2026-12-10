@@ -7,6 +7,20 @@ import { mensajeYDetalle } from '@/lib/portals/types'
 import type { Database } from '@/types/database.types'
 import { puedeDifundir } from '@/lib/properties/difusion-access-server'
 import { syncPortalPropertyMap } from '@/lib/portals/mapa-avisos'
+import { fichaConBorrador, parcheFichaAlPublicar } from '@/lib/portals/borrador-texto'
+import { bloqueoPorEstado, metadataTrasPublicar } from '@/lib/portals/tras-publicar'
+import { fusionarMetadata } from '@/lib/portals/sincronizar-portal'
+
+/**
+ * Una acción MANUAL sobre el aviso toma el control: se borran las marcas de lo
+ * que hizo la plataforma por el estado comercial (así una pausa manual no se
+ * reactiva sola al volver a Disponible). Relee la metadata y fusiona.
+ */
+async function quitarMarcasDeEstado(supabase: ReturnType<typeof getAdmin>, propertyId: string): Promise<Record<string, unknown>> {
+  const { data } = await supabase.from('property_listings').select('metadata')
+    .eq('property_id', propertyId).eq('portal', 'mercadolibre').maybeSingle()
+  return fusionarMetadata(data?.metadata, { quitar: ['pausado_por_estado', 'cerrado_por_estado', 'estado_fallido'] })
+}
 
 function getAdmin() {
   return createClient<Database>(
@@ -53,6 +67,9 @@ export async function POST(
     if (error || !property) {
       return NextResponse.json({ error: 'property not found' }, { status: 404 })
     }
+    // Una propiedad reservada, vendida o dada de baja no se publica activa.
+    const bloqueo = bloqueoPorEstado(property)
+    if (bloqueo) return NextResponse.json({ error: bloqueo }, { status: 409 })
 
     await initPortals(true)
     const ml = getAdapter('mercadolibre')
@@ -70,9 +87,11 @@ export async function POST(
     // qué atributos acepta la categoría para filtrar antes de publicar.
     const { data: listingDraft } = await supabase
       .from('property_listings')
-      .select('metadata')
+      .select('metadata, external_id')
       .eq('property_id', id).eq('portal', 'mercadolibre').maybeSingle()
     const meta = (listingDraft?.metadata ?? {}) as Record<string, unknown>
+    // Lo que se publica: el título y el texto del borrador del asistente encima de la ficha.
+    const aPublicar = fichaConBorrador(property, meta)
     let allowedAttributeIds: Set<string> | undefined
     try {
       const { resolveCategory } = await import('@/lib/portals/mercadolibre/mapping')
@@ -90,7 +109,7 @@ export async function POST(
 
     let pubResult: { externalId: string; externalUrl: string; metadata?: Record<string, unknown> }
     try {
-      pubResult = await (ml as MercadoLibreAdapter).publish(property, {
+      pubResult = await (ml as MercadoLibreAdapter).publish(aPublicar, {
         attributeOverrides: (meta.ml_attributes ?? {}) as Record<string, { value_name?: string; value_id?: string }>,
         mediaChoice: (meta.media_choice as 'video' | 'tour' | 'none') ?? 'none',
         listingType: (meta.listing_type as string) ?? 'free',
@@ -122,14 +141,27 @@ export async function POST(
       return NextResponse.json({ error: mensaje }, { status: 502 })
     }
 
-    // Persistir el tier REALMENTE usado (el adapter degrada gold_premium → silver/free
-    // si la cuenta no tiene cupo). Sin esto, metadata.listing_type quedaría con el
-    // tier pedido y el update() del worker reintentaría con un tier sin cupo.
-    const usedTier = (pubResult.metadata?.listingTypeUsed as string | undefined)
-    // needs_picture_check: el worker pg_cron verifica, cuando el item pase a 'active',
-    // que ML haya descargado las fotos OK (procesa async ~1-2 min). Si alguna falla,
-    // marca metadata.picture_issues.
-    const mergedMeta = { ...meta, ...(usedTier ? { listing_type: usedTier } : {}), needs_picture_check: true }
+    // El título y el texto del asistente pasan a la ficha recién ahora (la ficha
+    // manda sobre los portales: esto actualiza también el aviso de Argenprop,
+    // y el asistente lo avisa antes de publicar).
+    const parcheFicha = parcheFichaAlPublicar(property, meta)
+    if (Object.keys(parcheFicha).length > 0) {
+      const { error: errFicha } = await supabase.from('properties').update(parcheFicha).eq('id', id)
+      if (errFicha) console.warn('[ml-publish] no se pudo pasar el título/texto a la ficha', errFicha.message)
+    }
+
+    // Metadata sobre una lectura FRESCA: tier REALMENTE usado (el adapter degrada
+    // si no hay cupo), needs_picture_check (el worker verifica las fotos cuando
+    // el ítem pase a active) e ids_anteriores (las consultas del aviso viejo
+    // siguen siendo de esta propiedad).
+    const { data: fresca } = await supabase.from('property_listings').select('metadata')
+      .eq('property_id', id).eq('portal', 'mercadolibre').maybeSingle()
+    const mergedMeta = metadataTrasPublicar(fresca?.metadata ?? meta, {
+      portal: 'mercadolibre',
+      externalIdAnterior: listingDraft?.external_id ?? null,
+      externalIdNuevo: pubResult.externalId,
+      listingTypeUsado: pubResult.metadata?.listingTypeUsed as string | undefined,
+    })
     await supabase
       .from('property_listings')
       .upsert(
@@ -160,7 +192,8 @@ export async function POST(
     // external_code/url) ruteen al asesor de la propiedad. Best-effort: si la tabla
     // del sistema de consultas no existe todavía, no rompemos el publish.
     try {
-      await syncPortalPropertyMap(supabase, 'mercadolibre', property, pubResult.externalId, pubResult.externalUrl)
+      await syncPortalPropertyMap(supabase, 'mercadolibre', aPublicar, pubResult.externalId, pubResult.externalUrl,
+        { idAnterior: listingDraft?.external_id ?? null })
     } catch (bridgeErr) {
       console.warn('[ml-publish] no se pudo sincronizar portal_property_map', bridgeErr)
     }
@@ -199,7 +232,7 @@ export async function PATCH(
     if (!(await authorize(id, user.id, user.profile.role))) {
       return NextResponse.json({ error: 'forbidden' }, { status: 403 })
     }
-    const body = (await req.json().catch(() => ({}))) as { action?: string }
+    const body = (await req.json().catch(() => ({}))) as { action?: string; force?: boolean }
     const action = body.action
     if (action !== 'pause' && action !== 'close' && action !== 'activate') {
       return NextResponse.json(
@@ -217,6 +250,12 @@ export async function PATCH(
       .maybeSingle()
     if (!listing?.external_id) {
       return NextResponse.json({ error: 'no listing to modify' }, { status: 404 })
+    }
+    // Reactivar a mano una propiedad reservada/vendida pide confirmación (force).
+    if (action === 'activate' && !body.force) {
+      const { data: prop } = await supabase.from('properties').select('commercial_status, status').eq('id', id).maybeSingle()
+      const bloqueo = prop ? bloqueoPorEstado(prop) : null
+      if (bloqueo) return NextResponse.json({ error: bloqueo, code: 'PROPIEDAD_NO_DISPONIBLE' }, { status: 409 })
     }
 
     await initPortals(true)
@@ -279,6 +318,7 @@ export async function PATCH(
       .update({
         status: newMlStatus,
         last_error: null,
+        metadata: (await quitarMarcasDeEstado(supabase, id)) as never,
       })
       .eq('property_id', id)
       .eq('portal', 'mercadolibre')
@@ -349,9 +389,8 @@ export async function DELETE(
       }
     }
 
-    const newMetadata = needsRetry
-      ? { ...(listing.metadata as Record<string, unknown> ?? {}), needs_pause_after_active: true }
-      : listing.metadata
+    const sinMarcas = await quitarMarcasDeEstado(supabase, id)
+    const newMetadata = needsRetry ? { ...sinMarcas, needs_pause_after_active: true } : sinMarcas
 
     await supabase
       .from('property_listings')

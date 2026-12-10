@@ -174,3 +174,22 @@ describe('validarRangoDeContrato', () => {
     expect(validarRangoDeContrato(undefined, undefined)).toBeNull()
   })
 })
+
+describe('título y aptos (la ficha manda)', () => {
+  it('título: recorta espacios, NFC, hasta 60; vacío = sugerido (null)', () => {
+    expect(sanearEdicion({ title: '  Depto   luminoso  ' })).toEqual({ ok: true, patch: { title: 'Depto luminoso' } })
+    expect(sanearEdicion({ title: '' })).toEqual({ ok: true, patch: { title: null } })
+    expect(sanearEdicion({ title: '   ' })).toEqual({ ok: true, patch: { title: null } })
+    expect(sanearEdicion({ title: 'x'.repeat(60) }).ok).toBe(true)
+    const largo = sanearEdicion({ title: 'x'.repeat(61) })
+    expect(largo.ok).toBe(false)
+    // "ó" descompuesta (dos caracteres) cuenta como una
+    expect(sanearEdicion({ title: 'o\u0301'.repeat(60) }).ok).toBe(true)
+    expect(sanearEdicion({ title: 5 }).ok).toBe(false)
+  })
+  it('aptos: true, false o null', () => {
+    expect(sanearEdicion({ apto_credito: true, apto_profesional: null })).toEqual({ ok: true, patch: { apto_credito: true, apto_profesional: null } })
+    expect(sanearEdicion({ apto_credito: false })).toEqual({ ok: true, patch: { apto_credito: false } })
+    expect(sanearEdicion({ apto_credito: 'si' }).ok).toBe(false)
+  })
+})

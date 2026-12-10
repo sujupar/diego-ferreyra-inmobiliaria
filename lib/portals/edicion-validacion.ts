@@ -65,3 +65,22 @@ export function expensasMlValidas(v: Valor | null | undefined): boolean {
   const normalizado = normalizeUnit({ id: 'MAINTENANCE_FEE', value_name: v.value_name }).value_name ?? ''
   return /\s(ARS|USD|UVA)$/.test(normalizado)
 }
+
+/**
+ * Los datos que maneja la ficha (título, texto, características, aptos) no se
+ * editan desde "Editar datos del aviso": un cambio ahí se perdería con el
+ * próximo cambio de la ficha, que manda en los dos portales. Devuelve el
+ * mensaje para la persona, o null si no toca ninguno.
+ */
+export function cambiosDeFicha(
+  cambios: { titulo?: string; descripcion?: string; valores: CambiosDeValores },
+  idsDeFicha: ReadonlySet<string>,
+  etiquetas: Readonly<Record<string, string>> = {},
+): string | null {
+  const tocados: string[] = []
+  if (cambios.titulo !== undefined) tocados.push('el título')
+  if (cambios.descripcion !== undefined) tocados.push('la descripción')
+  for (const id of Object.keys(cambios.valores)) if (idsDeFicha.has(id)) tocados.push(etiquetas[id] ?? id)
+  if (tocados.length === 0) return null
+  return `${tocados.join(', ')}: se edita en "Modificar ficha" y se actualiza solo en los dos portales.`
+}

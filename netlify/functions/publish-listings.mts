@@ -1,12 +1,11 @@
-// DESACTIVADO como scheduled function: el scheduler de Netlify no dispara en
-// este sitio (Next 16 + @netlify/plugin-nextjs v5, ver CLAUDE.md). El worker
-// corre vía pg_cron → POST /api/cron/publish-listings. Se deja como handler
-// on-demand SIN `export const config.schedule` para evitar doble envío si
-// Netlify reviviera el cron.
-import { runPublishWorker } from '@/lib/portals/worker'
-
+// DESACTIVADO: el worker de portales corre SOLO vía pg_cron → POST
+// /api/cron/publish-listings, que exige el secreto del cron y decide el
+// alcance por el host (en una vista previa no toca avisos reales).
+//
+// Este handler on-demand corría el worker COMPLETO sin pedir ningún secreto,
+// y existe también en cada vista previa — que usa la base de producción. Se
+// deja respondiendo sin hacer nada (y sin `config.schedule`) para que nadie
+// pueda dispararlo desde afuera.
 export default async () => {
-  await runPublishWorker()
-  return new Response('ok', { status: 200 })
+  return new Response('Desactivado: el worker corre por /api/cron/publish-listings', { status: 410 })
 }
-// NOTA: sin `export const config = { schedule }` a propósito.

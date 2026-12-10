@@ -5,10 +5,10 @@ import { initPortals, getAdapter } from '@/lib/portals'
 import { writeAudit } from '@/lib/portals/audit'
 import type { PortalName } from '@/lib/portals/types'
 import { mensajeYDetalle } from '@/lib/portals/types'
-import { nextStateAfterError, stripFlag, swapFlag, metadataTrasExito, metadataFinalTrasEnvio } from '@/lib/portals/worker-logic'
+import { nextStateAfterError, stripFlag, swapFlag, metadataFinalTrasEnvio } from '@/lib/portals/worker-logic'
 import { ensurePublicSlug } from '@/lib/landing/assign-slug'
 import { mlFetch } from '@/lib/portals/mercadolibre/client'
-import { resolveCategory } from '@/lib/portals/mercadolibre/mapping'
+import { resolveCategory, buildTitle } from '@/lib/portals/mercadolibre/mapping'
 import { fetchCategoryAttributes, getRawAttributes } from '@/lib/portals/mercadolibre/category-attributes'
 import type { Property } from '@/lib/portals/types'
 import { leerCambiosFicha, cambiosMlDesdeFicha, cambiosApDesdeFicha } from '@/lib/portals/cambios-ficha'
@@ -17,6 +17,18 @@ import { armarAvisoActualizado } from '@/lib/portals/argenprop/edicion'
 import { MercadoLibreAdapter } from '@/lib/portals/mercadolibre/adapter'
 import { ArgenpropAdapter } from '@/lib/portals/argenprop/adapter'
 import { getApSchema } from '@/lib/portals/argenprop/field-schema'
+import { fusionarMetadata } from '@/lib/portals/sincronizar-portal'
+import { conReservaListing } from '@/lib/portals/reserva-listing'
+import { decidirAccionEstado, type AccionEstado } from '@/lib/portals/estado-portal'
+import { isCommercialStatus } from '@/lib/properties/commercial-status'
+import {
+  cambioPorAccion, metadataTrasEstado, type ResultadoEstado,
+  leerIntento, intentoReciente, marcaAlta, decidirAdopcion, type Alcance,
+} from '@/lib/portals/worker-decisiones'
+import { bloqueoPorEstado, metadataTrasPublicar } from '@/lib/portals/tras-publicar'
+import { fichaConBorrador, parcheFichaAlPublicar } from '@/lib/portals/borrador-texto'
+import { syncPortalPropertyMap } from '@/lib/portals/mapa-avisos'
+import type { PublishResult } from '@/lib/portals/types'
 
 type SB = ReturnType<typeof createClient<Database>>
 
@@ -26,9 +38,19 @@ type SB = ReturnType<typeof createClient<Database>>
  * que el worker (retries) publique con la configuración del wizard, no con los
  * defaults. Para otros portales devuelve {} (sus adapters ignoran opts).
  */
-async function buildPublishOpts(portal: PortalName, property: Property, metadata: unknown): Promise<unknown> {
-  if (portal !== 'mercadolibre') return {}
+async function buildPublishOpts(
+  portal: PortalName, property: Property, metadata: unknown, sellerCustomField?: string,
+): Promise<unknown> {
   const meta = (metadata ?? {}) as Record<string, unknown>
+  if (portal === 'argenprop') {
+    // El Codigo ya registrado manda (puede ser un alternativo …r2): sin esto el
+    // adaptador lo recalcula y la republicación saldría con otro código.
+    return {
+      attributeOverrides: (meta.ap_attributes ?? {}) as Record<string, { value_name?: string; value_id?: string }>,
+      ...(typeof meta.codigo === 'string' && meta.codigo ? { codigo: meta.codigo } : {}),
+    }
+  }
+  if (portal !== 'mercadolibre') return {}
   let allowedAttributeIds: Set<string> | undefined
   try {
     const cat = resolveCategory(property)
@@ -45,32 +67,206 @@ async function buildPublishOpts(portal: PortalName, property: Property, metadata
     mediaChoice: (meta.media_choice as 'video' | 'tour' | 'none') ?? 'none',
     listingType: (meta.listing_type as string) ?? 'free',
     allowedAttributeIds,
+    ...(sellerCustomField ? { sellerCustomField } : {}),
   }
 }
 
 /**
- * Worker de publicación de portales. Procesa, en orden:
- *   1. Listings con metadata.needs_unpublish = true → adapter.unpublish
- *   2. Listings con metadata.needs_update = true → adapter.update
- *   3. Listings con metadata.needs_pause_after_active = true → pausa cuando ML los activa
- *   4. Listings status='pending' cuyo next_attempt_at <= NOW → adapter.publish
+ * Techo de tiempo de UN tick. Netlify corta la función bastante antes de los
+ * 60 s (`maxDuration` no aplica ahí, ver CLAUDE.md). Valor provisorio hasta
+ * medirlo en la vista previa (tarea 0.4): ningún paso arranca si lo que queda
+ * no alcanza para su peor caso, y lo que no entra lo toma el tick siguiente
+ * (pg_cron corre cada minuto).
+ */
+export const TECHO_TICK_MS = 20_000
+/** Peor caso medido a ojo por tipo de paso (lecturas + escrituras + portal). */
+const PEOR_CASO_MS = { estado: 6_000, update: 8_000, publicar: 15_000, otro: 4_000 } as const
+const LOTE = 5
+
+interface Tick {
+  supabase: SB
+  /** null = todas las propiedades. */
+  solo: string[] | null
+  inicio: number
+  salteadosPorTiempo: number
+}
+
+const alcanza = (t: Tick, ms: number) => Date.now() - t.inicio + ms <= TECHO_TICK_MS
+
+export interface ResumenTick {
+  alcance: Alcance['modo']
+  estados: number
+  actualizaciones: number
+  publicaciones: number
+  salteadosPorTiempo: number
+  duracionMs: number
+}
+
+/**
+ * Worker de publicación de portales. Orden del tick (design §3):
+ *   1. estados    → el estado comercial llega a los portales (pausar, cerrar, reactivar…)
+ *   2. updates    → cambios de la ficha a los avisos publicados o pausados
+ *   3. publicaciones pendientes (republicar, reintentos)
+ *   4. lo demás: bajas heredadas, pausas/cierres tras activarse, control de fotos
  *
  * Corre vía pg_cron → POST /api/cron/publish-listings (el scheduler de Netlify no
- * dispara en este sitio — ver CLAUDE.md). Pura lógica de orquestación, sin schedule.
+ * dispara en este sitio — ver CLAUDE.md). El alcance lo decide la ruta por el
+ * host: fuera de producción solo procesa las propiedades de `solo=`.
  */
-export async function runPublishWorker(): Promise<{ ok: true }> {
+export async function runPublishWorker(alcance: Alcance): Promise<ResumenTick> {
+  const inicio = Date.now()
+  const vacio = { estados: 0, actualizaciones: 0, publicaciones: 0, salteadosPorTiempo: 0 }
+  if (alcance.modo === 'nada') return { alcance: 'nada', ...vacio, duracionMs: 0 }
   await initPortals()
-  const supabase = createClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  )
-  await processUnpublishes(supabase)
-  await processUpdates(supabase)
-  await processPausesAfterActive(supabase)
-  await processClosesAfterActive(supabase)
-  await processPictureChecks(supabase)
-  await processPublishes(supabase)
-  return { ok: true }
+  const t: Tick = {
+    supabase: createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!),
+    solo: alcance.modo === 'solo' ? alcance.propiedades : null,
+    inicio,
+    salteadosPorTiempo: 0,
+  }
+  const estados = await processEstados(t)
+  const actualizaciones = await processUpdates(t)
+  const publicaciones = await processPublishes(t)
+  if (alcanza(t, PEOR_CASO_MS.otro)) await processUnpublishes(t)
+  if (alcanza(t, PEOR_CASO_MS.otro)) await processPausesAfterActive(t)
+  if (alcanza(t, PEOR_CASO_MS.otro)) await processClosesAfterActive(t)
+  if (alcanza(t, PEOR_CASO_MS.otro)) await processPictureChecks(t)
+  const resumen: ResumenTick = {
+    alcance: alcance.modo, estados, actualizaciones, publicaciones,
+    salteadosPorTiempo: t.salteadosPorTiempo, duracionMs: Date.now() - inicio,
+  }
+  console.log('[publish-worker] tick', JSON.stringify(resumen))
+  return resumen
+}
+
+/**
+ * Reserva con vencimiento del listing (la misma que usan las rutas de la
+ * ficha): dos procesos nunca trabajan el mismo aviso a la vez, y un corte de
+ * Netlify no lo traba para siempre (vence a los 3 min).
+ */
+async function conReserva(t: Tick, listingId: string, trabajo: () => Promise<void>): Promise<boolean> {
+  try {
+    const r = await conReservaListing(t.supabase, listingId, trabajo)
+    return !r.ocupado
+  } catch (err) {
+    console.error('[publish-worker] reserva', mensajeYDetalle(err).paraElLog)
+    return false
+  }
+}
+
+/** Relee la metadata (para fusionar sobre lo último, nunca sobre una foto vieja). */
+async function metadataFresca(t: Tick, listingId: string): Promise<Record<string, unknown>> {
+  const { data } = await t.supabase.from('property_listings').select('metadata').eq('id', listingId).maybeSingle()
+  const m = data?.metadata
+  return m && typeof m === 'object' && !Array.isArray(m) ? (m as Record<string, unknown>) : {}
+}
+
+const comoMeta = (m: unknown): Record<string, unknown> =>
+  m && typeof m === 'object' && !Array.isArray(m) ? (m as Record<string, unknown>) : {}
+
+const PORTALES_SINCRONIZABLES = ['mercadolibre', 'argenprop'] as const
+type PortalSinc = typeof PORTALES_SINCRONIZABLES[number]
+const CON_AVISO = new Set(['published', 'paused', 'closed'])
+
+// ─── 1. Estados ───────────────────────────────────────────────────────────
+
+/** Estado vivo del aviso en el portal (ver EntradaEstado.vivo). */
+async function leerEstadoVivo(portal: PortalSinc, externalId: string): Promise<string | null> {
+  if (portal === 'mercadolibre') {
+    const item = await mlFetch<{ status: string }>(`/items/${encodeURIComponent(externalId)}?attributes=status`)
+    return item.status ?? null
+  }
+  const ap = getAdapter('argenprop')
+  if (!(ap instanceof ArgenpropAdapter)) throw new Error('Argenprop no está conectado')
+  const aviso = await ap.leerAviso(externalId)
+  return aviso.Publicacion?.EstadoPublicacion ?? null
+}
+
+async function ejecutarAccionEstado(portal: PortalSinc, externalId: string, accion: AccionEstado): Promise<void> {
+  const adapter = getAdapter(portal)
+  if (portal === 'mercadolibre') {
+    if (!(adapter instanceof MercadoLibreAdapter)) throw new Error('MercadoLibre no está conectado')
+    if (accion.tipo === 'pausar') return adapter.pause(externalId)
+    if (accion.tipo === 'cerrar') return adapter.unpublish(externalId)
+    if (accion.tipo === 'reactivar' && accion.llamar) return adapter.reactivar(externalId)
+    return
+  }
+  if (!(adapter instanceof ArgenpropAdapter)) throw new Error('Argenprop no está conectado')
+  if (accion.tipo === 'ap_estado') return adapter.setEstado(externalId, accion.estado)
+  if (accion.tipo === 'reactivar' && accion.llamar) return adapter.reactivar(externalId)
+}
+
+/**
+ * Aplica `metadata.estado_objetivo` (lo anota el trigger de la ficha cuando
+ * cambia el estado comercial) en cada aviso. Decide `decidirAccionEstado`;
+ * acá solo se lee el vivo, se ejecuta y se escribe.
+ */
+async function processEstados(t: Tick): Promise<number> {
+  let q = t.supabase.from('property_listings').select('*')
+    .in('portal', [...PORTALES_SINCRONIZABLES])
+    .not('metadata->estado_objetivo', 'is', null)
+  if (t.solo) q = q.in('property_id', t.solo)
+  const { data: listings, error } = await q.limit(LOTE)
+  if (error) { console.error('[estados] consulta', error.message); return 0 }
+
+  let hechos = 0
+  for (const l of listings ?? []) {
+    if (!alcanza(t, PEOR_CASO_MS.estado)) { t.salteadosPorTiempo++; continue }
+    const portal = l.portal as PortalSinc
+    if (!getAdapter(portal)?.enabled) continue
+    await conReserva(t, l.id, async () => {
+      const { data: fila } = await t.supabase.from('property_listings').select('*').eq('id', l.id).maybeSingle()
+      if (!fila) return
+      const meta = comoMeta(fila.metadata)
+      const objetivo = meta.estado_objetivo
+      if (!isCommercialStatus(objetivo)) {
+        // Valor que no entendemos: se descarta para que no trabe la cola.
+        await t.supabase.from('property_listings')
+          .update({ metadata: fusionarMetadata(await metadataFresca(t, l.id), { quitar: ['estado_objetivo'] }) as never })
+          .eq('id', l.id)
+        return
+      }
+      const { data: prop } = await t.supabase.from('properties').select('operation_type').eq('id', fila.property_id).maybeSingle()
+
+      let accion: AccionEstado = { tipo: 'nada' }
+      let resultado: ResultadoEstado
+      try {
+        const vivo = fila.external_id && CON_AVISO.has(fila.status) ? await leerEstadoVivo(portal, fila.external_id) : null
+        accion = decidirAccionEstado({
+          portal, objetivo, operacion: prop?.operation_type ?? null, listingStatus: fila.status,
+          marcas: { pausado_por_estado: meta.pausado_por_estado === true, cerrado_por_estado: meta.cerrado_por_estado === true },
+          vivo,
+        })
+        // ML todavía revisa el aviso: no deja cambiarle el estado. Próximo tick.
+        if (accion.tipo === 'esperar') return
+        if (fila.external_id) await ejecutarAccionEstado(portal, fila.external_id, accion)
+        resultado = { ok: true, cambio: cambioPorAccion(accion, portal, objetivo) }
+      } catch (err) {
+        resultado = { ok: false, motivo: mensajeYDetalle(err).paraElLog }
+      }
+
+      const ahora = new Date().toISOString()
+      const metadata = metadataTrasEstado(await metadataFresca(t, l.id), objetivo, resultado, ahora)
+      const cambio = resultado.ok ? resultado.cambio : null
+      await t.supabase.from('property_listings').update({
+        metadata: metadata as never,
+        ...(cambio?.status ? { status: cambio.status } : {}),
+        // Republicar: vuelve a la cola de alta, como un aviso nuevo.
+        ...(cambio?.aLaCola ? { next_attempt_at: ahora, attempts: 0, last_error: null } : {}),
+      }).eq('id', l.id)
+
+      if (accion.tipo !== 'nada' || !resultado.ok) {
+        hechos++
+        await writeAudit(t.supabase, {
+          listingId: l.id, propertyId: fila.property_id, portal,
+          eventType: !resultado.ok ? 'failed' : accion.tipo === 'cerrar' || accion.tipo === 'pausar' ? 'unpublished' : 'updated',
+          payload: { origen: 'estado', objetivo, accion },
+          ...(!resultado.ok ? { errorMessage: resultado.motivo } : {}),
+        })
+      }
+    })
+  }
+  return hechos
 }
 
 /**
@@ -80,13 +276,15 @@ export async function runPublishWorker(): Promise<{ ok: true }> {
  * una vez que el item pasa a active, lee pictures[] y si alguna quedó en placeholder
  * (falló la descarga) o faltan respecto a las enviadas, marca metadata.picture_issues.
  */
-async function processPictureChecks(supabase: SB) {
-  const { data: listings } = await supabase
+async function processPictureChecks(t: Tick) {
+  const supabase = t.supabase
+  let q = t.supabase
     .from('property_listings')
     .select('*')
     .eq('portal', 'mercadolibre')
     .contains('metadata', { needs_picture_check: true })
-    .limit(10)
+  if (t.solo) q = q.in('property_id', t.solo)
+  const { data: listings } = await q.limit(LOTE)
 
   if (!listings || listings.length === 0) return
 
@@ -137,13 +335,15 @@ async function processPictureChecks(supabase: SB) {
  * item está en `not_yet_active` (ML solo permite cerrar desde `active`). Este
  * tick chequea si ya pasó a `active` y lo cierra. Solo MercadoLibre.
  */
-async function processClosesAfterActive(supabase: SB) {
-  const { data: listings } = await supabase
+async function processClosesAfterActive(t: Tick) {
+  const supabase = t.supabase
+  let q = t.supabase
     .from('property_listings')
     .select('*')
     .eq('portal', 'mercadolibre')
     .contains('metadata', { needs_close_after_active: true })
-    .limit(10)
+  if (t.solo) q = q.in('property_id', t.solo)
+  const { data: listings } = await q.limit(LOTE)
 
   if (!listings || listings.length === 0) return
 
@@ -192,13 +392,15 @@ async function processClosesAfterActive(supabase: SB) {
   }
 }
 
-async function processPausesAfterActive(supabase: SB) {
-  const { data: listings } = await supabase
+async function processPausesAfterActive(t: Tick) {
+  const supabase = t.supabase
+  let q = t.supabase
     .from('property_listings')
     .select('*')
     .eq('portal', 'mercadolibre')
     .contains('metadata', { needs_pause_after_active: true })
-    .limit(10)
+  if (t.solo) q = q.in('property_id', t.solo)
+  const { data: listings } = await q.limit(LOTE)
 
   if (!listings || listings.length === 0) return
 
@@ -248,13 +450,15 @@ async function processPausesAfterActive(supabase: SB) {
   }
 }
 
-async function processUnpublishes(supabase: SB) {
-  const { data: listings } = await supabase
+async function processUnpublishes(t: Tick) {
+  const supabase = t.supabase
+  let q = t.supabase
     .from('property_listings')
     .select('*')
     .eq('status', 'published')
     .contains('metadata', { needs_unpublish: true })
-    .limit(10)
+  if (t.solo) q = q.in('property_id', t.solo)
+  const { data: listings } = await q.limit(LOTE)
 
   for (const listing of listings ?? []) {
     const adapter = getAdapter(listing.portal as PortalName)
@@ -292,208 +496,262 @@ async function processUnpublishes(supabase: SB) {
   }
 }
 
-async function processUpdates(supabase: SB) {
-  const { data: listings } = await supabase
-    .from('property_listings')
-    .select('*')
-    .eq('status', 'published')
+/** Para comparar el texto vivo de ML con el de la ficha sin reenviarlo por un espacio de más. */
+const mismoTexto = (a: string, b: string) =>
+  a.normalize('NFC').replace(/\r\n/g, '\n').trim() === b.normalize('NFC').replace(/\r\n/g, '\n').trim()
+
+// ─── 2. Cambios de la ficha ───────────────────────────────────────────────
+
+/**
+ * Manda a cada aviso (publicado O pausado: así queda listo cuando vuelva) solo
+ * los campos de la ficha que cambiaron (`cambios_ficha`), sobre el aviso VIVO.
+ * En Argenprop el PUT no cambia el estado del aviso (sonda 0.1), así que no se
+ * excluye ninguno y no hay que reaplicar `ap_estado`.
+ */
+async function processUpdates(t: Tick): Promise<number> {
+  let q = t.supabase.from('property_listings').select('*')
+    .in('portal', [...PORTALES_SINCRONIZABLES])
+    .in('status', ['published', 'paused'])
     .contains('metadata', { needs_update: true })
-    .limit(10)
+  if (t.solo) q = q.in('property_id', t.solo)
+  const { data: listings, error } = await q.limit(LOTE)
+  if (error) { console.error('[updates] consulta', error.message); return 0 }
 
-  for (const listing of listings ?? []) {
-    // Solo ML y Argenprop tienen flujo de edición (leerAviso/armarActualizacion*).
-    // Explícito acá, y no solo vía adapter.enabled, para que un Zonaprop que
-    // algún día se habilite no le pise marcas needs_update a nadie sin querer.
-    if (listing.portal !== 'mercadolibre' && listing.portal !== 'argenprop') continue
-    const adapter = getAdapter(listing.portal as PortalName)
-    if (!adapter || !adapter.enabled || !listing.external_id) continue
+  let hechos = 0
+  for (const l of listings ?? []) {
+    if (!alcanza(t, PEOR_CASO_MS.update)) { t.salteadosPorTiempo++; continue }
+    const portal = l.portal as PortalSinc
+    const adapter = getAdapter(portal)
+    if (!adapter?.enabled || !l.external_id) continue
 
-    const metaWithProgress = swapFlag(listing.metadata, 'needs_update', 'update_in_progress')
-    const { data: locked } = await supabase
-      .from('property_listings')
-      .update({ metadata: metaWithProgress as never })
-      .eq('id', listing.id)
-      .contains('metadata', { needs_update: true })
-      .select()
-      .maybeSingle()
-    if (!locked) continue
+    await conReserva(t, l.id, async () => {
+      const { data: fila } = await t.supabase.from('property_listings').select('*').eq('id', l.id).maybeSingle()
+      if (!fila?.external_id || !['published', 'paused'].includes(fila.status)) return
+      const meta = comoMeta(fila.metadata)
+      if (meta.needs_update !== true) return
+      // La versión que se toma: si la ficha cambia durante el envío, el trigger la sube
+      // y el cambio nuevo queda para el próximo tick (metadataFinalTrasEnvio).
+      const versionTomada = typeof meta.ficha_version === 'number' ? meta.ficha_version : null
+      const campos = leerCambiosFicha(meta)
 
-    const { data: property } = await supabase
-      .from('properties')
-      .select('*')
-      .eq('id', listing.property_id)
-      .single()
-    if (!property) {
-      const meta = stripFlag(locked.metadata, 'update_in_progress')
-      await supabase.from('property_listings').update({ metadata: meta as never }).eq('id', listing.id)
-      continue
-    }
+      const { data: property } = await t.supabase.from('properties').select('*').eq('id', fila.property_id).maybeSingle()
+      if (!property) return
 
-    const campos = leerCambiosFicha(locked.metadata)
-    if (campos.length === 0) {
-      // Marca vieja (trigger anterior) o sin campos relevantes: no sabemos qué
-      // cambió, y reenviar la ficha entera es justo lo que pisaba lo corregido
-      // a mano en el portal. Se limpia sin enviar.
-      await supabase.from('property_listings').update({ metadata: metadataTrasExito(locked.metadata) as never }).eq('id', listing.id)
-      continue
-    }
-    try {
-      let cambiados: string[] = []
-      if (listing.portal === 'mercadolibre' && adapter instanceof MercadoLibreAdapter) {
-        const { item } = await adapter.leerAviso(listing.external_id)
-        const raw = await getRawAttributes(item.category_id)
-        const r = armarActualizacionMl(item, cambiosMlDesdeFicha(campos, property), raw)
-        cambiados = r.cambiados
-        if (cambiados.length > 0) await adapter.enviarEdicion(listing.external_id, r.body)
-      } else if (listing.portal === 'argenprop' && adapter instanceof ArgenpropAdapter) {
-        const aviso = await adapter.leerAviso(listing.external_id)
-        const s = getApSchema(property)
-        const r = armarAvisoActualizado(aviso, cambiosApDesdeFicha(campos, property), [...s.required, ...s.recommended], adapter.idAnunciante())
-        cambiados = r.cambiados
-        if (cambiados.length > 0) await adapter.enviarAviso(r.dto)
+      const guardar = async (resultado: { ok: true } | { ok: false; motivo: string }) => {
+        const metadata = metadataFinalTrasEnvio(await metadataFresca(t, l.id), resultado, versionTomada)
+        await t.supabase.from('property_listings')
+          .update({ metadata: metadata as never, ...(resultado.ok ? { last_error: null } : { last_error: resultado.motivo }) })
+          .eq('id', l.id)
       }
-      // Metadata FRESCA, no `locked`: el trigger de la ficha pudo haber
-      // mergeado un needs_update nuevo mientras el adapter estaba en el aire
-      // (ver comentario de metadataFinalTrasEnvio) — escribir sobre `locked`
-      // lo perdería.
-      const { data: fresca } = await supabase.from('property_listings').select('metadata').eq('id', listing.id).maybeSingle()
-      await supabase.from('property_listings')
-        .update({ metadata: metadataFinalTrasEnvio(fresca?.metadata ?? locked.metadata, { ok: true }) as never, last_error: null })
-        .eq('id', listing.id)
-      if (cambiados.length > 0) {
-        await writeAudit(supabase, {
-          listingId: listing.id,
-          propertyId: listing.property_id,
-          portal: listing.portal as PortalName,
-          eventType: 'updated',
-          payload: { origen: 'ficha', cambiados },
+
+      if (campos.length === 0) {
+        // Marca sin campos (trigger viejo): no sabemos qué cambió, y reenviar la
+        // ficha entera pisaría lo corregido a mano en el portal. Se limpia sin enviar.
+        await guardar({ ok: true })
+        return
+      }
+      try {
+        let cambiados: string[] = []
+        if (portal === 'mercadolibre' && adapter instanceof MercadoLibreAdapter) {
+          const { item, descripcion } = await adapter.leerAviso(fila.external_id)
+          const floorsVivo = item.attributes.find(a => a.id === 'FLOORS')?.value_name ?? null
+          const cambios = cambiosMlDesdeFicha(campos, property, {
+            mediaChoice: typeof meta.media_choice === 'string' ? meta.media_choice : undefined,
+            floorsVivo,
+          })
+          const raw = await getRawAttributes(item.category_id)
+          const r = armarActualizacionMl(item, cambios, raw)
+          const descripcionNueva = cambios.descripcion !== undefined && !mismoTexto(cambios.descripcion, descripcion)
+            ? cambios.descripcion : undefined
+          if (r.cambiados.length > 0 || descripcionNueva !== undefined) {
+            await adapter.enviarEdicion(fila.external_id, r.cambiados.length > 0 ? r.body : {}, descripcionNueva)
+          }
+          cambiados = [...r.cambiados, ...(descripcionNueva !== undefined ? ['descripcion'] : [])]
+        } else if (portal === 'argenprop' && adapter instanceof ArgenpropAdapter) {
+          const aviso = await adapter.leerAviso(fila.external_id)
+          const sch = getApSchema(property)
+          const r = armarAvisoActualizado(aviso, cambiosApDesdeFicha(campos, property), [...sch.required, ...sch.recommended], adapter.idAnunciante())
+          cambiados = r.cambiados
+          if (cambiados.length > 0) await adapter.enviarAviso(r.dto)
+        }
+        await guardar({ ok: true })
+        hechos++
+        if (cambiados.length > 0) {
+          await writeAudit(t.supabase, {
+            listingId: l.id, propertyId: fila.property_id, portal,
+            eventType: 'updated', payload: { origen: 'ficha', cambiados },
+          })
+        }
+      } catch (err) {
+        const { paraElLog } = mensajeYDetalle(err)
+        await guardar({ ok: false, motivo: paraElLog })
+        hechos++
+        await writeAudit(t.supabase, {
+          listingId: l.id, propertyId: fila.property_id, portal,
+          eventType: 'failed', errorMessage: paraElLog, payload: { origen: 'ficha', campos },
         })
+        console.error(`[update-listing] ${portal} ${l.id}`, paraElLog)
       }
-    } catch (err) {
-      const { paraElLog } = mensajeYDetalle(err)
-      const { data: fresca } = await supabase.from('property_listings').select('metadata').eq('id', listing.id).maybeSingle()
-      await supabase.from('property_listings')
-        .update({ metadata: metadataFinalTrasEnvio(fresca?.metadata ?? locked.metadata, { ok: false, motivo: paraElLog }) as never, last_error: paraElLog })
-        .eq('id', listing.id)
-      await writeAudit(supabase, {
-        listingId: listing.id,
-        propertyId: listing.property_id,
-        portal: listing.portal as PortalName,
-        eventType: 'failed',
-        errorMessage: paraElLog,
-        payload: { origen: 'ficha', campos },
-      })
-      console.error(`[update-listing] ${listing.portal} ${listing.id}`, paraElLog)
-    }
+    })
   }
+  return hechos
 }
 
-async function processPublishes(supabase: SB) {
-  const { data: listings, error } = await supabase
-    .from('property_listings')
-    .select('*')
-    .eq('status', 'pending')
-    .lte('next_attempt_at', new Date().toISOString())
-    .order('next_attempt_at', { ascending: true })
-    .limit(10)
+// ─── 3. Altas pendientes (republicar, reintentos) ─────────────────────────
 
-  if (error) {
-    console.error('[publish-listings] fetch error', error)
-    return
-  }
-  if (!listings || listings.length === 0) return
+/**
+ * Publica los listings en `pending` sin duplicar avisos:
+ *  - toma la reserva con vencimiento (no `status='publishing'`, que quedaba
+ *    trabado si Netlify cortaba la función);
+ *  - anota `metadata.publicacion = {token, desde, titulo}` ANTES de llamar al
+ *    portal, y en ML el aviso lleva `seller_custom_field = pub:<listing>:<token>`;
+ *  - si un intento anterior quedó a medias, espera 5 min y busca el aviso por
+ *    título + marca: si lo encuentra, lo adopta en vez de crear otro. En AP el
+ *    alta con el mismo Codigo ya actualiza el aviso vivo (publicarConCodigoLibre);
+ *  - relee el estado comercial justo antes: si la propiedad ya no está
+ *    disponible, no publica y deja `closed` + `cerrado_por_estado` (vuelve sola
+ *    cuando esté disponible).
+ * En modo `solo` (vista previa) toma también los que tienen `next_attempt_at`
+ * en el futuro: así la QA no compite con el worker de producción.
+ */
+async function processPublishes(t: Tick): Promise<number> {
+  let q = t.supabase.from('property_listings').select('*').eq('status', 'pending')
+    .in('portal', [...PORTALES_SINCRONIZABLES])
+  q = t.solo ? q.in('property_id', t.solo) : q.lte('next_attempt_at', new Date().toISOString())
+  const { data: listings, error } = await q.order('next_attempt_at', { ascending: true }).limit(LOTE)
+  if (error) { console.error('[publish-listings] consulta', error.message); return 0 }
 
-  for (const listing of listings) {
-    const adapter = getAdapter(listing.portal as PortalName)
-    if (!adapter) {
-      console.warn(`[publish-listings] no adapter for ${listing.portal}`)
-      continue
-    }
+  let hechos = 0
+  for (const l of listings ?? []) {
+    if (!alcanza(t, PEOR_CASO_MS.publicar)) { t.salteadosPorTiempo++; continue }
+    const portal = l.portal as PortalSinc
+    const adapter = getAdapter(portal)
+    if (!adapter) { console.warn(`[publish-listings] no adapter for ${portal}`); continue }
     if (!adapter.enabled) {
-      await writeAudit(supabase, {
-        listingId: listing.id,
-        propertyId: listing.property_id,
-        portal: listing.portal as PortalName,
-        eventType: 'skipped_disabled',
-      })
+      await writeAudit(t.supabase, { listingId: l.id, propertyId: l.property_id, portal, eventType: 'skipped_disabled' })
       continue
     }
 
-    const { data: locked } = await supabase
-      .from('property_listings')
-      .update({ status: 'publishing' })
-      .eq('id', listing.id)
-      .eq('status', 'pending')
-      .select()
-      .maybeSingle()
-    if (!locked) continue
+    await conReserva(t, l.id, async () => {
+      const { data: fila } = await t.supabase.from('property_listings').select('*').eq('id', l.id).maybeSingle()
+      if (!fila || fila.status !== 'pending') return
+      const meta = comoMeta(fila.metadata)
+      const intento = leerIntento(meta)
+      // Un intento reciente pudo haber creado el aviso y ML todavía no lo muestra en la búsqueda.
+      if (intentoReciente(intento, new Date())) return
 
-    const { data: property } = await supabase
-      .from('properties')
-      .select('*')
-      .eq('id', listing.property_id)
-      .single()
-
-    if (!property) {
-      await supabase.from('property_listings').update({
-        status: 'failed',
-        last_error: 'Property not found',
-      }).eq('id', listing.id)
-      continue
-    }
-
-    try {
-      // Para MercadoLibre, publicar con el draft que persistió el wizard
-      // (atributos/medios/listing_type) + filtro de atributos por categoría.
-      // Sin esto el worker republicaría ignorando toda la configuración.
-      const publishOpts = await buildPublishOpts(listing.portal as PortalName, property, listing.metadata)
-      const result = await adapter.publish(property, publishOpts)
-      const usedTier = (result.metadata?.listingTypeUsed as string | undefined)
-      // Argenprop: el Codigo final puede ser un alternativo (…r2) → metadata.codigo
-      // tiene que seguir a external_id, como en ap-publish.
-      const apMeta = listing.portal === 'argenprop' && result.metadata?.codigo
-        ? { codigo: result.metadata.codigo, aviso_id: result.metadata.avisoId ?? null }
-        : {}
-      const mergedMeta = { ...((listing.metadata as Record<string, unknown>) ?? {}), ...apMeta, ...(usedTier ? { listing_type: usedTier } : {}) }
-      await supabase.from('property_listings').update({
-        status: 'published',
-        external_id: result.externalId,
-        external_url: result.externalUrl,
-        last_published_at: new Date().toISOString(),
-        last_error: null,
-        attempts: (listing.attempts ?? 0) + 1,
-        metadata: mergedMeta as never,
-      }).eq('id', listing.id)
-      await writeAudit(supabase, {
-        listingId: listing.id,
-        propertyId: listing.property_id,
-        portal: listing.portal as PortalName,
-        eventType: 'published',
-        payload: { externalId: result.externalId, externalUrl: result.externalUrl },
-      })
-      try {
-        await ensurePublicSlug(supabase, listing.property_id)
-      } catch (slugErr) {
-        console.warn('[publish-listings] ensurePublicSlug failed', slugErr)
+      const { data: property } = await t.supabase.from('properties').select('*').eq('id', fila.property_id).maybeSingle()
+      if (!property) {
+        await t.supabase.from('property_listings').update({ status: 'failed', last_error: 'Property not found' }).eq('id', l.id)
+        return
       }
-    } catch (err) {
-      const state = nextStateAfterError(listing.attempts ?? 0, err)
-      await supabase.from('property_listings').update({
-        status: state.status,
-        attempts: state.attempts,
-        next_attempt_at: state.next_attempt_at,
-        last_error: state.last_error,
-      }).eq('id', listing.id)
-      await writeAudit(supabase, {
-        listingId: listing.id,
-        propertyId: listing.property_id,
-        portal: listing.portal as PortalName,
-        eventType: state.status === 'pending' ? 'retried' : 'failed',
-        errorMessage: state.last_error,
-        payload: state.status === 'pending'
-          ? { attempts: state.attempts, next_attempt_at: state.next_attempt_at }
-          : undefined,
-      })
-    }
+
+      const bloqueo = bloqueoPorEstado(property)
+      if (bloqueo) {
+        await t.supabase.from('property_listings').update({
+          status: 'closed',
+          metadata: fusionarMetadata(await metadataFresca(t, l.id), { quitar: ['publicacion'], poner: { cerrado_por_estado: true } }) as never,
+        }).eq('id', l.id)
+        await writeAudit(t.supabase, {
+          listingId: l.id, propertyId: fila.property_id, portal,
+          eventType: 'unpublished', payload: { origen: 'estado', motivo: bloqueo },
+        })
+        hechos++
+        return
+      }
+
+      const aPublicar = fichaConBorrador(property, meta)
+      try {
+        let result: PublishResult | null = null
+        if (portal === 'mercadolibre' && adapter instanceof MercadoLibreAdapter && intento?.titulo) {
+          const decision = decidirAdopcion(await adapter.buscarCandidatos(intento.titulo), marcaAlta(fila.id, intento.token))
+          if (decision.tipo === 'ambiguo') {
+            const motivo = `Hay más de un aviso en MercadoLibre creado por el mismo intento (${decision.ids.join(', ')}). Revisalos a mano antes de reintentar.`
+            await t.supabase.from('property_listings').update({ status: 'failed', last_error: motivo }).eq('id', l.id)
+            await writeAudit(t.supabase, { listingId: l.id, propertyId: fila.property_id, portal, eventType: 'failed', errorMessage: motivo })
+            hechos++
+            return
+          }
+          if (decision.tipo === 'adoptar') {
+            result = { externalId: decision.id, externalUrl: decision.permalink ?? '', metadata: { adoptado: true } }
+          }
+        }
+
+        if (!result) {
+          const token = crypto.randomUUID()
+          const titulo = portal === 'mercadolibre' ? buildTitle(aPublicar) : undefined
+          await t.supabase.from('property_listings').update({
+            metadata: fusionarMetadata(await metadataFresca(t, l.id), {
+              poner: { publicacion: { token, desde: new Date().toISOString(), ...(titulo ? { titulo } : {}) } },
+            }) as never,
+          }).eq('id', l.id)
+          const opts = await buildPublishOpts(portal, aPublicar, meta, portal === 'mercadolibre' ? marcaAlta(fila.id, token) : undefined)
+          result = await adapter.publish(aPublicar, opts)
+        }
+
+        // El título y el texto del asistente pasan a la ficha recién al publicar.
+        const parcheFicha = parcheFichaAlPublicar(property, meta)
+        if (Object.keys(parcheFicha).length > 0) {
+          const { error: errFicha } = await t.supabase.from('properties').update(parcheFicha).eq('id', fila.property_id)
+          if (errFicha) console.warn('[publish-listings] no se pudo pasar el título/texto a la ficha', errFicha.message)
+        }
+
+        const avisoId = (result.metadata?.avisoId as number | undefined) ?? null
+        const metadata = metadataTrasPublicar(await metadataFresca(t, l.id), {
+          portal,
+          externalIdAnterior: fila.external_id,
+          externalIdNuevo: result.externalId,
+          listingTypeUsado: result.metadata?.listingTypeUsed as string | undefined,
+          codigo: result.metadata?.codigo as string | undefined,
+          avisoId,
+        })
+        await t.supabase.from('property_listings').update({
+          status: 'published',
+          external_id: result.externalId,
+          external_url: result.externalUrl,
+          last_published_at: new Date().toISOString(),
+          last_error: null,
+          attempts: (fila.attempts ?? 0) + 1,
+          metadata: metadata as never,
+        }).eq('id', l.id)
+        hechos++
+        await writeAudit(t.supabase, {
+          listingId: l.id, propertyId: fila.property_id, portal, eventType: 'published',
+          payload: { externalId: result.externalId, externalUrl: result.externalUrl, ...(result.metadata?.adoptado ? { adoptado: true } : {}) },
+        })
+        // Mapa de consultas en modo agregar: el aviso viejo sigue atribuido y el
+        // nuevo hereda quién MUESTRA la propiedad.
+        try {
+          const codigoMapa = portal === 'argenprop' ? String(avisoId ?? result.externalId) : result.externalId
+          const idAnterior = portal === 'argenprop'
+            ? (meta.aviso_id != null ? String(meta.aviso_id) : null)
+            : fila.external_id
+          await syncPortalPropertyMap(t.supabase, portal, aPublicar, codigoMapa, result.externalUrl, { idAnterior })
+        } catch (mapErr) {
+          console.warn('[publish-listings] mapa de consultas', mapErr)
+        }
+        try {
+          await ensurePublicSlug(t.supabase, fila.property_id)
+        } catch (slugErr) {
+          console.warn('[publish-listings] ensurePublicSlug failed', slugErr)
+        }
+      } catch (err) {
+        // `publicacion` queda anotada a propósito: si el portal creó el aviso y
+        // la respuesta se perdió, el próximo intento lo encuentra y lo adopta.
+        const state = nextStateAfterError(fila.attempts ?? 0, err)
+        await t.supabase.from('property_listings').update({
+          status: state.status, attempts: state.attempts,
+          next_attempt_at: state.next_attempt_at, last_error: state.last_error,
+        }).eq('id', l.id)
+        hechos++
+        await writeAudit(t.supabase, {
+          listingId: l.id, propertyId: fila.property_id, portal,
+          eventType: state.status === 'pending' ? 'retried' : 'failed',
+          errorMessage: state.last_error,
+          payload: state.status === 'pending' ? { attempts: state.attempts, next_attempt_at: state.next_attempt_at } : undefined,
+        })
+      }
+    })
   }
+  return hechos
 }

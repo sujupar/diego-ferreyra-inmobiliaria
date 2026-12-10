@@ -201,9 +201,10 @@ describe('sincronizarMl', () => {
     expect(deps.guardarListing).toHaveBeenCalledWith(expect.objectContaining({
       status: 'published', external_id: 'MLA2', external_url: 'https://ml/MLA2',
       last_published_at: '2026-11-11T12:00:00.000Z', last_error: null,
-      metadata: { poner: { reemplaza_a: 'MLA1', listing_type: 'silver', needs_picture_check: true }, quitar: ['reemplazo_pendiente'] },
+      metadata: { poner: { reemplaza_a: 'MLA1', ids_anteriores: ['MLA1'], listing_type: 'silver', needs_picture_check: true }, quitar: ['reemplazo_pendiente'] },
     }))
-    expect(deps.sincronizarMapa).toHaveBeenCalledWith('MLA2', 'https://ml/MLA2')
+    // La fila nueva del mapa hereda quién muestra la propiedad desde la del aviso viejo.
+    expect(deps.sincronizarMapa).toHaveBeenCalledWith('MLA2', 'https://ml/MLA2', 'MLA1')
   })
 
   it('plan B: si publicar falla, NUNCA cierra el viejo ni toca el listing', async () => {
@@ -266,7 +267,7 @@ function depsAp(over: Partial<DepsAp> = {}) {
     caracteristicasDeCategoria: vi.fn(async () => { llamadas.push('caracteristicas'); return new Set(['AMBIENTES']) }),
     republicar: vi.fn(async (codigo: string) => { llamadas.push('republicar'); return { avisoId: 99, codigo } }),
     enviarAviso: vi.fn(async () => { llamadas.push('enviarAviso') }),
-    suspender: vi.fn(async () => { llamadas.push('suspender') }),
+    ponerEstado: vi.fn(async () => { llamadas.push('ponerEstado') }),
     urlPublica: (avisoId: number) => `https://www.argenprop.com/casa-en-venta--${avisoId}`,
     ...c.deps,
     ...over,
@@ -280,10 +281,10 @@ describe('sincronizarAp con código alternativo', () => {
     const { deps } = depsAp({ republicar: vi.fn(async () => ({ avisoId: 99, codigo: '60U6_abcr2' })) })
     const r = await sincronizarAp(deps, { ficha: { ...fichaDepto, property_type: 'casa' }, listing: { ...listingAp, status: 'paused' } })
     expect(r.ok).toBe(true)
-    expect(deps.suspender).toHaveBeenCalledWith('60U6_abcr2')
+    expect(deps.ponerEstado).toHaveBeenCalledWith('60U6_abcr2', 'suspendido')
     expect(deps.guardarListing).toHaveBeenCalledWith(expect.objectContaining({
       external_id: '60U6_abcr2',
-      metadata: { poner: { aviso_id: 99, codigo: '60U6_abcr2' } },
+      metadata: { poner: { aviso_id: 99, codigo: '60U6_abcr2', ap_estado: 'suspendido', ids_anteriores: ['60U6_abc'] } },
     }))
   })
   it('mismo código → no reescribe external_id', async () => {
@@ -330,9 +331,9 @@ describe('sincronizarAp', () => {
     expect(dto.Multimedia).toEqual([{ Tipo: 'FOTO', Url: 'https://cdn/a.jpg' }, { Tipo: 'FOTO', Url: 'https://cdn/b.jpg' }])
     expect(deps.guardarListing).toHaveBeenCalledWith(expect.objectContaining({
       external_url: 'https://www.argenprop.com/casa-en-venta--99', last_error: null,
-      metadata: { poner: { aviso_id: 99, codigo: '60U6_abc' } },
+      metadata: { poner: { aviso_id: 99, codigo: '60U6_abc', ap_estado: 'publicado', ids_anteriores: [] } },
     }))
-    expect(deps.sincronizarMapa).toHaveBeenCalledWith('99', 'https://www.argenprop.com/casa-en-venta--99')
+    expect(deps.sincronizarMapa).toHaveBeenCalledWith('99', 'https://www.argenprop.com/casa-en-venta--99', '10')
   })
 
   it('tipo + precio → UNA republicación que lleva el precio nuevo', async () => {
@@ -437,14 +438,23 @@ describe('avisos pausados', () => {
     const { deps, llamadas } = depsAp()
     const r = await sincronizarAp(deps, { ficha: { ...fichaDepto, property_type: 'casa' }, listing: { ...listingAp, status: 'paused' } })
     expect(r.ok).toBe(true)
-    expect(deps.suspender).toHaveBeenCalledWith('60U6_abc')
-    expect(llamadas.indexOf('republicar')).toBeLessThan(llamadas.indexOf('suspender'))
+    expect(deps.ponerEstado).toHaveBeenCalledWith('60U6_abc', 'suspendido')
+    expect(llamadas.indexOf('republicar')).toBeLessThan(llamadas.indexOf('ponerEstado'))
     expect(vi.mocked(deps.guardarListing).mock.calls[0][0]).not.toHaveProperty('status')
   })
-  it('AP publicado → no suspende', async () => {
+  it('AP reservado por estado → vuelve a RESERVADO (no a suspendido) y conserva la marca', async () => {
+    const { deps } = depsAp()
+    const listing = { ...listingAp, status: 'paused', metadata: { ...listingAp.metadata, ap_estado: 'reservado', pausado_por_estado: true } }
+    await sincronizarAp(deps, { ficha: { ...fichaDepto, property_type: 'casa' }, listing })
+    expect(deps.ponerEstado).toHaveBeenCalledWith('60U6_abc', 'reservado')
+    const g = vi.mocked(deps.guardarListing).mock.calls.at(-1)?.[0]
+    expect(g?.metadata?.poner).toMatchObject({ ap_estado: 'reservado' })
+    expect(g?.metadata?.quitar ?? []).not.toContain('pausado_por_estado')
+  })
+  it('AP publicado → no lo oculta', async () => {
     const { deps } = depsAp()
     await sincronizarAp(deps, { ficha: { ...fichaDepto, property_type: 'casa' }, listing: listingAp })
-    expect(deps.suspender).not.toHaveBeenCalled()
+    expect(deps.ponerEstado).not.toHaveBeenCalled()
   })
   it('ML plan B de un listing pausado → status paused y needs_pause_after_active', async () => {
     const { deps } = depsMl()
@@ -474,7 +484,7 @@ describe('plan B robusto', () => {
     expect(deps.cerrar).toHaveBeenCalledWith('MLA1')
     const final = vi.mocked(deps.guardarListing).mock.calls.at(-1)?.[0]
     expect(final).toMatchObject({ external_id: 'MLA2', external_url: 'https://ml/MLA2', metadata: { poner: { reemplaza_a: 'MLA1' }, quitar: ['reemplazo_pendiente'] } })
-    expect(deps.sincronizarMapa).toHaveBeenCalledWith('MLA2', 'https://ml/MLA2')
+    expect(deps.sincronizarMapa).toHaveBeenCalledWith('MLA2', 'https://ml/MLA2', 'MLA1')
   })
   it('reanudando, si el viejo ya está cerrado no lo vuelve a cerrar', async () => {
     const { deps } = depsMl({ leerAviso: vi.fn(async () => ({ ...itemDepto, status: 'closed' })) })

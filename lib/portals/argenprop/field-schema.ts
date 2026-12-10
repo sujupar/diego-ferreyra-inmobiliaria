@@ -1,4 +1,5 @@
 import type { Property } from '../types'
+import { valoresApDeFicha } from '../datos-de-ficha'
 
 /** Mismo shape que ML (CategoryAttribute/AttributeOverride) → la UI del wizard no cambia. */
 export type ApValueType = 'string' | 'number' | 'number_unit' | 'boolean' | 'list'
@@ -104,13 +105,8 @@ export function derivedPrefill(property: Property): Record<string, AttributeOver
     out.TIPO_OPERACION = { value_id: op === 'alquiler' ? 'ALQUILER' : op === 'temporario' ? 'ALQUILER_TEMPORAL' : 'VENTA' }
   }
   out.MONEDA = { value_id: (property.currency || 'USD').toUpperCase() === 'ARS' ? 'ARS' : 'USD' }
-  if (property.rooms) out.CANTIDAD_AMBIENTES = { value_name: String(property.rooms) }
-  if (property.bedrooms) out.CANTIDAD_DORMITORIOS = { value_name: String(property.bedrooms) }
-  if (property.bathrooms) out.CANTIDAD_BANOS = { value_name: String(property.bathrooms) }
-  if (property.garages) out.CANTIDAD_COCHERAS = { value_name: String(property.garages) }
-  if (property.covered_area) out.SUPERFICIE_CUBIERTA = { value_name: String(property.covered_area) }
-  if (property.total_area) out.SUPERFICIE_TOTAL = { value_name: String(property.total_area) }
-  if (property.age != null) out.ANTIGUEDAD = { value_name: String(property.age) }
+  // Características y aptos: la misma traducción que la actualización (datos-de-ficha.ts).
+  Object.assign(out, valoresApDeFicha(property))
   if (property.expensas) out.EXPENSAS = { value_name: String(property.expensas) }
   const sub = apCategoria(property).subtipo
   if (sub) out.SUBTIPO = { value_id: sub }

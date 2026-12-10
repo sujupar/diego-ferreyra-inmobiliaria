@@ -125,11 +125,24 @@ describe('propertyToMlPayload con opts', () => {
     })
     expect(p.attributes).toContainEqual({ id: 'ORIENTATION', value_id: '1' })
   })
-  it('override vacío limpia el atributo derivado', () => {
-    const p = propertyToMlPayload(makeProperty(), {
-      attributeOverrides: { ROOMS: {} },
+  it('override vacío limpia un atributo derivado que no es de la ficha (expensas)', () => {
+    const p = propertyToMlPayload(makeProperty({ expensas: 75000 }), {
+      attributeOverrides: { MAINTENANCE_FEE: {} },
     })
-    expect(p.attributes.find(a => a.id === 'ROOMS')).toBeUndefined()
+    expect(p.attributes.find(a => a.id === 'MAINTENANCE_FEE')).toBeUndefined()
+  })
+  it('la ficha manda: un override viejo del asistente no pisa ni borra un dato de la ficha', () => {
+    const p = propertyToMlPayload(makeProperty({ rooms: 3 }), {
+      attributeOverrides: { ROOMS: {}, BEDROOMS: { value_name: '9' } },
+    })
+    expect(p.attributes).toContainEqual({ id: 'ROOMS', value_name: '3' })
+    expect(p.attributes.find(a => a.id === 'BEDROOMS')?.value_name).not.toBe('9')
+  })
+  it('si la ficha no tiene el dato, el override del asistente se usa', () => {
+    const p = propertyToMlPayload(makeProperty({ garages: null }), {
+      attributeOverrides: { PARKING_LOTS: { value_name: '2' } },
+    })
+    expect(p.attributes).toContainEqual({ id: 'PARKING_LOTS', value_name: '2' })
   })
   it('filtra atributos no permitidos por la categoría', () => {
     const p = propertyToMlPayload(makeProperty(), {
@@ -148,7 +161,7 @@ describe('propertyToMlPayload con opts', () => {
     expect(p.video_id).toBeUndefined()
   })
   it('normaliza number_unit sin unidad (override "95" -> "95 m²", age "15" -> "15 años")', () => {
-    const p = propertyToMlPayload(makeProperty(), {
+    const p = propertyToMlPayload(makeProperty({ covered_area: null, total_area: null, age: null }), {
       attributeOverrides: {
         COVERED_AREA: { value_name: '95' },
         TOTAL_AREA: { value_name: '105' },
@@ -160,7 +173,7 @@ describe('propertyToMlPayload con opts', () => {
     expect(p.attributes).toContainEqual({ id: 'PROPERTY_AGE', value_name: '15 años' })
   })
   it('no toca un number_unit que ya trae unidad', () => {
-    const p = propertyToMlPayload(makeProperty(), {
+    const p = propertyToMlPayload(makeProperty({ covered_area: null }), {
       attributeOverrides: { COVERED_AREA: { value_name: '95 m²' } },
     })
     expect(p.attributes).toContainEqual({ id: 'COVERED_AREA', value_name: '95 m²' })

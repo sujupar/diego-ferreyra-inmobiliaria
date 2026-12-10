@@ -9,6 +9,7 @@ import { PropertyCommercialStatusCard } from '../PropertyCommercialStatusCard'
 import { BotonGenerarDescripcion } from '../../descripcion/BotonGenerarDescripcion'
 import { PropertyDetailsEditor } from '../PropertyDetailsEditor'
 import { AvisosDesincronizados } from '../../portales/AvisosDesincronizados'
+import { AptosEnConflicto } from '../../portales/AptosEnConflicto'
 import { PropertyLocationEditor } from '../PropertyLocationEditor'
 import { leerRefArgenprop } from '@/lib/properties/location-selection'
 
@@ -31,6 +32,9 @@ export interface OverviewProperty {
   location_refs?: unknown
   property_type: string
   operation_type?: string | null
+  title?: string | null
+  apto_credito?: boolean | null
+  apto_profesional?: boolean | null
   description?: string | null
   amenities?: unknown
   expensas?: number | null
@@ -93,6 +97,7 @@ export function OverviewTab({ property, isAbogado, onChanged }: { property: Over
   return (
     <div className="space-y-8">
       {/* El abogado no ve ni toca datos comerciales ni los avisos. */}
+      {!isAbogado && <AptosEnConflicto propertyId={property.id} ficha={{ apto_credito: property.apto_credito, apto_profesional: property.apto_profesional }} />}
       {!isAbogado && <AvisosDesincronizados propertyId={property.id} onChanged={cambioEnFicha} refrescar={`${version}|${property.property_type}|${property.operation_type}|${property.asking_price}|${property.currency}`} />}
 
       {!isAbogado && (
@@ -184,6 +189,9 @@ export function OverviewTab({ property, isAbogado, onChanged }: { property: Over
             <PropertyDetailsEditor
               propertyId={property.id}
               valores={{
+                title: property.title,
+                apto_credito: property.apto_credito,
+                apto_profesional: property.apto_profesional,
                 property_type: property.property_type,
                 operation_type: property.operation_type,
                 asking_price: property.asking_price,

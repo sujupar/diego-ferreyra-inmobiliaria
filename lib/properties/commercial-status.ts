@@ -101,6 +101,12 @@ export interface StatusChangeInput {
   soldAt?: string | null
   /** 'YYYY-MM-DD'. Inyectable para que los tests no dependan del reloj. */
   today?: string
+  /**
+   * `properties.status_antes_de_descartar`: lo guarda un trigger al descartar.
+   * Al salir de descartada se restaura (si no, la propiedad volvía como
+   * 'draft' y desaparecían Difusión, Informes y la landing).
+   */
+  statusAntesDeDescartar?: string | null
 }
 
 export interface ValidationResult { ok: boolean; error?: string }
@@ -163,6 +169,9 @@ export function buildStatusPatch(i: StatusChangeInput): StatusChangePatch {
     sold_at: esVenta ? (i.soldAt ?? null) : null,
   }
   if (i.to === 'descartada') patch.status = 'descartada'
-  else if (i.from === 'descartada') patch.status = 'draft'
+  else if (i.from === 'descartada') {
+    const previo = (i.statusAntesDeDescartar ?? '').trim()
+    patch.status = previo && previo !== 'descartada' ? previo : 'draft'
+  }
   return patch
 }
