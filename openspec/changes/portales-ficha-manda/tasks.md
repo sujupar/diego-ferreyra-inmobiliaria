@@ -45,9 +45,9 @@
 - [x] 4.1 "Modificar ficha": Título con contador y aptos (390 y 1280 px)
 - [x] 4.2 "Editar datos del aviso": campos de ficha de solo lectura con enlace
 - [x] 4.3 Visita Sección 08 → columnas al captar
-- [ ] 4.4 Franja "Revisar" con `apto_en_conflicto`; tarjetas "Actualizando el estado…" y fallo de estado con Reintentar
-- [ ] 4.5 Reactivar manual con propiedad no disponible pide confirmación
-- [ ] 4.6 Asistentes: aviso "cambia los dos portales" al publicar; paso Campos de solo lectura para datos de la ficha
+- [x] 4.4 Franja "Revisar" con `apto_en_conflicto`; tarjetas "Actualizando el estado…" y fallo de estado con Reintentar
+- [x] 4.5 Reactivar manual con propiedad no disponible pide confirmación
+- [x] 4.6 Asistentes: aviso "cambia los dos portales" al publicar; paso Campos de solo lectura para datos de la ficha
 
 ## 5. QA fase 1 — vista previa
 > **Regla del dueño (2026-12-10):** las pruebas son publicaciones REALES en MercadoLibre y Argenprop, hechas desde la interfaz de la plataforma en el navegador (como lo haría un asesor: crear la propiedad, pasar por los asistentes de publicación, editar la ficha, cambiar el estado), nunca solo por scripts internos. Propiedad con título `[TEST`, sin dirección ni datos de clientes reales. Cada aviso de prueba se cierra/elimina en ambos portales INMEDIATAMENTE al terminar el escenario, y se verifica en el portal que quedó cerrado.

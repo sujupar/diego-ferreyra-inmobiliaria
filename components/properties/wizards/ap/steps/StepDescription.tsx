@@ -16,6 +16,11 @@ interface Props {
  */
 export function StepDescription({ propertyId, draft, onChange, onValidityChange }: Props) {
   return (
+    <div className="space-y-3">
+    <p className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+      El título y el texto son los de la ficha: lo que cambies acá queda guardado en la ficha
+      y se actualiza en los dos portales (MercadoLibre y Argenprop).
+    </p>
     <DescripcionDelAviso
       propertyId={propertyId}
       title={draft.title}
@@ -25,5 +30,6 @@ export function StepDescription({ propertyId, draft, onChange, onValidityChange 
       onChange={onChange}
       onValidityChange={onValidityChange}
     />
+    </div>
   )
 }

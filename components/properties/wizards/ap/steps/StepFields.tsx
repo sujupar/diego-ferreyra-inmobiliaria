@@ -6,6 +6,7 @@ import type { AttributeOverride } from '../types'
 import type { ApAttributesResponse, ApDraft, ApPreviewProperty } from '../types'
 // El control de cada atributo se comparte con MercadoLibre y con la Sección 08 de la visita.
 import { AttrField, hasValue } from '../../AttrField'
+import { CampoDeFicha } from '../../CampoDeFicha'
 import { parseAddress, buildGeocodeQuery } from '@/lib/properties/address'
 import { findNeighborhood } from '@/lib/marketing/neighborhood-data'
 
@@ -28,6 +29,9 @@ export function StepFields({ property, attrs, draft, onChange, onValidityChange 
   const [geocoding, setGeocoding] = useState(false)
   const required = useMemo(() => attrs?.required ?? [], [attrs])
   const recommended = useMemo(() => attrs?.recommended ?? [], [attrs])
+  // Lo que maneja la ficha se ve fijo: se cambia en "Modificar ficha" y de ahí
+  // va a los dos portales. Si la ficha no lo tiene, se completa acá.
+  const esDeFicha = (id: string) => !!attrs?.deFicha?.includes(id) && hasValue(draft.apAttributes[id])
 
   function setAttr(id: string, v: AttributeOverride | undefined) {
     const next = { ...draft.apAttributes }
@@ -86,6 +90,9 @@ export function StepFields({ property, attrs, draft, onChange, onValidityChange 
       <div>
         <h3 className="text-base font-medium">Datos que pide Argenprop</h3>
         {attrs && <p className="text-sm text-muted-foreground">Categoría: {attrs.categoryId}. Completá para una publicación de excelencia.</p>}
+        {!!attrs?.deFicha?.length && (
+          <p className="text-xs text-muted-foreground">Los datos marcados <span className="font-medium">De la ficha</span> se cambian en la ficha de la propiedad (Modificar ficha) y se actualizan solos en los dos portales.</p>
+        )}
       </div>
 
       <div className="flex items-center gap-3">
@@ -102,10 +109,14 @@ export function StepFields({ property, attrs, draft, onChange, onValidityChange 
           <p className="text-xs font-semibold uppercase text-red-700">Obligatorios de Argenprop</p>
           <div className="grid sm:grid-cols-2 gap-3">
             {required.map(a => (
-              <label key={a.id} className="space-y-1">
-                <span className="text-sm">{a.name}</span>
-                <AttrField attr={a} value={draft.apAttributes[a.id]} onSet={v => setAttr(a.id, v)} />
-              </label>
+              esDeFicha(a.id) ? (
+                <CampoDeFicha key={a.id} attr={a} value={draft.apAttributes[a.id]} />
+              ) : (
+                <label key={a.id} className="space-y-1">
+                  <span className="text-sm">{a.name}</span>
+                  <AttrField attr={a} value={draft.apAttributes[a.id]} onSet={v => setAttr(a.id, v)} />
+                </label>
+              )
             ))}
           </div>
         </section>
@@ -116,10 +127,14 @@ export function StepFields({ property, attrs, draft, onChange, onValidityChange 
           <p className="text-xs font-semibold uppercase text-blue-700">Recomendados (suman al score)</p>
           <div className="grid sm:grid-cols-2 gap-3">
             {recommended.map(a => (
-              <label key={a.id} className="space-y-1">
-                <span className="text-sm">{a.name}</span>
-                <AttrField attr={a} value={draft.apAttributes[a.id]} onSet={v => setAttr(a.id, v)} />
-              </label>
+              esDeFicha(a.id) ? (
+                <CampoDeFicha key={a.id} attr={a} value={draft.apAttributes[a.id]} />
+              ) : (
+                <label key={a.id} className="space-y-1">
+                  <span className="text-sm">{a.name}</span>
+                  <AttrField attr={a} value={draft.apAttributes[a.id]} onSet={v => setAttr(a.id, v)} />
+                </label>
+              )
             ))}
           </div>
         </section>

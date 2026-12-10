@@ -43,12 +43,19 @@ export function ArgenpropWizard({ propertyId }: { propertyId: string }) {
     if (!confirm(msg)) return
     setManaging(action)
     try {
-      const r = await fetch(`/api/properties/${propertyId}/ap-publish`, {
+      const pedir = (force: boolean) => fetch(`/api/properties/${propertyId}/ap-publish`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({ action, ...(force ? { force: true } : {}) }),
       })
-      const j = await r.json()
+      let r = await pedir(false)
+      let j = await r.json()
+      // La propiedad está reservada, vendida o dada de baja: reactivar la deja visible igual.
+      if (r.status === 409 && j.code === 'PROPIEDAD_NO_DISPONIBLE') {
+        if (!confirm(`${j.error}\n\n¿Reactivar el aviso igual? Va a quedar visible en el portal.`)) return
+        r = await pedir(true)
+        j = await r.json()
+      }
       if (!r.ok) throw new Error(j.error)
       toast.success(action === 'baja' ? 'Aviso dado de baja' : 'Aviso republicado')
       await reload()
@@ -70,10 +77,10 @@ export function ArgenpropWizard({ propertyId }: { propertyId: string }) {
         managing={managing}
         onAction={changeStatus}
         onBackToDetail={() => router.push(`/properties/${propertyId}`)}
-        onReintentarEnvio={async () => {
+        onReintentarEnvio={async tipo => {
           const r = await fetch(`/api/properties/${propertyId}/portal-actualizacion`, {
             method: 'POST', headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ portal: 'argenprop' }),
+            body: JSON.stringify({ portal: 'argenprop', tipo }),
           })
           toast[r.ok ? 'success' : 'error'](r.ok ? 'Se va a reintentar en un minuto.' : 'No se pudo reintentar.')
           await reload()

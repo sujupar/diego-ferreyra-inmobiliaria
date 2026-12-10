@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { resumenDeCambios, esFalloActualizacion, mensajeDeErrorDeRed } from './editar-aviso-estado'
+import { resumenDeCambios, esFalloActualizacion, mensajeDeErrorDeRed, avisoEnCamino } from './editar-aviso-estado'
 
 const campos = [
   { id: 'MAINTENANCE_FEE', name: 'Expensas', valueType: 'number_unit' as const, required: false },
@@ -35,5 +35,23 @@ describe('esFalloActualizacion', () => {
     expect(esFalloActualizacion({})).toBe(false)
     expect(esFalloActualizacion({ motivo: 123 })).toBe(false)
     expect(esFalloActualizacion('algo')).toBe(false)
+  })
+})
+
+describe('avisoEnCamino', () => {
+  it('sin marcas: nada', () => {
+    expect(avisoEnCamino(null)).toEqual({ actualizandoEstado: false, falloEstado: null, falloFicha: null })
+  })
+  it('con objetivo pendiente: actualizando', () => {
+    expect(avisoEnCamino({ estado_objetivo: 'reservada' }).actualizandoEstado).toBe(true)
+  })
+  it('fallo de estado reintentándose vs rendido', () => {
+    expect(avisoEnCamino({ estado_objetivo: 'reservada', estado_fallido: { motivo: 'x', intentos: 1 } }).falloEstado)
+      .toEqual({ motivo: 'x', intentos: 1, rendido: false })
+    expect(avisoEnCamino({ estado_fallido: { motivo: 'x', intentos: 3 } }).falloEstado)
+      .toEqual({ motivo: 'x', intentos: 3, rendido: true })
+  })
+  it('fallo de ficha', () => {
+    expect(avisoEnCamino({ actualizacion_fallida: { motivo: 'y' } }).falloFicha).toEqual({ motivo: 'y' })
   })
 })

@@ -9,6 +9,7 @@ import { PropertyCommercialStatusCard } from '../PropertyCommercialStatusCard'
 import { BotonGenerarDescripcion } from '../../descripcion/BotonGenerarDescripcion'
 import { PropertyDetailsEditor } from '../PropertyDetailsEditor'
 import { AvisosDesincronizados } from '../../portales/AvisosDesincronizados'
+import { AptosEnConflicto } from '../../portales/AptosEnConflicto'
 import { PropertyLocationEditor } from '../PropertyLocationEditor'
 import { leerRefArgenprop } from '@/lib/properties/location-selection'
 
@@ -96,6 +97,7 @@ export function OverviewTab({ property, isAbogado, onChanged }: { property: Over
   return (
     <div className="space-y-8">
       {/* El abogado no ve ni toca datos comerciales ni los avisos. */}
+      {!isAbogado && <AptosEnConflicto propertyId={property.id} ficha={{ apto_credito: property.apto_credito, apto_profesional: property.apto_profesional }} />}
       {!isAbogado && <AvisosDesincronizados propertyId={property.id} onChanged={cambioEnFicha} refrescar={`${version}|${property.property_type}|${property.operation_type}|${property.asking_price}|${property.currency}`} />}
 
       {!isAbogado && (

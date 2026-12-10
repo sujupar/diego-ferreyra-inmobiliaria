@@ -7,7 +7,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     globals: true,
-    include: ['lib/portals/**/*.test.ts', 'lib/properties/**/*.test.ts', 'components/properties/portales/**/*.test.ts'],
+    include: ['lib/portals/**/*.test.ts', 'lib/properties/**/*.test.ts', 'components/properties/portales/**/*.test.ts', 'components/properties/wizards/**/*.test.ts'],
     exclude: ['**/node_modules/**', '.next', '.netlify', '**/.claude/worktrees/**'],
   },
   resolve: { alias: { '@': path.resolve(__dirname, '.') } },
