@@ -100,4 +100,4 @@ una nueva después de las publicaciones) y su `TECHO_TICK_MS`.
   se busca entre los ítems de la cuenta en TODOS los estados (no solo activos) con el mismo título creados después
   de `republicacion.desde`, y no se reintenta `publicar_nuevo` antes de 5 minutos desde el intento anterior; si aparece
   más de uno, se frena y se marca fallido para revisión (nunca se publica un tercero).
-- **QA aislada (N14):** `WORKER_SOLO_PROPIEDADES` en la vista previa, igual que en ficha-manda.
+- **QA aislada (N14):** el filtro `solo` por host, igual que en ficha-manda (§8).

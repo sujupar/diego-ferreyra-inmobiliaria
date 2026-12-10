@@ -123,7 +123,7 @@ Dos migraciones, aditivas, aplicadas por script `pg` con verificación y ROLLBAC
 - 0.3 ML: título y descripción editables en un aviso de inmuebles publicado (PUT con título nuevo).
 
 ## 6. QA (dos fases, por A14 y N14)
-1. **Vista previa:** con `WORKER_SOLO_PROPIEDADES` = la `[TEST FICHA MANDA]` (§8), sin instalar el trigger: se
+1. **Vista previa:** con el filtro `solo` de la vista previa (§8) = la `[TEST FICHA MANDA]` (§8), sin instalar el trigger: se
    escriben las marcas a mano en sus listings y se llama a `/api/cron/publish-listings` de la VISTA PREVIA. Para que
    el worker viejo de producción no tome la `[TEST`, sus listings en `pending` llevan `next_attempt_at` en el futuro
    (el worker filtrado los toma igual) y las marcas de campos se escriben solo con claves que el worker viejo no
@@ -179,7 +179,7 @@ Dos migraciones, aditivas, aplicadas por script `pg` con verificación y ROLLBAC
 - **0 y vacío (N17):** 0 se manda como "0" (cocheras, baños, dormitorios, ambientes; antigüedad 0 = "A estrenar").
   Un dato vacío en la ficha NO borra lo que tenga el portal (regla escrita en el spec).
 - **Atributos ocultos (N18):** lista blanca ∩ atributos crudos de la categoría (`getRawAttributes`).
-- **Aislamiento de la QA (N14):** env var `WORKER_SOLO_PROPIEDADES` (solo en la vista previa; en producción se
+- **Aislamiento de la QA (N14):** env var el filtro `solo` de la vista previa (§8) (solo en la vista previa; en producción se
   ignora si `CONTEXT=production`): con valor, TODAS las colas del worker se limitan a esas propiedades. Para que el
   worker viejo de producción no tome la `[TEST` en `pending`, durante la fase 1 su `next_attempt_at` va en el futuro
   y el worker filtrado de la vista previa lo toma igual.
@@ -196,15 +196,19 @@ Dos migraciones, aditivas, aplicadas por script `pg` con verificación y ROLLBAC
   se frena y queda fallido para revisión.
 - **Salir de descartada (C3):** columna nueva `properties.status_antes_de_descartar text NULL` y un trigger
   `BEFORE UPDATE OF status` (solo modifica `NEW`, sin escribir otra tabla) que la llena cuando `status` pasa a
-  `'descartada'` — cubre la ficha, el descarte en lote (`app/(dashboard)/properties/page.tsx`) y cualquier otro
+  `'descartada'` desde OTRO valor (`OLD.status IS DISTINCT FROM 'descartada'`; descartar dos veces no la pisa) — cubre la ficha, el descarte en lote (`app/(dashboard)/properties/page.tsx`) y cualquier otro
   camino. Va en la migración de columnas (antes del deploy; inocuo con el código viejo). Al volver de descartada,
   `buildStatusPatch` restaura ese valor (o `draft` si es NULL, como hoy); la ruta lo lee junto con el estado
   comercial. Test: approved → descartada → disponible = approved.
 - **Informe y avisos conectados a mano (C4):** filas del mapa de la propiedad con `notes IS NULL OR notes <>
   'property:<id>'`.
-- **`WORKER_SOLO_PROPIEDADES` (C6):** fuera de producción (`NEXT_PUBLIC_APP_URL` distinta de la de producción, que sí
-  está disponible en la función) el worker NO procesa nada si la variable falta; en producción se ignora. Se
-  configura solo para el contexto "Deploy Previews" en Netlify.
+- **Aislamiento del worker en la vista previa (C6 + D1):** se decide por el HOST del pedido que llega a
+  `/api/cron/publish-listings` (`new URL(req.url).host`), no por variables de entorno (`NEXT_PUBLIC_APP_URL` vale la
+  URL de producción también en las vistas previas porque arma enlaces para clientes). Host `inmodf.com.ar` (el que
+  usa el job de pg_cron, verificado) → worker completo. Cualquier otro host → el worker SOLO procesa las propiedades
+  que vengan en el parámetro `solo=<uuid,uuid>` (la ruta ya exige el secreto del cron); sin el parámetro, responde
+  sin procesar nada. Así no hace falta cargar ninguna variable nueva en Netlify. Al empezar la fase 1 se comprueba:
+  llamada a la vista previa sin `solo` → 0 listings procesados.
 - **`publishing` viejos (C7):** consultado el 2026-12-10: hay 0 listings en `publishing`. Igual, el deploy los cuenta
   y, si hubiera alguno, se revisan a mano antes de pasarlos a `pending`.
 - **Tarea 3.1:** el presupuesto es `TECHO_TICK_MS` medido (0.4), no 18 s.

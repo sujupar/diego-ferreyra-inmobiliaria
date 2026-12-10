@@ -39,7 +39,7 @@
 - [ ] 3.12 Rutas manuales de estado y `republicarAp` actualizan `ap_estado` y borran marcas `*_por_estado`
 - [ ] 3.13 Mapa en modo agregar hereda quién muestra; `ids_anteriores` en todo camino que cambia `external_id`
 - [ ] 3.14 `ml-preview`/`ap-preview`: título y descripción a la ficha solo al publicar
-- [ ] 3.15 `WORKER_SOLO_PROPIEDADES` (ignorada en producción)
+- [ ] 3.15 Filtro `solo` del worker según el host (fuera de inmodf.com.ar sin `solo` no procesa nada)
 
 ## 4. Interfaz
 - [ ] 4.1 "Modificar ficha": Título con contador y aptos (390 y 1280 px)
@@ -50,7 +50,7 @@
 - [ ] 4.6 Asistentes: aviso "cambia los dos portales" al publicar; paso Campos de solo lectura para datos de la ficha
 
 ## 5. QA fase 1 — vista previa
-- [ ] 5.1 `[TEST FICHA MANDA]` publicada en ML y AP; vista previa con `WORKER_SOLO_PROPIEDADES`; marcas a mano + llamada al cron de la vista previa; cada escenario
+- [ ] 5.1 `[TEST FICHA MANDA]` publicada en ML y AP; llamada al cron de la vista previa con `solo=<id de la [TEST]>`; marcas a mano + llamada al cron de la vista previa; cada escenario
 - [ ] 5.2 Abogado 403; consola y red limpias; 390 y 1280 px
 
 ## 6. Despliegue

@@ -118,3 +118,38 @@ ni a la base. Uso la misma escala de severidad que las auditorías anteriores.
 Los 20 hallazgos de la auditoría 2 tienen una respuesta en el diseño, y 17 quedan resueltos. Antes de codear hay que
 cerrar C1 y C2 (altas: una traba la cola de actualizaciones y la otra duplica avisos) y C3 y C4 (medias). Las otras
 tres son de redacción y operación.
+
+## Vuelta 2 (diseños v4, commit `5078ef93`)
+
+### Estado
+
+| # | Veredicto | Evidencia |
+|---|---|---|
+| C1 | Resuelto | §8: la consulta de `processUpdates` excluye `ap_estado` vendido/alquilado/suspendido y conserva `needs_update`/`cambios_ficha` hasta que el aviso vuelve a publicado. |
+| C2 | Resuelto | §8 (ficha-manda) y §8 (republicación): búsqueda en todos los estados del ítem, ningún reintento antes de 5 min y freno si hay más de un candidato. |
+| C3 | Resuelto | §8: columna `status_antes_de_descartar` + trigger `BEFORE UPDATE OF status` que solo modifica `NEW`; restauración en `buildStatusPatch`. Al implementar, el trigger tiene que escribir solo si `OLD.status IS DISTINCT FROM 'descartada'`: si no, descartar dos veces (el descarte en lote no mira el estado previo) guarda `'descartada'` y al salir se restaura `'descartada'`. |
+| C4 | Resuelto | §8 y republicación §6: `notes IS NULL OR notes <> 'property:<id>'`. |
+| C5 | Resuelto | Título v4, "§7 y §8 mandan", §6 reescrita y tarea 3.1 corregida. Queda "sonda 0.2" en §3 (línea 91), que §7 ya corrige: sin peso. |
+| C6 | **A medias** | Ver D1. |
+| N2 | Resuelto | Vía C2. |
+| N5 | Resuelto | Vía C3. |
+| N7 | Resuelto | Vía C4. |
+| A2 | Resuelto | Vía C3. |
+| B2 | Resuelto | Vía C2. |
+
+### D1 (media): el chequeo de C6 que separa la vista previa de producción probablemente nunca detecta la vista previa
+- **Qué está mal:** §8 decide si el worker corre "fuera de producción" comparando `NEXT_PUBLIC_APP_URL` con la URL de
+  producción. Pero esa variable arma los enlaces que reciben los CLIENTES: enlaces cortos
+  (`lib/links/short-link.ts:47,61`), tokens de acceso (`lib/leads/access-token.ts:24`), video de bienvenida y reels.
+  Tiene que valer la URL de producción también en las vistas previas: si no, cualquier enlace generado en una vista
+  previa apuntaría a ella. Además es `NEXT_PUBLIC_`, o sea que se fija en el build. Con un solo valor, la vista
+  previa se cree producción, ignora `WORKER_SOLO_PROPIEDADES` y el worker nuevo procesa TODOS los avisos reales
+  durante la QA. Es el caso N14, que vuelve a aparecer.
+- **Corrección:** decidirlo por el host del pedido que llega a la ruta del cron (`new URL(req.url).host` distinto
+  del dominio de producción), o con una variable propia `WORKER_ES_PRODUCCION=1` cargada SOLO en el contexto
+  "Production" de Netlify. Fuera de producción, sin `WORKER_SOLO_PROPIEDADES`, el worker no procesa nada. Al
+  empezar la fase 1, comprobarlo con una llamada a la vista previa sin la variable: tiene que responder sin
+  procesar ningún listing.
+
+### Veredicto
+Queda un hallazgo de peso: D1 (media), que reabre N14 por la vía de C6. Corregido D1, no quedan hallazgos de peso.

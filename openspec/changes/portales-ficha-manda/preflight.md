@@ -11,7 +11,7 @@ leads y el remoto `sujupar` no aplican (#6, #7, #8, #10, #11 SKIP).
 - **[#3] pg_cron:** sin job nuevo; reusa `publish-listings` (jobid 9, cada minuto, 200 OK verificado 2026-12-10).
   El techo real de una función en Netlify se MIDE antes de fijar `TECHO_TICK_MS` (tarea 0.4).
 - **[#4] APIs externas:** ML y Argenprop. Cupos ML: pack de 60 reutilizable, 26 libres (verificado).
-- **[#5] Secretos:** ninguno nuevo. Env var nueva SOLO para la vista previa: `WORKER_SOLO_PROPIEDADES`.
+- **[#5] Secretos:** ninguno nuevo. Ninguna variable nueva: el aislamiento de la QA va por el host del pedido y el parámetro `solo`.
 - **[#9] Mensajes:** ninguno a clientes. Consultas: el mapa conserva el aviso viejo y hereda quién muestra.
 - **[#12] Deploy:** autor `Sujupar <redstyle50@gmail.com>`, `gh pr merge --rebase`.
 - **[#13] Aprobación:** escribe en avisos REALES de forma automática → aprobación del spec por el dueño; la puesta al
