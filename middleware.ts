@@ -34,6 +34,10 @@ export async function middleware(request: NextRequest) {
     // tasación (change tasacion-video-bienvenida). La seguridad es el código (57^10). Con barra
     // final: `/tasks` NO es pública.
     request.nextUrl.pathname.startsWith('/t/') ||
+    // `/revision/<token>` es el enlace privado de una revisión (change revision-enlace-privado): el
+    // dueño la abre y comenta sin iniciar sesión. La seguridad es el token (256 bits; en el código
+    // solo está su hash). Con barra final: `/revisiones` NO es pública.
+    request.nextUrl.pathname.startsWith('/revision/') ||
     publicFunnelPaths.some((p) => request.nextUrl.pathname === p || request.nextUrl.pathname.startsWith(p + '/'))
   ) {
     // Rutas públicas: pasan sin tocar la sesión. Hasta el 2026-09-19 acá se dejaba

@@ -25,6 +25,13 @@ const caja = (inicial = '') => render(
 )
 
 describe('caja de comentario', () => {
+  it('con destino (enlace privado) guarda en esa ruta y no en la de sesión', async () => {
+    vi.useFakeTimers()
+    render(<CajaComentario revision="flujo-whatsapp-tasaciones" item="general" inicial="" yo="d" max={10000} destino="/api/public/revision/TOKEN/comentarios" />)
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Desde el enlace' } })
+    await act(async () => { await vi.advanceTimersByTimeAsync(800) })
+    expect(pedidos.map((p) => p.url)).toEqual(['/api/public/revision/TOKEN/comentarios'])
+  })
   it('muestra lo que ya había escrito y los comentarios de los demás', () => {
     caja('mi idea')
     expect(screen.getByRole('textbox')).toHaveValue('mi idea')

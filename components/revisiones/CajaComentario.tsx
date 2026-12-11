@@ -146,11 +146,13 @@ interface Props {
   etiqueta?: string
   ayuda?: string
   grande?: boolean
+  /** Adónde se guarda. Sin esto, la ruta con sesión; el enlace privado pasa la suya. */
+  destino?: string
 }
 
-export function CajaComentario({ revision, item, inicial, version = 0, yo, otros = [], max, etiqueta = 'Tu comentario sobre esta parte', ayuda, grande }: Props) {
+export function CajaComentario({ revision, item, inicial, version = 0, yo, otros = [], max, etiqueta = 'Tu comentario sobre esta parte', ayuda, grande, destino }: Props) {
   const c = useAutoguardado(async (texto, v, opciones) => {
-    const r = await fetch(`/api/revisiones/${revision}/comentarios`, {
+    const r = await fetch(destino ?? `/api/revisiones/${revision}/comentarios`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item, texto, version: v }), keepalive: opciones?.keepalive,
     })
     if (r.status >= 500) return 'reintentar'

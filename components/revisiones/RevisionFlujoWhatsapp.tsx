@@ -24,10 +24,17 @@ function Seccion({ id, titulo, intro, children }: { id: string; titulo: string; 
   )
 }
 
-export function RevisionFlujoWhatsapp({ comentarios, yo }: { comentarios: Comentarios; yo: string }) {
+interface Props {
+  comentarios: Comentarios
+  yo: string
+  /** Enlace privado: adónde guardan las cajas y a nombre de quién (se muestra arriba). */
+  enlace?: { destino: string; comoQuien: string }
+}
+
+export function RevisionFlujoWhatsapp({ comentarios, yo, enlace }: Props) {
   const caja = (item: string, extra?: { etiqueta?: string; ayuda?: string; grande?: boolean }) => (
     <CajaComentario revision={REVISION} item={item} yo={yo} inicial={comentarios.mios[item] ?? ''} version={comentarios.versiones[item] ?? 0} otros={comentarios.otros[item]}
-      max={item === 'general' ? MAX_GENERAL : MAX_POR_ITEM} {...extra} />
+      max={item === 'general' ? MAX_GENERAL : MAX_POR_ITEM} destino={enlace?.destino} {...extra} />
   )
   return (
     <div className="mx-auto max-w-5xl space-y-10 px-4 py-8">
@@ -39,6 +46,7 @@ export function RevisionFlujoWhatsapp({ comentarios, yo }: { comentarios: Coment
         </p>
         <p className="mt-2 max-w-3xl rounded-lg bg-brand-soft/50 px-3 py-2 text-sm">
           Debajo de cada parte hay una caja para que dejes tu comentario. Lo que escribís se guarda solo, y al final hay un espacio para tu opinión general. Los ejemplos usan datos de muestra (Laura, propiedad en Belgrano).
+          {enlace && <> Tus comentarios quedan guardados a nombre de <b>{enlace.comoQuien}</b>.</>}
         </p>
         <ol className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {RECORRIDO.map((p) => (

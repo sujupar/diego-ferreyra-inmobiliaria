@@ -49,3 +49,14 @@ export async function guardarComentario(
   // aplicado false: la base ya tiene una versión más nueva y se quedó con esa.
   return { actualizado_en, aplicado: await actualizar() }
 }
+
+/** A nombre de quién se guarda lo que se escribe desde el enlace privado: el dueño. Si hubiera más de
+ *  un perfil activo con rol dueño, el más antiguo (la página muestra el nombre, así se ve). */
+export async function leerDueno(): Promise<{ id: string; nombre: string } | null> {
+  const { data, error } = await sb().from('profiles')
+    .select('id, full_name').eq('role', 'dueno').eq('is_active', true)
+    .order('created_at', { ascending: true }).limit(1)
+  if (error) throw new Error(`revisionComentarios.dueno: ${error.message}`)
+  const f = (data ?? [])[0] as { id: string; full_name: string | null } | undefined
+  return f ? { id: f.id, nombre: f.full_name?.trim() || 'el dueño' } : null
+}

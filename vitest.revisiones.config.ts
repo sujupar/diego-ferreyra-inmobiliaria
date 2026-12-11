@@ -10,7 +10,11 @@ export default defineConfig({
     include: [
       'lib/revisiones/**/*.test.ts',
       'app/api/revisiones/**/*.test.ts',
+      'app/api/public/revision/**/*.test.ts',
       'components/revisiones/**/*.test.tsx',
+      // Sin corchetes en el glob (picomatch): cubre `app/revision/[token]/page.test.tsx`.
+      'app/revision/**/*.test.tsx',
+      'middleware.revision.test.ts',
     ],
     exclude: ['**/node_modules/**', '.next', '.netlify', '**/.claude/worktrees/**'],
   },

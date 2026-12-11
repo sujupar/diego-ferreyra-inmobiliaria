@@ -8,6 +8,9 @@
     "app/api/revisiones/**/*.ts",
     "components/revisiones/**/*.tsx",
     "app/(dashboard)/revisiones/**/*.tsx",
+    "app/revision/**/*.tsx",
+    "app/api/public/revision/**/*.ts",
+    "middleware.ts",
     "scripts/apply-revision-comentarios-pg.ts",
     "scripts/tipos/pg.d.ts"
   ],

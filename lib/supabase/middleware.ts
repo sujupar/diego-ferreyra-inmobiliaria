@@ -113,7 +113,9 @@ export const API_PUBLICAS: readonly RutaPublica[] = [
             '`/avisos` y `/regalo`), que responde un comprador sin cuenta desde `/encuesta/<token>`. ' +
             'La seguridad es el token, validado por forma antes de tocar la base, más el límite por link. ' +
             'También la apertura del video de bienvenida (`POST /api/public/video/<código>`), que registra ' +
-            'quien abre su enlace desde `/t/<código>`: valida el código por forma y siempre responde lo mismo.',
+            'quien abre su enlace desde `/t/<código>`: valida el código por forma y siempre responde lo mismo. ' +
+            'Y el autoguardado del enlace privado de una revisión (`PUT /api/public/revision/<token>/comentarios`): ' +
+            'valida el token por forma y por hash antes de tocar la base.',
     },
 
     // ── Alta de usuarios: cerrar esto deja a la gente afuera del CRM ──
