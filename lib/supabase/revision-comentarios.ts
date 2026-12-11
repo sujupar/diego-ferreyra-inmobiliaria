@@ -23,7 +23,8 @@ export async function listarComentarios(revision: string): Promise<FilaComentari
 }
 
 /** Un comentario por persona y por ítem (UNIQUE revision, item, autor). Solo pisa si la versión que
- *  llega es más nueva que la guardada: el guardado de cierre de pestaña puede cruzarse con uno que ya
+ *  llega es igual o más nueva que la guardada (igual: la misma versión es el mismo texto, mandado dos
+ *  veces, por ejemplo al ocultar la pestaña y después por el timer): el guardado de cierre de pestaña puede cruzarse con uno que ya
  *  viajaba, y el que llega último no siempre es el último que se escribió. */
 export async function guardarComentario(
   revision: string, item: string, autor: string, texto: string, version: number,
@@ -33,7 +34,7 @@ export async function guardarComentario(
   const actualizar = async () => {
     const { data, error } = await db.from('revision_comentarios')
       .update({ texto, version, actualizado_en })
-      .eq('revision', revision).eq('item', item).eq('autor', autor).lt('version', version)
+      .eq('revision', revision).eq('item', item).eq('autor', autor).lte('version', version)
       .select('id')
     if (error) throw new Error(`revisionComentarios.guardar: ${error.message}`)
     return (data ?? []).length > 0

@@ -174,6 +174,23 @@ describe('arreglos de la segunda auditoría', () => {
     unmount()
     expect(s.llamadas.map((l) => [l.texto, !!l.keepalive])).toEqual([['x', false], ['x', true]])
   })
+  it('ocultar la pestaña y después dejar correr el timer termina en "Guardado", no en conflicto', async () => {
+    vi.useFakeTimers()
+    // Servidor de mentira con la misma regla que la base: acepta una versión igual o más nueva.
+    let enBase = 0
+    const fn = vi.fn(async (_t: string, v: number): Promise<Resultado> => {
+      if (v >= enBase) { enBase = v; return 'ok' }
+      return 'conflicto'
+    })
+    const { result } = renderHook(() => useAutoguardado(fn, ''))
+    act(() => { result.current.cambiar('x') })
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    await act(async () => { await vi.advanceTimersByTimeAsync(800) })
+    expect(fn).toHaveBeenCalledTimes(2)
+    expect(result.current.estado).toBe('guardado')
+  })
   it('lo que recuerda la pestaña es de cada persona', () => {
     const s = servidorLento()
     const a = renderHook(() => useAutoguardado(s.fn, '', { clave: 'ana:r:i' }))

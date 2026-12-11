@@ -95,6 +95,7 @@ export function useAutoguardado(guardarEnServidor: GuardarEnServidor, inicial: s
     void bombear()
   }
   useEffect(() => {
+    desmontado.current = false // en desarrollo (StrictMode) el efecto se monta dos veces
     // Si se volvió a la página con un texto que la base quizá no tiene, se guarda de nuevo.
     if (ultimo.current.texto !== guardado.current) void bombear()
     // Cierre de pestaña, recarga o navegación: lo que no llegó a guardarse sale con keepalive, una

@@ -35,7 +35,7 @@ async function main(): Promise<void> {
     // Mismo orden que lib/supabase/revision-comentarios.ts: actualizar si la versión es más nueva, si no insertar sin pisar.
     const guardar = async (texto: string, version: number) => {
       const u = await q(`UPDATE revision_comentarios SET texto=$2, version=$3, actualizado_en=now()
-        WHERE revision='[TEST' AND item='general' AND autor=$1 AND version < $3 RETURNING id`, [autor, texto, version])
+        WHERE revision='[TEST' AND item='general' AND autor=$1 AND version <= $3 RETURNING id`, [autor, texto, version])
       if (u.length === 0) await q(`INSERT INTO revision_comentarios (revision, item, autor, texto, version) VALUES ('[TEST', 'general', $1, $2, $3)
         ON CONFLICT (revision, item, autor) DO NOTHING`, [autor, texto, version])
     }
@@ -44,6 +44,9 @@ async function main(): Promise<void> {
     const leer = () => q<{ texto: string }>(`SELECT texto FROM revision_comentarios WHERE revision='[TEST'`)
     let filas = await leer()
     ok(filas.length === 1 && filas[0].texto === 'dos', 'el autoguardado pisa el mismo comentario (UNIQUE)')
+    await guardar('dos', 2)
+    filas = await leer()
+    ok(filas.length === 1 && filas[0].texto === 'dos', 'la misma versión mandada dos veces se acepta igual')
     await guardar('viejo que llegó tarde', 1)
     filas = await leer()
     ok(filas[0].texto === 'dos', 'un guardado con versión vieja no pisa uno nuevo')

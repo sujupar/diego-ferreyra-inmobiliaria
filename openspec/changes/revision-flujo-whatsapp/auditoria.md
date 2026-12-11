@@ -39,5 +39,13 @@ Revisó los arreglos de la ronda 1 (confirmó los cuatro y la semántica de Post
 
 Después de los arreglos: 51 tests en verde, tsc y eslint limpios en lo tocado, sonda en verde.
 
-## Auditor 2, ronda 3
-Pendiente: revisar los arreglos de la ronda 2.
+## Auditor 2, ronda 3 (2026-12-11)
+Confirmó los cuatro arreglos de la ronda 2; cambiar el reloj durante el render no trae problemas porque solo sube.
+
+| # | Peso | Hallazgo | Qué se hizo |
+|---|---|---|---|
+| 1 | Alta | La misma versión mandada dos veces (al ocultar la pestaña y después por el timer, o un reintento después del keepalive) volvía como "conflicto": la caja pedía recargar sin motivo y el aviso al cerrar quedaba prendido. | La base acepta una versión igual o más nueva (`lte`): la misma versión es el mismo texto. Test nuevo con un servidor de mentira que sigue la misma regla, y prueba nueva en el script de la migración. |
+| 2 | Baja | En desarrollo (StrictMode) la caja quedaba marcada como cerrada y tenía un solo reintento. | Se desmarca al montar. |
+
+## Auditor 2, ronda 4
+Pendiente: revisar los arreglos de la ronda 3.
