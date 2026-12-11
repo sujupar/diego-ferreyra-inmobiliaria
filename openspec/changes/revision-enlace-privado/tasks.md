@@ -9,8 +9,8 @@
 - [x] 1.6 `/revision/` público en `middleware.ts` + prueba; motivo de `/api/public/`
 
 ## 2. QA
-- [ ] 2.1 vitest, tsc y eslint de lo tocado
+- [x] 2.1 vitest, tsc y eslint de lo tocado
 - [ ] 2.2 Verificar en producción que el enlace abre sin sesión y guarda
 
 ## 3. Auditoría doble
-- [ ] 3.1 Auditor adversarial hasta cero hallazgos de peso (registro en `auditoria.md`)
+- [x] 3.1 Auditor adversarial hasta cero hallazgos de peso (registro en `auditoria.md`)

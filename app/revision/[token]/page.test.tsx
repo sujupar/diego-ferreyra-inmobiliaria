@@ -32,5 +32,6 @@ describe('página del enlace privado', () => {
     expect(html).toContain('a nombre de <b>Diego Ferreyra</b>')
     expect(html).toContain('Lo mío')
     expect(html).toContain('De Julian')
+    expect(html).not.toContain(DUENO)
   })
 })

@@ -13,10 +13,18 @@ const ENLACES: Record<string, string> = Object.assign(Object.create(null) as Rec
   b69a6bb09478500d495bb3c21fb7adae81e265f53573b60d2a0dbd40d5bb6195: REVISION,
 })
 
+// Una clave mal copiada haría fallar `timingSafeEqual` (largos distintos) con cualquier token: mejor
+// que falle al cargar, en las pruebas y en el build, que en producción con un 500.
+for (const hex of Object.keys(ENLACES)) {
+  if (!/^[0-9a-f]{64}$/.test(hex)) throw new Error(`enlace-privado: hash inválido en ENLACES (${hex.slice(0, 8)}…)`)
+}
+
 /** 32 bytes en base64url, sin relleno: 43 caracteres de A-Z a-z 0-9 - _. */
 const FORMA = /^[A-Za-z0-9_-]{43}$/
 
 /** La revisión que abre el token, o null. Primero la forma (barato, sin tocar nada), después el hash. */
+export { ENLACES as _ENLACES_PARA_PRUEBAS }
+
 export function revisionDelEnlace(token: unknown): string | null {
   if (typeof token !== 'string' || !FORMA.test(token)) return null
   const hash = createHash('sha256').update(token).digest()

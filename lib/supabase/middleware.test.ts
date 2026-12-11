@@ -71,6 +71,10 @@ describe('rutas de API públicas — pasan SIN sesión', () => {
         expect(await pasa('/api/funnel/submit', 'POST')).toBe(true)
     })
 
+    it('autoguardado del enlace privado de una revisión (PUT /api/public/revision/<token>/comentarios)', async () => {
+        expect(await pasa(`/api/public/revision/${'a'.repeat(43)}/comentarios`, 'PUT')).toBe(true)
+    })
+
     it('/api/leads (POST) — formulario de captura de la landing pública', async () => {
         expect(await pasa('/api/leads', 'POST')).toBe(true)
     })

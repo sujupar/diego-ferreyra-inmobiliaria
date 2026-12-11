@@ -27,7 +27,9 @@ export default async function RevisionPorEnlace({ params }: { params: Promise<{ 
   if (!dueno) notFound()
   const comentarios = agrupar(await listarComentarios(revision), dueno.id, revision)
   return (
-    <RevisionFlujoWhatsapp comentarios={comentarios} yo={dueno.id}
+    // `yo` solo separa lo que recuerda la pestaña: una clave del enlace, sin mandar el id del dueño
+    // al navegador. El autor lo decide el servidor al guardar.
+    <RevisionFlujoWhatsapp comentarios={comentarios} yo={`enlace:${revision}`}
       enlace={{ destino: `/api/public/revision/${token}/comentarios`, comoQuien: dueno.nombre }} />
   )
 }
