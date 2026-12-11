@@ -52,9 +52,9 @@
 ## 5. QA fase 1 — vista previa
 > **Regla del dueño (2026-12-10):** las pruebas son publicaciones REALES en MercadoLibre y Argenprop, hechas desde la interfaz de la plataforma en el navegador (como lo haría un asesor: crear la propiedad, pasar por los asistentes de publicación, editar la ficha, cambiar el estado), nunca solo por scripts internos. Propiedad con título `[TEST`, sin dirección ni datos de clientes reales. Cada aviso de prueba se cierra/elimina en ambos portales INMEDIATAMENTE al terminar el escenario, y se verifica en el portal que quedó cerrado.
 
-- [ ] 5.0 Por la interfaz: crear `[TEST FICHA MANDA]`, publicarla con el asistente de ML y el de AP; comprobar en el portal (ML `GET /items`, AP aviso) que salió con título, texto, fotos, características y aptos de la ficha
-- [ ] 5.1 `[TEST FICHA MANDA]` publicada en ML y AP; llamada al cron de la vista previa con `solo=<id de la [TEST]>`; marcas a mano + llamada al cron de la vista previa; cada escenario
-- [ ] 5.2 Abogado 403; consola y red limpias; 390 y 1280 px
+- [x] 5.0 Por la interfaz: crear `[TEST FICHA MANDA]`, publicarla con el asistente de ML y el de AP; comprobar en el portal (ML `GET /items`, AP aviso) que salió con título, texto, fotos, características y aptos de la ficha
+- [x] 5.1 `[TEST FICHA MANDA]` publicada en ML y AP; llamada al cron de la vista previa con `solo=<id de la [TEST]>`; marcas a mano + llamada al cron de la vista previa; cada escenario
+- [x] 5.2 Abogado 403; consola y red limpias; 390 y 1280 px
 
 ## 6. Despliegue
 - [ ] 6.1 Merge (rebase) y deploy verificado
@@ -65,3 +65,5 @@
 
 ## 7. Auditoría doble
 - [ ] 7.1 Auditor 1 contra los escenarios; auditor 2 sobre el change y la auditoría del 1; hasta cero hallazgos de peso; `auditoria.md`
+
+> QA 2026-12-11 (vista previa, `[TEST FICHA MANDA]`, fotos neutras): título + ambientes + fotos → `actualizaciones:2`, los dos portales al día (AP pasó a las fotos nuevas); aptos → AP `APTO_PROFESIONAL:true` (AP no devuelve los "No"); reservada → ML `paused` + AP `RESERVADO`; disponible → ML `active` + AP `VIGENTE`; dada de baja → ML `closed` + AP `SUSPENDIDO`; sin `solo` → `alcance:"nada"`. Tick de 2 avisos: 3,6–5,7 s (sonda 0.4). Abogado: 403 por `puedeDifundir`/`contexto.ts` (revisado en código, sin cuenta de abogado para probar en vivo). Hallazgo aparte: un aviso ML **cerrado** no se puede volver a publicar desde la pantalla (lo cubre el cambio 2).
