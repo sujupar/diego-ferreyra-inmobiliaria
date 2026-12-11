@@ -1,8 +1,8 @@
 'use client'
 // Caja de comentario con autoguardado (change revision-flujo-whatsapp). Se guarda 800 ms después de
 // dejar de escribir y al salir del campo. A diferencia de la nota del CRM, acá los guardados van
-// DE A UNO, y cada texto lleva una versión que siempre crece: la base solo acepta una versión más
-// nueva que la que tiene, así un guardado viejo que llega tarde (por ejemplo, cruzado con el de
+// DE A UNO, y cada texto lleva una versión que siempre crece: la base solo acepta una versión igual o
+// más nueva que la que tiene, así un guardado viejo que llega tarde (por ejemplo, cruzado con el de
 // cierre de pestaña) no pisa el último. Al cerrar o salir de la página, lo pendiente se manda con
 // `keepalive`. Si un guardado falla por la red o el servidor, se reintenta solo, cada vez más
 // espaciado y con un tope; si la base tiene una versión más nueva, la caja lo dice.
@@ -101,7 +101,7 @@ export function useAutoguardado(guardarEnServidor: GuardarEnServidor, inicial: s
     // Cierre de pestaña, recarga o navegación: lo que no llegó a guardarse sale con keepalive, una
     // sola vez por versión (al ocultar la pestaña y al cerrarla llegan dos avisos seguidos).
     // Si hay uno en viaje con el mismo texto igual se manda: al cerrar, el navegador puede cortar el
-    // envío común, y repetir la misma versión no pisa nada (la base exige una versión más nueva).
+    // envío común, y repetir la misma versión no pisa nada (es el mismo texto).
     const despedida = () => {
       const u = ultimo.current
       if (u.texto === guardado.current || u.version === despedido.current) return

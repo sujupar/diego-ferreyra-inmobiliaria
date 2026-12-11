@@ -20,4 +20,4 @@
 
 ## 5. Auditoría doble
 - [x] 5.1 Auditor 1 revisa el change contra sus escenarios
-- [ ] 5.2 Auditor 2 revisa el change y la auditoría del 1; repetir hasta cero hallazgos de peso; registrar en `auditoria.md`
+- [x] 5.2 Auditor 2 revisa el change y la auditoría del 1; repetir hasta cero hallazgos de peso; registrar en `auditoria.md`

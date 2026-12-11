@@ -47,5 +47,12 @@ Confirmó los cuatro arreglos de la ronda 2; cambiar el reloj durante el render 
 | 1 | Alta | La misma versión mandada dos veces (al ocultar la pestaña y después por el timer, o un reintento después del keepalive) volvía como "conflicto": la caja pedía recargar sin motivo y el aviso al cerrar quedaba prendido. | La base acepta una versión igual o más nueva (`lte`): la misma versión es el mismo texto. Test nuevo con un servidor de mentira que sigue la misma regla, y prueba nueva en el script de la migración. |
 | 2 | Baja | En desarrollo (StrictMode) la caja quedaba marcada como cerrada y tenía un solo reintento. | Se desmarca al montar. |
 
-## Auditor 2, ronda 4
-Pendiente: revisar los arreglos de la ronda 3.
+## Auditor 2, ronda 4 (2026-12-11)
+Confirmó los dos arreglos de la ronda 3 y que el camino insertar-sin-pisar y después actualizar sigue bien con `lte`. Sin hallazgos altos ni medios.
+
+| # | Peso | Hallazgo | Qué se hizo |
+|---|---|---|---|
+| 1 | Baja | Dos pestañas de la misma persona con el reloj de otro dispositivo adelantado pueden sacar la misma versión con textos distintos: gana la última, sin aviso. | Sin cambio: es lo mismo que pasa hoy con dos pestañas abiertas (gana la última) y no se pierde nada fuera de ese caso. |
+| 2 | Baja | Dos comentarios del código decían "más nueva" en vez de "igual o más nueva". | Corregidos. |
+
+Cierre: cero hallazgos de peso. 52 tests en verde, tsc y eslint limpios en lo tocado, sonda en verde.
