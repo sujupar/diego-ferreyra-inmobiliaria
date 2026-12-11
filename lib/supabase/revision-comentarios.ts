@@ -27,7 +27,7 @@ export async function listarComentarios(revision: string): Promise<FilaComentari
  *  viajaba, y el que llega último no siempre es el último que se escribió. */
 export async function guardarComentario(
   revision: string, item: string, autor: string, texto: string, version: number,
-): Promise<{ actualizado_en: string }> {
+): Promise<{ actualizado_en: string; aplicado: boolean }> {
   const actualizado_en = new Date().toISOString()
   const db = sb()
   const actualizar = async () => {
@@ -38,12 +38,13 @@ export async function guardarComentario(
     if (error) throw new Error(`revisionComentarios.guardar: ${error.message}`)
     return (data ?? []).length > 0
   }
-  if (await actualizar()) return { actualizado_en }
+  if (await actualizar()) return { actualizado_en, aplicado: true }
   // No había fila, o la que hay es más nueva. Insertar sin pisar; si otro la creó recién, reintentar.
   const { data, error } = await db.from('revision_comentarios')
     .upsert({ revision, item, autor, texto, version, actualizado_en }, { onConflict: 'revision,item,autor', ignoreDuplicates: true })
     .select('id')
   if (error) throw new Error(`revisionComentarios.guardar: ${error.message}`)
-  if ((data ?? []).length === 0) await actualizar()
-  return { actualizado_en }
+  if ((data ?? []).length > 0) return { actualizado_en, aplicado: true }
+  // aplicado false: la base ya tiene una versión más nueva y se quedó con esa.
+  return { actualizado_en, aplicado: await actualizar() }
 }

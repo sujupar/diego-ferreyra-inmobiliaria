@@ -27,5 +27,17 @@ Un revisor distinto del 1 revisó el change y esta auditoría. Corrió vitest, t
 
 Después de los arreglos: 45 tests en verde, tsc y eslint limpios en lo tocado, sonda en verde.
 
-## Auditor 2, ronda 2
-Pendiente: revisar los arreglos de la ronda 1.
+## Auditor 2, ronda 2 (2026-12-11)
+Revisó los arreglos de la ronda 1 (confirmó los cuatro y la semántica de PostgREST: `ignoreDuplicates` con `.select()` devuelve solo lo insertado; el bigint vuelve como texto y pasa por `Number()`).
+
+| # | Peso | Hallazgo | Qué se hizo |
+|---|---|---|---|
+| 1 | Media | Si el reloj de otro dispositivo iba adelantado, las versiones nuevas de esta pestaña quedaban por debajo de la de la base: el guardado no se aplicaba y la caja decía "Guardado". | El reloj arranca por encima de la versión de la base. `guardarComentario` devuelve `aplicado`; si la base ya tenía una versión más nueva, la caja lo dice y pide recargar. Tests nuevos. |
+| 2 | Baja-media | Un reintento programado después de cerrar la caja seguía para siempre, y se reintentaba también ante 400, 401 y 403. | Solo se reintenta si falló la red o el servidor (5xx), con tope de 6; después de cerrar, un solo intento más. Tests nuevos. |
+| 3 | Baja | Al cerrar con un guardado en viaje no salía el keepalive, y el navegador puede cortar el envío común. | El keepalive sale igual: repetir la misma versión no pisa nada. Test nuevo. |
+| 4 | Baja | Lo que recuerda la pestaña no separaba por persona: otro admin en la misma pestaña podía ver el texto anterior. | La clave lleva el id de quien escribe. Test nuevo. |
+
+Después de los arreglos: 51 tests en verde, tsc y eslint limpios en lo tocado, sonda en verde.
+
+## Auditor 2, ronda 3
+Pendiente: revisar los arreglos de la ronda 2.

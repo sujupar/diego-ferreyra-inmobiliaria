@@ -13,7 +13,7 @@ const como = (role: string, activo = true) => { m.user = { id: YO, profile: { ro
 
 beforeEach(() => {
   como('dueno')
-  m.guardar.mockReset().mockResolvedValue({ actualizado_en: '2026-12-11T15:00:00Z' })
+  m.guardar.mockReset().mockResolvedValue({ actualizado_en: '2026-12-11T15:00:00Z', aplicado: true })
 })
 
 describe('comentarios de una revisión por la red', () => {

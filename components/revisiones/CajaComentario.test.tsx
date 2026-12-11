@@ -2,8 +2,8 @@
 // La caja de comentario de la revisión (revision-flujo-whatsapp): autoguardado y estados.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { CajaComentario, olvidarRecuerdo, useAutoguardado } from './CajaComentario'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { CajaComentario, olvidarRecuerdo, useAutoguardado, type Resultado } from './CajaComentario'
 import { renderHook } from '@testing-library/react'
 
 const pedidos: { url: string; body: unknown }[] = []
@@ -17,10 +17,10 @@ beforeEach(() => {
     return new Response(JSON.stringify({ ok: status === 200 }), { status })
   }))
 })
-afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 const caja = (inicial = '') => render(
-  <CajaComentario revision="flujo-whatsapp-tasaciones" item="paso-1" inicial={inicial} max={3000}
+  <CajaComentario revision="flujo-whatsapp-tasaciones" item="paso-1" inicial={inicial} yo="yo" max={3000}
     otros={[{ autor: 'Diego Ferreyra', texto: 'Esto me gusta', actualizado_en: '2026-12-11T15:00:00Z' }]} />,
 )
 
@@ -71,8 +71,8 @@ describe('caja de comentario', () => {
 
 describe('autoguardado de a uno', () => {
   function servidorLento() {
-    const llamadas: { texto: string; resolver: (ok: boolean) => void }[] = []
-    const fn = vi.fn((texto: string) => new Promise<boolean>((res) => { llamadas.push({ texto, resolver: res }) }))
+    const llamadas: { texto: string; resolver: (r: Resultado) => void }[] = []
+    const fn = vi.fn((texto: string) => new Promise<Resultado>((res) => { llamadas.push({ texto, resolver: res }) }))
     return { fn, llamadas }
   }
   it('nunca hay dos guardados en viaje: el segundo sale cuando vuelve el primero', async () => {
@@ -81,9 +81,9 @@ describe('autoguardado de a uno', () => {
     act(() => { result.current.cambiar('a'); result.current.salir() })
     act(() => { result.current.cambiar('ab'); result.current.salir() })
     expect(s.fn).toHaveBeenCalledTimes(1)
-    await act(async () => { s.llamadas[0].resolver(true) })
+    await act(async () => { s.llamadas[0].resolver('ok') })
     expect(s.llamadas.map((l) => l.texto)).toEqual(['a', 'ab'])
-    await act(async () => { s.llamadas[1].resolver(true) })
+    await act(async () => { s.llamadas[1].resolver('ok') })
     expect(result.current.estado).toBe('guardado')
   })
   it('volver atrás mientras viaja un guardado también se guarda', async () => {
@@ -91,18 +91,18 @@ describe('autoguardado de a uno', () => {
     const { result } = renderHook(() => useAutoguardado(s.fn, 'x'))
     act(() => { result.current.cambiar('xy'); result.current.salir() })
     act(() => { result.current.cambiar('x'); result.current.salir() })
-    await act(async () => { s.llamadas[0].resolver(true) })
+    await act(async () => { s.llamadas[0].resolver('ok') })
     expect(s.llamadas.map((l) => l.texto)).toEqual(['xy', 'x'])
-    await act(async () => { s.llamadas[1].resolver(true) })
+    await act(async () => { s.llamadas[1].resolver('ok') })
     expect(result.current.estado).toBe('guardado')
   })
 })
 
 describe('arreglos de la segunda auditoría', () => {
   function servidorLento() {
-    const llamadas: { texto: string; version: number; keepalive?: boolean; resolver: (ok: boolean) => void }[] = []
+    const llamadas: { texto: string; version: number; keepalive?: boolean; resolver: (r: Resultado) => void }[] = []
     const fn = vi.fn((texto: string, version: number, o?: { keepalive?: boolean }) =>
-      new Promise<boolean>((res) => { llamadas.push({ texto, version, keepalive: o?.keepalive, resolver: res }) }))
+      new Promise<Resultado>((res) => { llamadas.push({ texto, version, keepalive: o?.keepalive, resolver: res }) }))
     return { fn, llamadas }
   }
   it('al volver con "Atrás" muestra lo último escrito, no el texto viejo que tenía la página', async () => {
@@ -121,6 +121,66 @@ describe('arreglos de la segunda auditoría', () => {
     a.unmount()
     const b = renderHook(() => useAutoguardado(s.fn, 'del celular', { clave: 'r:base', versionInicial: Date.now() + 60_000 }))
     expect(b.result.current.texto).toBe('del celular')
+  })
+  it('el reloj arranca por encima de la versión de la base aunque otro dispositivo vaya adelantado', () => {
+    const s = servidorLento()
+    const futuro = Date.now() + 600_000
+    const { result } = renderHook(() => useAutoguardado(s.fn, 'del celular', { versionInicial: futuro }))
+    act(() => { result.current.cambiar('desde acá'); result.current.salir() })
+    expect(s.llamadas[0].version).toBeGreaterThan(futuro)
+  })
+  it('si la base tiene una versión más nueva, la caja no dice "Guardado"', async () => {
+    const s = servidorLento()
+    const { result } = renderHook(() => useAutoguardado(s.fn, ''))
+    act(() => { result.current.cambiar('x'); result.current.salir() })
+    await act(async () => { s.llamadas[0].resolver('conflicto') })
+    expect(result.current.estado).toBe('conflicto')
+  })
+  it('sin sesión o sin permiso no reintenta; con la red caída reintenta con tope', async () => {
+    vi.useFakeTimers()
+    const s = servidorLento()
+    const { result } = renderHook(() => useAutoguardado(s.fn, ''))
+    act(() => { result.current.cambiar('x'); result.current.salir() })
+    await act(async () => { s.llamadas[0].resolver('fallo') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000) })
+    expect(s.llamadas).toHaveLength(1)
+    act(() => { result.current.cambiar('xy'); result.current.salir() })
+    for (let i = 1; i < 20; i++) {
+      const l = s.llamadas[i]
+      if (!l) break
+      await act(async () => { l.resolver('reintentar') })
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000) })
+    }
+    expect(s.llamadas).toHaveLength(1 + 1 + 6) // el primero, el de "xy" y 6 reintentos
+  })
+  it('si se cierra con un guardado fallando, reintenta una sola vez y para', async () => {
+    vi.useFakeTimers()
+    const s = servidorLento()
+    const { result, unmount } = renderHook(() => useAutoguardado(s.fn, ''))
+    act(() => { result.current.cambiar('x'); result.current.salir() })
+    unmount()
+    for (const l of [...s.llamadas]) await act(async () => { l.resolver('reintentar') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(600_000) })
+    const n = s.llamadas.length
+    for (const l of s.llamadas.slice(n - 1)) await act(async () => { l.resolver('reintentar') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(600_000) })
+    expect(s.llamadas.length).toBe(n)
+    expect(n).toBeLessThanOrEqual(3)
+  })
+  it('al cerrar con un guardado en viaje igual sale el keepalive', () => {
+    const s = servidorLento()
+    const { result, unmount } = renderHook(() => useAutoguardado(s.fn, ''))
+    act(() => { result.current.cambiar('x'); result.current.salir() })
+    unmount()
+    expect(s.llamadas.map((l) => [l.texto, !!l.keepalive])).toEqual([['x', false], ['x', true]])
+  })
+  it('lo que recuerda la pestaña es de cada persona', () => {
+    const s = servidorLento()
+    const a = renderHook(() => useAutoguardado(s.fn, '', { clave: 'ana:r:i' }))
+    act(() => { a.result.current.cambiar('de Ana') })
+    a.unmount()
+    const b = renderHook(() => useAutoguardado(s.fn, '', { clave: 'beto:r:i' }))
+    expect(b.result.current.texto).toBe('')
   })
   it('al ocultar y cerrar la pestaña sale un solo guardado con keepalive, con versión mayor', async () => {
     const s = servidorLento()
@@ -141,11 +201,11 @@ describe('arreglos de la segunda auditoría', () => {
     act(() => { result.current.cambiar('a'); result.current.salir() })
     act(() => { result.current.cambiar('ab') })
     await act(async () => { await vi.advanceTimersByTimeAsync(800) }) // el timer choca con el guardado en viaje
-    await act(async () => { s.llamadas[0].resolver(false) })
+    await act(async () => { s.llamadas[0].resolver('reintentar') })
     expect(result.current.estado).toBe('error')
     await act(async () => { await vi.advanceTimersByTimeAsync(2_000) })
     expect(s.llamadas.map((l) => l.texto)).toEqual(['a', 'ab'])
-    await act(async () => { s.llamadas[1].resolver(true) })
+    await act(async () => { s.llamadas[1].resolver('ok') })
     expect(result.current.estado).toBe('guardado')
   })
 })

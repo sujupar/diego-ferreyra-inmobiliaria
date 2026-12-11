@@ -24,9 +24,9 @@ function Seccion({ id, titulo, intro, children }: { id: string; titulo: string; 
   )
 }
 
-export function RevisionFlujoWhatsapp({ comentarios }: { comentarios: Comentarios }) {
+export function RevisionFlujoWhatsapp({ comentarios, yo }: { comentarios: Comentarios; yo: string }) {
   const caja = (item: string, extra?: { etiqueta?: string; ayuda?: string; grande?: boolean }) => (
-    <CajaComentario revision={REVISION} item={item} inicial={comentarios.mios[item] ?? ''} version={comentarios.versiones[item] ?? 0} otros={comentarios.otros[item]}
+    <CajaComentario revision={REVISION} item={item} yo={yo} inicial={comentarios.mios[item] ?? ''} version={comentarios.versiones[item] ?? 0} otros={comentarios.otros[item]}
       max={item === 'general' ? MAX_GENERAL : MAX_POR_ITEM} {...extra} />
   )
   return (

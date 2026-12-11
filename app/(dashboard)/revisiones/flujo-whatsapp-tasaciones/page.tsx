@@ -11,5 +11,5 @@ export const metadata = { title: 'Flujo de WhatsApp para tasaciones · Revisión
 export default async function RevisionFlujoWhatsappPage() {
   const user = await requireRole('dueno', 'admin')
   const comentarios = agrupar(await listarComentarios(REVISION), user.id)
-  return <RevisionFlujoWhatsapp comentarios={comentarios} />
+  return <RevisionFlujoWhatsapp comentarios={comentarios} yo={user.id} />
 }
