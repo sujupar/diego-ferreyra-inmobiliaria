@@ -67,6 +67,9 @@ describe('agrupar los comentarios para la página', () => {
     expect(g.otros['paso-1']).toBeUndefined()
     expect(g.otros['paso-2']?.[0].autor).toBe('Usuario eliminado')
   })
+  it('un perfil que existe pero no tiene nombre se ve como "Sin nombre"', () => {
+    expect(agrupar([f('paso-1', 'diego', 'x', null)], 'yo').otros['paso-1']?.[0].autor).toBe('Sin nombre')
+  })
   it('descarta filas de ítems que ya no existen en la revisión', () => {
     expect(agrupar([f('paso-viejo', 'yo', 'x')], 'yo').mios).toEqual({})
   })

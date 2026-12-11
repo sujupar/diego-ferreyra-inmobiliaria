@@ -50,7 +50,7 @@ export function agrupar(filas: FilaComentario[], yo: string, revision: string = 
     if (!items.includes(f.item)) continue
     if (f.autor === yo) { mios[f.item] = f.texto; continue }
     if (!f.texto.trim()) continue
-    ;(otros[f.item] ??= []).push({ autor: f.autor_nombre ?? 'Usuario eliminado', texto: f.texto, actualizado_en: f.actualizado_en })
+    ;(otros[f.item] ??= []).push({ autor: f.autor === null ? 'Usuario eliminado' : f.autor_nombre ?? 'Sin nombre', texto: f.texto, actualizado_en: f.actualizado_en })
   }
   return { mios, otros }
 }

@@ -8,7 +8,7 @@
 - [x] 2.3 `lib/supabase/revision-comentarios.ts`
 
 ## 3. Ruta y pantalla
-- [x] 3.1 `app/api/revisiones/[revision]/comentarios/route.ts` (GET y PUT) con tests de permisos y validación
+- [x] 3.1 `app/api/revisiones/[revision]/comentarios/route.ts` (PUT; la lectura la hace la página en el servidor) con tests de permisos y validación
 - [x] 3.2 `CajaComentario` con test de autoguardado; `TelefonoWhatsapp`; `RevisionFlujoWhatsapp`
 - [x] 3.3 Página `app/(dashboard)/revisiones/flujo-whatsapp-tasaciones/page.tsx`
 - [x] 3.4 Sonda `scripts/revision-flujo.probe.tsx`
@@ -19,5 +19,5 @@
 - [ ] 4.3 Cambiar el usuario de QA a asesor: redirige al inicio; volver a admin
 
 ## 5. Auditoría doble
-- [ ] 5.1 Auditor 1 revisa el change contra sus escenarios
+- [x] 5.1 Auditor 1 revisa el change contra sus escenarios
 - [ ] 5.2 Auditor 2 revisa el change y la auditoría del 1; repetir hasta cero hallazgos de peso; registrar en `auditoria.md`

@@ -3,8 +3,8 @@
 ## D1. El contenido es un módulo puro
 `lib/revisiones/flujo-whatsapp-tasaciones.ts` tiene todos los textos y mensajes de muestra como datos tipados. La página solo dibuja. Cada parte comentable tiene un `id` estable: es la clave del comentario en la base. Cambiar un id deja huérfanos sus comentarios, por eso solo se agregan ids nuevos (`agrupar` descarta los que ya no existen).
 
-## D2. Autoguardado igual al de la revisión del CRM
-`CajaComentario` usa el mismo criterio que la nota de `/crm/revisar-solicitudes`: espera 800 ms, guarda al salir del campo, no repite si no cambió, y una respuesta vieja no pisa un guardado más nuevo. El texto vacío también se guarda (así se borra).
+## D2. Autoguardado de a uno
+`CajaComentario` espera 800 ms o guarda al salir del campo, como la nota de `/crm/revisar-solicitudes`, pero manda los guardados DE A UNO: con dos en viaje, la base se queda con el que llega último (que puede ser el viejo). Al volver un guardado, si la caja cambió (incluso si se volvió atrás), se manda lo de ahora. Al cerrar, recargar o salir de la página, lo pendiente sale con `fetch(..., { keepalive: true })`, y el navegador avisa antes de cerrar si queda algo sin guardar. El texto vacío también se guarda (así se borra).
 
 ## D3. Permisos
 Puerta única en `app/api/revisiones/[revision]/comentarios/route.ts`: sesión → `puedeComentar` (dueno o admin activos) → revisión conocida (mapa sin prototipo) → `leerComentario` (ítem del catálogo, texto string, tope 3000 por ítem y 10000 el general). La página usa `requireRole('dueno','admin')`.

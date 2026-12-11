@@ -1,39 +1,71 @@
 'use client'
-// Caja de comentario con autoguardado (change revision-flujo-whatsapp). Mismo criterio que la nota
-// de la revisión del CRM: se guarda 800 ms después de dejar de escribir y al salir del campo, y una
-// respuesta vieja que llega tarde no pisa el estado de un guardado más nuevo.
+// Caja de comentario con autoguardado (change revision-flujo-whatsapp). Se guarda 800 ms después de
+// dejar de escribir y al salir del campo. A diferencia de la nota del CRM, acá los guardados van
+// DE A UNO: si se mandan dos juntos, la base se queda con el que llega último, que puede ser el
+// viejo, y la caja diría "Guardado" con otro texto en la base. Al cerrar o salir de la página, lo
+// pendiente se manda con `keepalive` para que no se pierda.
 import { useEffect, useRef, useState } from 'react'
 import { Check, Loader2, MessageSquare } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import type { ComentarioDeOtro } from '@/lib/revisiones/comentarios'
 
 export type EstadoGuardado = '' | 'guardando' | 'guardado' | 'error'
+export type GuardarEnServidor = (texto: string, opciones?: { keepalive?: boolean }) => Promise<boolean>
 
-export function useAutoguardado(guardarEnServidor: (texto: string) => Promise<boolean>, inicial: string, espera = 800) {
+export function useAutoguardado(guardarEnServidor: GuardarEnServidor, inicial: string, espera = 800) {
   const [texto, setTexto] = useState(inicial)
   const [estado, setEstado] = useState<EstadoGuardado>('')
-  const guardado = useRef(inicial)
+  const guardado = useRef(inicial) // lo que la base ya confirmó
+  const ultimo = useRef(inicial) // lo que hay en la caja ahora
+  const enVuelo = useRef<string | null>(null) // lo que se está mandando
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const turno = useRef(0)
+  const servidor = useRef(guardarEnServidor)
+  // La función de guardar se renueva en cada render; el ref la deja al alcance de los listeners.
+  useEffect(() => { servidor.current = guardarEnServidor })
 
-  async function guardar(t: string) {
+  async function bombear(): Promise<void> {
+    if (enVuelo.current !== null) return // al terminar, este mismo bucle manda lo último
+    const t = ultimo.current
     if (t === guardado.current) return
-    const mio = ++turno.current
+    enVuelo.current = t
     setEstado('guardando')
-    const ok = await guardarEnServidor(t).catch(() => false)
-    if (mio !== turno.current) return
-    if (ok) { guardado.current = t; setEstado('guardado') } else setEstado('error')
+    const ok = await servidor.current(t).catch(() => false)
+    enVuelo.current = null
+    if (!ok) { setEstado('error'); return }
+    guardado.current = t
+    // Si se siguió escribiendo (o se volvió atrás) mientras viajaba, se manda lo de ahora.
+    if (ultimo.current !== t) await bombear()
+    else setEstado('guardado')
   }
   function cambiar(t: string) {
     setTexto(t)
+    ultimo.current = t
     if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => void guardar(t), espera)
+    timer.current = setTimeout(() => void bombear(), espera)
   }
   function salir() {
     if (timer.current) clearTimeout(timer.current)
-    void guardar(texto)
+    void bombear()
   }
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+  useEffect(() => {
+    // Cierre de pestaña, recarga o navegación: lo que no llegó a guardarse sale con keepalive.
+    const despedida = () => {
+      const t = ultimo.current
+      if (t !== guardado.current && t !== enVuelo.current) void servidor.current(t, { keepalive: true }).catch(() => false)
+    }
+    const alOcultar = () => { if (document.visibilityState === 'hidden') despedida() }
+    const avisar = (e: BeforeUnloadEvent) => { if (ultimo.current !== guardado.current) e.preventDefault() }
+    window.addEventListener('pagehide', despedida)
+    document.addEventListener('visibilitychange', alOcultar)
+    window.addEventListener('beforeunload', avisar)
+    return () => {
+      if (timer.current) clearTimeout(timer.current)
+      window.removeEventListener('pagehide', despedida)
+      document.removeEventListener('visibilitychange', alOcultar)
+      window.removeEventListener('beforeunload', avisar)
+      despedida()
+    }
+  }, [])
   return { texto, estado, cambiar, salir }
 }
 
@@ -55,9 +87,9 @@ interface Props {
 }
 
 export function CajaComentario({ revision, item, inicial, otros = [], max, etiqueta = 'Tu comentario sobre esta parte', ayuda, grande }: Props) {
-  const c = useAutoguardado(async (texto) => {
+  const c = useAutoguardado(async (texto, opciones) => {
     const r = await fetch(`/api/revisiones/${revision}/comentarios`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item, texto }),
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item, texto }), keepalive: opciones?.keepalive,
     })
     return r.ok
   }, inicial)
