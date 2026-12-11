@@ -19,40 +19,40 @@ beforeEach(() => {
 describe('comentarios de una revisión por la red', () => {
   it('sin sesión → 401 y no toca la base', async () => {
     m.user = null
-    expect((await PUT(put({ item: 'general', texto: 'x' }), ctx())).status).toBe(401)
+    expect((await PUT(put({ item: 'general', texto: 'x', version: 1 }), ctx())).status).toBe(401)
     expect(m.guardar).not.toHaveBeenCalled()
   })
   it.each(['asesor', 'coordinador', 'abogado'])('%s → 403', async (rol) => {
     como(rol)
-    expect((await PUT(put({ item: 'general', texto: 'x' }), ctx())).status).toBe(403)
+    expect((await PUT(put({ item: 'general', texto: 'x', version: 1 }), ctx())).status).toBe(403)
     expect(m.guardar).not.toHaveBeenCalled()
   })
   it('inactivo → 403', async () => {
     como('dueno', false)
-    expect((await PUT(put({ item: 'general', texto: 'x' }), ctx())).status).toBe(403)
+    expect((await PUT(put({ item: 'general', texto: 'x', version: 1 }), ctx())).status).toBe(403)
   })
   it('revisión desconocida → 404', async () => {
-    expect((await PUT(put({ item: 'general', texto: 'x' }), ctx('otra'))).status).toBe(404)
+    expect((await PUT(put({ item: 'general', texto: 'x', version: 1 }), ctx('otra'))).status).toBe(404)
     expect(m.guardar).not.toHaveBeenCalled()
   })
   it('ítem inválido, texto inválido o JSON roto → 400 sin escribir', async () => {
-    expect((await PUT(put({ item: 'nada', texto: 'x' }), ctx())).status).toBe(400)
-    expect((await PUT(put({ item: 'general', texto: 3 }), ctx())).status).toBe(400)
+    expect((await PUT(put({ item: 'nada', texto: 'x', version: 1 }), ctx())).status).toBe(400)
+    expect((await PUT(put({ item: 'general', texto: 3, version: 1 }), ctx())).status).toBe(400)
     expect((await PUT(put('{no es json'), ctx())).status).toBe(400)
     expect(m.guardar).not.toHaveBeenCalled()
   })
   it('dueño guarda su comentario con su id', async () => {
-    const r = await PUT(put({ item: 'paso-1', texto: 'Mirá, esto cambialo' }), ctx())
+    const r = await PUT(put({ item: 'paso-1', texto: 'Mirá, esto cambialo', version: 5 }), ctx())
     expect(r.status).toBe(200)
-    expect(m.guardar).toHaveBeenCalledWith(R, 'paso-1', YO, 'Mirá, esto cambialo')
+    expect(m.guardar).toHaveBeenCalledWith(R, 'paso-1', YO, 'Mirá, esto cambialo', 5)
   })
   it('admin también puede', async () => {
     como('admin')
-    expect((await PUT(put({ item: 'general', texto: '' }), ctx())).status).toBe(200)
+    expect((await PUT(put({ item: 'general', texto: '', version: 1 }), ctx())).status).toBe(200)
   })
   it('si la base falla → 500 con mensaje amable', async () => {
     m.guardar.mockRejectedValue(new Error('caída'))
-    const r = await PUT(put({ item: 'general', texto: 'x' }), ctx())
+    const r = await PUT(put({ item: 'general', texto: 'x', version: 1 }), ctx())
     expect(r.status).toBe(500)
     expect((await r.json()).error).toBe('No se pudo guardar el comentario.')
   })

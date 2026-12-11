@@ -11,7 +11,7 @@ import { ESCENARIOS, ITEMS_COMENTABLES, PASOS, PLANTILLAS } from '@/lib/revision
 function ok(x: unknown, m: string) { if (!x) throw new Error(`¡ALERTA! ${m}`); console.log(`✓ ${m}`) }
 
 const html = renderToStaticMarkup(
-  <RevisionFlujoWhatsapp comentarios={{ mios: { 'paso-1': 'Mi comentario de prueba' }, otros: { general: [{ autor: 'Diego Ferreyra', texto: 'Comentario de Diego', actualizado_en: '2026-12-11T15:00:00Z' }] } }} />,
+  <RevisionFlujoWhatsapp comentarios={{ mios: { 'paso-1': 'Mi comentario de prueba' }, versiones: { 'paso-1': 1 }, otros: { general: [{ autor: 'Diego Ferreyra', texto: 'Comentario de Diego', actualizado_en: '2026-12-11T15:00:00Z' }] } }} />,
 )
 const cajas = html.match(/data-comentario="/g)?.length ?? 0
 ok(cajas === ITEMS_COMENTABLES.length, `una caja por ítem comentable (${cajas})`)

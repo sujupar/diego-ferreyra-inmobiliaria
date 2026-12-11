@@ -7,26 +7,43 @@ function sb() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
 }
 
-type Fila = { item: string; autor: string | null; texto: string; actualizado_en: string; perfil: { full_name: string | null } | null }
+type Fila = { item: string; autor: string | null; texto: string; actualizado_en: string; version: number | string; perfil: { full_name: string | null } | null }
 
 export async function listarComentarios(revision: string): Promise<FilaComentario[]> {
   const { data, error } = await sb()
     .from('revision_comentarios')
-    .select('item, autor, texto, actualizado_en, perfil:autor(full_name)')
+    .select('item, autor, texto, actualizado_en, version, perfil:autor(full_name)')
     .eq('revision', revision)
     .order('actualizado_en', { ascending: true })
   if (error) throw new Error(`revisionComentarios.listar: ${error.message}`)
   return ((data ?? []) as unknown as Fila[]).map((f) => ({
     item: f.item, autor: f.autor, texto: f.texto, actualizado_en: f.actualizado_en, autor_nombre: f.perfil?.full_name ?? null,
+    version: Number(f.version),
   }))
 }
 
-/** Un comentario por persona y por ítem: el autoguardado pisa el anterior (UNIQUE revision, item, autor). */
-export async function guardarComentario(revision: string, item: string, autor: string, texto: string): Promise<{ actualizado_en: string }> {
+/** Un comentario por persona y por ítem (UNIQUE revision, item, autor). Solo pisa si la versión que
+ *  llega es más nueva que la guardada: el guardado de cierre de pestaña puede cruzarse con uno que ya
+ *  viajaba, y el que llega último no siempre es el último que se escribió. */
+export async function guardarComentario(
+  revision: string, item: string, autor: string, texto: string, version: number,
+): Promise<{ actualizado_en: string }> {
   const actualizado_en = new Date().toISOString()
-  const { error } = await sb()
-    .from('revision_comentarios')
-    .upsert({ revision, item, autor, texto, actualizado_en }, { onConflict: 'revision,item,autor' })
+  const db = sb()
+  const actualizar = async () => {
+    const { data, error } = await db.from('revision_comentarios')
+      .update({ texto, version, actualizado_en })
+      .eq('revision', revision).eq('item', item).eq('autor', autor).lt('version', version)
+      .select('id')
+    if (error) throw new Error(`revisionComentarios.guardar: ${error.message}`)
+    return (data ?? []).length > 0
+  }
+  if (await actualizar()) return { actualizado_en }
+  // No había fila, o la que hay es más nueva. Insertar sin pisar; si otro la creó recién, reintentar.
+  const { data, error } = await db.from('revision_comentarios')
+    .upsert({ revision, item, autor, texto, version, actualizado_en }, { onConflict: 'revision,item,autor', ignoreDuplicates: true })
+    .select('id')
   if (error) throw new Error(`revisionComentarios.guardar: ${error.message}`)
+  if ((data ?? []).length === 0) await actualizar()
   return { actualizado_en }
 }

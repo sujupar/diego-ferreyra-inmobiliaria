@@ -1,45 +1,77 @@
 'use client'
 // Caja de comentario con autoguardado (change revision-flujo-whatsapp). Se guarda 800 ms después de
 // dejar de escribir y al salir del campo. A diferencia de la nota del CRM, acá los guardados van
-// DE A UNO: si se mandan dos juntos, la base se queda con el que llega último, que puede ser el
-// viejo, y la caja diría "Guardado" con otro texto en la base. Al cerrar o salir de la página, lo
-// pendiente se manda con `keepalive` para que no se pierda.
+// DE A UNO, y cada texto lleva una versión que siempre crece: la base solo acepta una versión más
+// nueva que la que tiene, así un guardado viejo que llega tarde (por ejemplo, cruzado con el de
+// cierre de pestaña) no pisa el último. Al cerrar o salir de la página, lo pendiente se manda con
+// `keepalive`. Si un guardado falla, se reintenta solo, cada vez más espaciado.
 import { useEffect, useRef, useState } from 'react'
 import { Check, Loader2, MessageSquare } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import type { ComentarioDeOtro } from '@/lib/revisiones/comentarios'
 
 export type EstadoGuardado = '' | 'guardando' | 'guardado' | 'error'
-export type GuardarEnServidor = (texto: string, opciones?: { keepalive?: boolean }) => Promise<boolean>
+export type GuardarEnServidor = (texto: string, version: number, opciones?: { keepalive?: boolean }) => Promise<boolean>
 
-export function useAutoguardado(guardarEnServidor: GuardarEnServidor, inicial: string, espera = 800) {
-  const [texto, setTexto] = useState(inicial)
+// Reloj de versiones de esta pestaña: hora en ms, y nunca repite ni retrocede.
+let reloj = 0
+function nuevaVersion(): number {
+  reloj = Math.max(Date.now(), reloj + 1)
+  return reloj
+}
+// Lo último escrito en cada caja mientras la pestaña sigue abierta. Al volver con "Atrás", Next
+// muestra la página que tenía en memoria, con el texto de antes: esto evita mostrar (y guardar
+// encima) un texto viejo. Gana lo de la base si su versión es más nueva.
+const recuerdo = new Map<string, { texto: string; version: number }>()
+/** Solo para pruebas: cada prueba arranca como una pestaña nueva. */
+export function olvidarRecuerdo(): void { recuerdo.clear() }
+
+interface Opciones { espera?: number; clave?: string; versionInicial?: number }
+
+export function useAutoguardado(guardarEnServidor: GuardarEnServidor, inicial: string, opciones: Opciones = {}) {
+  const { espera = 800, clave, versionInicial = 0 } = opciones
+  const local = clave ? recuerdo.get(clave) : undefined
+  const arranque = local && local.version > versionInicial ? local : { texto: inicial, version: versionInicial }
+  const [texto, setTexto] = useState(arranque.texto)
   const [estado, setEstado] = useState<EstadoGuardado>('')
   const guardado = useRef(inicial) // lo que la base ya confirmó
-  const ultimo = useRef(inicial) // lo que hay en la caja ahora
-  const enVuelo = useRef<string | null>(null) // lo que se está mandando
+  const ultimo = useRef(arranque) // lo que hay en la caja ahora, con su versión
+  const enVuelo = useRef<number | null>(null) // versión que se está mandando
+  const despedido = useRef(0) // versión que ya salió con keepalive
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const reintento = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const fallos = useRef(0)
   const servidor = useRef(guardarEnServidor)
   // La función de guardar se renueva en cada render; el ref la deja al alcance de los listeners.
   useEffect(() => { servidor.current = guardarEnServidor })
 
   async function bombear(): Promise<void> {
     if (enVuelo.current !== null) return // al terminar, este mismo bucle manda lo último
-    const t = ultimo.current
-    if (t === guardado.current) return
-    enVuelo.current = t
+    if (reintento.current) { clearTimeout(reintento.current); reintento.current = null }
+    const u = ultimo.current
+    if (u.texto === guardado.current) return
+    enVuelo.current = u.version
     setEstado('guardando')
-    const ok = await servidor.current(t).catch(() => false)
+    const ok = await servidor.current(u.texto, u.version).catch(() => false)
     enVuelo.current = null
-    if (!ok) { setEstado('error'); return }
-    guardado.current = t
+    if (!ok) {
+      setEstado('error')
+      // Se reintenta solo: 2 s, 4 s, 8 s… hasta 30 s entre intentos.
+      const ms = Math.min(30_000, 2_000 * 2 ** fallos.current)
+      fallos.current += 1
+      reintento.current = setTimeout(() => { reintento.current = null; void bombear() }, ms)
+      return
+    }
+    fallos.current = 0
+    guardado.current = u.texto
     // Si se siguió escribiendo (o se volvió atrás) mientras viajaba, se manda lo de ahora.
-    if (ultimo.current !== t) await bombear()
+    if (ultimo.current.version !== u.version) await bombear()
     else setEstado('guardado')
   }
   function cambiar(t: string) {
     setTexto(t)
-    ultimo.current = t
+    ultimo.current = { texto: t, version: nuevaVersion() }
+    if (clave) recuerdo.set(clave, ultimo.current)
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => void bombear(), espera)
   }
@@ -48,23 +80,30 @@ export function useAutoguardado(guardarEnServidor: GuardarEnServidor, inicial: s
     void bombear()
   }
   useEffect(() => {
-    // Cierre de pestaña, recarga o navegación: lo que no llegó a guardarse sale con keepalive.
+    // Si se volvió a la página con un texto que la base quizá no tiene, se guarda de nuevo.
+    if (ultimo.current.texto !== guardado.current) void bombear()
+    // Cierre de pestaña, recarga o navegación: lo que no llegó a guardarse sale con keepalive, una
+    // sola vez por versión (al ocultar la pestaña y al cerrarla llegan dos avisos seguidos).
     const despedida = () => {
-      const t = ultimo.current
-      if (t !== guardado.current && t !== enVuelo.current) void servidor.current(t, { keepalive: true }).catch(() => false)
+      const u = ultimo.current
+      if (u.texto === guardado.current || u.version === enVuelo.current || u.version === despedido.current) return
+      despedido.current = u.version
+      void servidor.current(u.texto, u.version, { keepalive: true }).catch(() => false)
     }
     const alOcultar = () => { if (document.visibilityState === 'hidden') despedida() }
-    const avisar = (e: BeforeUnloadEvent) => { if (ultimo.current !== guardado.current) e.preventDefault() }
+    const avisar = (e: BeforeUnloadEvent) => { if (ultimo.current.texto !== guardado.current) e.preventDefault() }
     window.addEventListener('pagehide', despedida)
     document.addEventListener('visibilitychange', alOcultar)
     window.addEventListener('beforeunload', avisar)
     return () => {
       if (timer.current) clearTimeout(timer.current)
+      if (reintento.current) clearTimeout(reintento.current)
       window.removeEventListener('pagehide', despedida)
       document.removeEventListener('visibilitychange', alOcultar)
       window.removeEventListener('beforeunload', avisar)
       despedida()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- se registra una vez; todo lo que lee está en refs
   }, [])
   return { texto, estado, cambiar, salir }
 }
@@ -79,6 +118,8 @@ interface Props {
   revision: string
   item: string
   inicial: string
+  /** Versión del comentario guardado (0 si no hay). */
+  version?: number
   otros?: ComentarioDeOtro[]
   max: number
   etiqueta?: string
@@ -86,13 +127,13 @@ interface Props {
   grande?: boolean
 }
 
-export function CajaComentario({ revision, item, inicial, otros = [], max, etiqueta = 'Tu comentario sobre esta parte', ayuda, grande }: Props) {
-  const c = useAutoguardado(async (texto, opciones) => {
+export function CajaComentario({ revision, item, inicial, version = 0, otros = [], max, etiqueta = 'Tu comentario sobre esta parte', ayuda, grande }: Props) {
+  const c = useAutoguardado(async (texto, v, opciones) => {
     const r = await fetch(`/api/revisiones/${revision}/comentarios`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item, texto }), keepalive: opciones?.keepalive,
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item, texto, version: v }), keepalive: opciones?.keepalive,
     })
     return r.ok
-  }, inicial)
+  }, inicial, { clave: `${revision}:${item}`, versionInicial: version })
   const id = `comentario-${item}`
   return (
     <div className="mt-4 rounded-xl border border-brand/30 bg-brand-soft/40 p-3" data-comentario={item}>

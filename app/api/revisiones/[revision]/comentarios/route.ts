@@ -24,7 +24,7 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
   const c = leerComentario(revision, await req.json().catch(() => null))
   if (!c.ok) return NextResponse.json({ error: c.error }, { status: 400 })
   try {
-    return NextResponse.json({ ok: true, ...(await guardarComentario(revision, c.item, a.userId, c.texto)) })
+    return NextResponse.json({ ok: true, ...(await guardarComentario(revision, c.item, a.userId, c.texto, c.version)) })
   } catch (e) {
     console.error('[PUT /api/revisiones/comentarios]', e)
     return NextResponse.json({ error: 'No se pudo guardar el comentario.' }, { status: 500 })

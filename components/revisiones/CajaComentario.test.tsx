@@ -3,12 +3,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { CajaComentario, useAutoguardado } from './CajaComentario'
+import { CajaComentario, olvidarRecuerdo, useAutoguardado } from './CajaComentario'
 import { renderHook } from '@testing-library/react'
 
 const pedidos: { url: string; body: unknown }[] = []
 let status = 200
 beforeEach(() => {
+  olvidarRecuerdo()
   pedidos.length = 0
   status = 200
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -38,7 +39,7 @@ describe('caja de comentario', () => {
     fireEvent.change(t, { target: { value: 'Mirá, cambiaría esto' } })
     expect(pedidos).toHaveLength(0)
     await act(async () => { await vi.advanceTimersByTimeAsync(800) })
-    expect(pedidos).toEqual([{ url: '/api/revisiones/flujo-whatsapp-tasaciones/comentarios', body: { item: 'paso-1', texto: 'Mirá, cambiaría esto' } }])
+    expect(pedidos).toEqual([{ url: '/api/revisiones/flujo-whatsapp-tasaciones/comentarios', body: { item: 'paso-1', texto: 'Mirá, cambiaría esto', version: expect.any(Number) } }])
     vi.useRealTimers()
     await waitFor(() => expect(screen.getByText('Guardado')).toBeInTheDocument())
   })
@@ -63,7 +64,7 @@ describe('caja de comentario', () => {
     const { unmount } = caja()
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'sin guardar' } })
     unmount()
-    expect(pedidos.map((p) => p.body)).toEqual([{ item: 'paso-1', texto: 'sin guardar' }])
+    expect(pedidos.map((p) => p.body)).toEqual([{ item: 'paso-1', texto: 'sin guardar', version: expect.any(Number) }])
     expect(vi.mocked(fetch).mock.calls[0][1]?.keepalive).toBe(true)
   })
 })
@@ -92,6 +93,58 @@ describe('autoguardado de a uno', () => {
     act(() => { result.current.cambiar('x'); result.current.salir() })
     await act(async () => { s.llamadas[0].resolver(true) })
     expect(s.llamadas.map((l) => l.texto)).toEqual(['xy', 'x'])
+    await act(async () => { s.llamadas[1].resolver(true) })
+    expect(result.current.estado).toBe('guardado')
+  })
+})
+
+describe('arreglos de la segunda auditoría', () => {
+  function servidorLento() {
+    const llamadas: { texto: string; version: number; keepalive?: boolean; resolver: (ok: boolean) => void }[] = []
+    const fn = vi.fn((texto: string, version: number, o?: { keepalive?: boolean }) =>
+      new Promise<boolean>((res) => { llamadas.push({ texto, version, keepalive: o?.keepalive, resolver: res }) }))
+    return { fn, llamadas }
+  }
+  it('al volver con "Atrás" muestra lo último escrito, no el texto viejo que tenía la página', async () => {
+    const s = servidorLento()
+    const a = renderHook(() => useAutoguardado(s.fn, 'viejo', { clave: 'r:atras' }))
+    act(() => { a.result.current.cambiar('nuevo') })
+    a.unmount() // sale de la página: se manda con keepalive
+    // La página que Next tenía en memoria vuelve con el texto viejo como inicial.
+    const b = renderHook(() => useAutoguardado(s.fn, 'viejo', { clave: 'r:atras' }))
+    expect(b.result.current.texto).toBe('nuevo')
+  })
+  it('si la base tiene una versión más nueva (otro dispositivo), gana la base', () => {
+    const s = servidorLento()
+    const a = renderHook(() => useAutoguardado(s.fn, '', { clave: 'r:base' }))
+    act(() => { a.result.current.cambiar('de esta pestaña') })
+    a.unmount()
+    const b = renderHook(() => useAutoguardado(s.fn, 'del celular', { clave: 'r:base', versionInicial: Date.now() + 60_000 }))
+    expect(b.result.current.texto).toBe('del celular')
+  })
+  it('al ocultar y cerrar la pestaña sale un solo guardado con keepalive, con versión mayor', async () => {
+    const s = servidorLento()
+    const { result } = renderHook(() => useAutoguardado(s.fn, ''))
+    act(() => { result.current.cambiar('a'); result.current.salir() })
+    act(() => { result.current.cambiar('ab') })
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('pagehide'))
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    expect(s.llamadas.map((l) => [l.texto, !!l.keepalive])).toEqual([['a', false], ['ab', true]])
+    expect(s.llamadas[1].version).toBeGreaterThan(s.llamadas[0].version)
+  })
+  it('si un guardado falla, se reintenta solo con lo último escrito', async () => {
+    vi.useFakeTimers()
+    const s = servidorLento()
+    const { result } = renderHook(() => useAutoguardado(s.fn, ''))
+    act(() => { result.current.cambiar('a'); result.current.salir() })
+    act(() => { result.current.cambiar('ab') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(800) }) // el timer choca con el guardado en viaje
+    await act(async () => { s.llamadas[0].resolver(false) })
+    expect(result.current.estado).toBe('error')
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000) })
+    expect(s.llamadas.map((l) => l.texto)).toEqual(['a', 'ab'])
     await act(async () => { s.llamadas[1].resolver(true) })
     expect(result.current.estado).toBe('guardado')
   })

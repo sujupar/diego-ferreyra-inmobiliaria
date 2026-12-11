@@ -30,11 +30,11 @@ describe('qué revisión existe', () => {
 describe('leer un comentario', () => {
   it('acepta un ítem de la revisión con su texto, con tildes y saltos de línea', () => {
     const texto = 'Cambiaría la frase.\r\nMirá, está bárbaro'.normalize('NFD')
-    const r = leerComentario(REVISION, { item: 'paso-1', texto })
-    expect(r).toEqual({ ok: true, item: 'paso-1', texto: texto.replace(/\r\n/g, '\n') })
+    const r = leerComentario(REVISION, { item: 'paso-1', texto, version: 7 })
+    expect(r).toEqual({ ok: true, item: 'paso-1', texto: texto.replace(/\r\n/g, '\n'), version: 7 })
   })
   it('acepta texto vacío: borrar el comentario también se guarda', () => {
-    expect(leerComentario(REVISION, { item: 'general', texto: '' })).toEqual({ ok: true, item: 'general', texto: '' })
+    expect(leerComentario(REVISION, { item: 'general', texto: '', version: 1 })).toEqual({ ok: true, item: 'general', texto: '', version: 1 })
   })
   it('rechaza un ítem que no está en la revisión, aunque parezca válido', () => {
     expect(leerComentario(REVISION, { item: 'paso-99', texto: 'x' }).ok).toBe(false)
@@ -45,11 +45,17 @@ describe('leer un comentario', () => {
     expect(leerComentario(REVISION, { item: 'paso-1', texto: 5 }).ok).toBe(false)
     expect(leerComentario(REVISION, null).ok).toBe(false)
   })
+  it('pide una versión entera y positiva: sin ella no se puede ordenar el guardado', () => {
+    expect(leerComentario(REVISION, { item: 'paso-1', texto: 'x' }).ok).toBe(false)
+    expect(leerComentario(REVISION, { item: 'paso-1', texto: 'x', version: 0 }).ok).toBe(false)
+    expect(leerComentario(REVISION, { item: 'paso-1', texto: 'x', version: 1.5 }).ok).toBe(false)
+    expect(leerComentario(REVISION, { item: 'paso-1', texto: 'x', version: '9' }).ok).toBe(false)
+  })
   it('tope por ítem y tope más amplio para el comentario general', () => {
-    expect(leerComentario(REVISION, { item: 'paso-1', texto: 'x'.repeat(MAX_POR_ITEM) }).ok).toBe(true)
-    expect(leerComentario(REVISION, { item: 'paso-1', texto: 'x'.repeat(MAX_POR_ITEM + 1) }).ok).toBe(false)
-    expect(leerComentario(REVISION, { item: 'general', texto: 'x'.repeat(MAX_GENERAL) }).ok).toBe(true)
-    expect(leerComentario(REVISION, { item: 'general', texto: 'x'.repeat(MAX_GENERAL + 1) }).ok).toBe(false)
+    expect(leerComentario(REVISION, { item: 'paso-1', texto: 'x'.repeat(MAX_POR_ITEM), version: 1 }).ok).toBe(true)
+    expect(leerComentario(REVISION, { item: 'paso-1', texto: 'x'.repeat(MAX_POR_ITEM + 1), version: 1 }).ok).toBe(false)
+    expect(leerComentario(REVISION, { item: 'general', texto: 'x'.repeat(MAX_GENERAL), version: 1 }).ok).toBe(true)
+    expect(leerComentario(REVISION, { item: 'general', texto: 'x'.repeat(MAX_GENERAL + 1), version: 1 }).ok).toBe(false)
   })
 })
 
@@ -59,6 +65,7 @@ describe('agrupar los comentarios para la página', () => {
   it('lo mío va al campo editable; lo de otros, a la lista de cada ítem', () => {
     const g = agrupar([f('paso-1', 'yo', 'mío'), f('paso-1', 'diego', 'de Diego'), f('general', 'diego', 'general')], 'yo')
     expect(g.mios).toEqual({ 'paso-1': 'mío' })
+    expect(g.versiones).toEqual({ 'paso-1': 0 })
     expect(g.otros['paso-1']).toEqual([{ autor: 'Diego Ferreyra', texto: 'de Diego', actualizado_en: '2026-12-11T15:00:00Z' }])
     expect(g.otros.general).toHaveLength(1)
   })

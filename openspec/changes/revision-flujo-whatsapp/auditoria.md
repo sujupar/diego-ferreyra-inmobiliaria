@@ -15,5 +15,17 @@ Revisión del diff contra spec, design y CLAUDE.md. Corrió vitest, tsc, eslint 
 
 Después de los arreglos: 40 tests en verde, tsc y eslint limpios en lo tocado.
 
-## Auditor 2
-Pendiente: un revisor distinto revisa el change y esta auditoría.
+## Auditor 2, ronda 1 (2026-12-11)
+Un revisor distinto del 1 revisó el change y esta auditoría. Corrió vitest, tsc, eslint, la sonda y una prueba descartable del autoguardado. Confirmó los arreglos 1, 3 (para los guardados comunes), 4 y 5, y aceptó 6 y 7 sin cambio.
+
+| # | Peso | Hallazgo | Qué se hizo |
+|---|---|---|---|
+| 1 | Alta | Al volver con "Atrás", Next muestra la página que tenía en memoria: la caja aparecía con el texto viejo, y escribir encima pisaba el comentario nuevo de la base. | La pestaña recuerda lo último escrito en cada caja con su versión; al volver se muestra eso, salvo que la base tenga una versión más nueva (otro dispositivo). Si la base quizá no lo tiene, se guarda de nuevo. Tests nuevos. |
+| 2 | Media | El guardado de cierre se mandaba dos veces (al ocultar y al cerrar la pestaña) y podía llegar a la base antes que uno que ya viajaba, que la pisaba con el texto viejo. | Un solo envío por versión. Cada guardado lleva una versión que siempre crece y la base solo acepta una versión más nueva que la suya (columna `version` y escritura condicional en `lib/supabase/revision-comentarios.ts`). Tests nuevos, también en el script de la migración. |
+| 3 | Baja | Si un guardado fallaba, lo escrito mientras viajaba no se volvía a mandar hasta otro cambio. | Reintento solo, cada vez más espaciado (2 s, 4 s, 8 s, hasta 30 s). Test nuevo. |
+| 4 | Baja | Recargar antes de los 800 ms puede mostrar el texto anterior: el guardado de cierre compite con la carga nueva. | Sin cambio: el navegador avisa antes de recargar con algo sin guardar, y el texto no se pierde (sale con keepalive). |
+
+Después de los arreglos: 45 tests en verde, tsc y eslint limpios en lo tocado, sonda en verde.
+
+## Auditor 2, ronda 2
+Pendiente: revisar los arreglos de la ronda 1.
