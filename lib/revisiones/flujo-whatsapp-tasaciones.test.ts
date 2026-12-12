@@ -1,7 +1,7 @@
 // Reglas de contenido de la versión 2 (change revision-flujo-v2), sacadas de los comentarios de Diego.
 import { describe, expect, it } from 'vitest'
 import {
-  CAMBIOS, ESCENARIOS, ITEMS_COMENTABLES, PASOS, PLANTILLAS, PLANTILLAS_QUITADAS, POR_CONFIRMAR, SITUACIONES, type Mensaje,
+  CAMBIOS, ESCENARIOS, REGLAS, SEGUIMIENTOS, ITEMS_COMENTABLES, PASOS, PLANTILLAS, PLANTILLAS_QUITADAS, POR_CONFIRMAR, SITUACIONES, type Mensaje,
 } from './flujo-whatsapp-tasaciones'
 
 /** Los ids que ya tenían comentarios en la versión 1. Si alguno falta, el comentario de Diego queda huérfano. */
@@ -17,7 +17,7 @@ const chats = [...PASOS, ...ESCENARIOS].flatMap((x) => x.chat)
 const delAsistente = chats.filter((m): m is Extract<Mensaje, { tipo: 'asistente' }> => m.tipo === 'asistente')
 const textosAlCliente = [...delAsistente.map((m) => m.texto), ...PLANTILLAS.flatMap((t) => [t.marketing, t.utilidad])]
 
-describe('flujo de WhatsApp, versión 2', () => {
+describe('flujo de WhatsApp, versión 2 con los ajustes de Julian', () => {
   it('conserva todos los ids de la versión 1 y no repite ninguno', () => {
     for (const id of IDS_V1) expect(ITEMS_COMENTABLES).toContain(id)
     expect(new Set(ITEMS_COMENTABLES).size).toBe(ITEMS_COMENTABLES.length)
@@ -81,5 +81,25 @@ describe('flujo de WhatsApp, versión 2', () => {
     expect(SITUACIONES.map(([, s]) => s).join('')).toBe('ABCDEFGH')
     expect(POR_CONFIRMAR.length).toBe(5)
     expect(CAMBIOS.length).toBeGreaterThan(0)
+  })
+
+  it('el asistente no nombra días de la semana ni el horario de Diego', () => {
+    const dias = /\b(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?)\b/i
+    const horarioDiego = /9 a 18|de 9 a|hasta las 18/i
+    const conDia = textosAlCliente.filter((t) => dias.test(t) || horarioDiego.test(t))
+    expect(conDia).toEqual([])
+  })
+
+  it('el video va solo en la bienvenida y a las 24 h, y cada seguimiento tiene un texto distinto', () => {
+    expect(PLANTILLAS.filter((t) => t.imagen).map((t) => t.id)).toEqual(['plantilla-bienvenida', 'plantilla-confirmar-visita'])
+    for (const t of PLANTILLAS) if (!t.imagen) expect(t.botones.map((b) => b.texto)).not.toContain('Ver el video')
+    const imagenes = new Set(delAsistente.filter((m) => m.imagen).map((m) => m.imagen))
+    expect(imagenes.size).toBe(2)
+    const bienvenida = PLANTILLAS[0].marketing
+    const seguimientos = PLANTILLAS.slice(1).map((t) => t.marketing)
+    for (const t of seguimientos) expect(t).not.toContain('Mientras tanto')
+    expect(new Set([bienvenida, ...seguimientos]).size).toBe(PLANTILLAS.length)
+    expect(SEGUIMIENTOS.find((x) => x.momento === 'A los 3 días')!.mensaje).toMatch(/solo texto/)
+    expect(REGLAS.map(([t]) => t)).toContain('Cuándo va un video')
   })
 })

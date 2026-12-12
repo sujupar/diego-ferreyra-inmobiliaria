@@ -43,7 +43,7 @@ export function RevisionFlujoWhatsapp({ comentarios, yo, enlace }: Props) {
         <p className="text-xs font-medium uppercase tracking-wide text-texto-suave">Propuesta para revisar · Versión {VERSION.numero}, {VERSION.fecha}</p>
         <h1 className="mt-1 text-2xl font-bold">Flujo de WhatsApp para tasaciones</h1>
         <p className="mt-2 max-w-3xl text-sm text-texto-suave">
-          Cuando Paula no está, el asistente hace por WhatsApp lo mismo que el guion de su llamada: escucha, aporta valor según la situación y anota qué día le queda mejor a la persona y la dirección. No ofrece horarios ni confirma visitas: Paula llama y confirma con la agenda de Diego. Sale desde el WhatsApp de la plataforma, el mismo que hoy manda el video de bienvenida.
+          Cuando Paula no está, el asistente hace por WhatsApp lo mismo que el guion de su llamada: escucha, aporta valor según la situación y anota cuándo le gustaría la visita a la persona y la dirección. No nombra días ni horarios ni confirma visitas: Paula llama y confirma con la agenda de Diego. Sale desde el WhatsApp de la plataforma, el mismo que hoy manda el video de bienvenida.
         </p>
         <p className="mt-2 max-w-3xl rounded-lg bg-brand-soft/50 px-3 py-2 text-sm">
           Esta versión incorpora tus comentarios. Lo que escribiste en la versión 1 sigue en cada caja: podés dejarlo, cambiarlo o borrarlo. Lo que escribís se guarda solo, y antes del comentario general están las dudas que quedan. Los ejemplos usan datos de muestra (Laura, propiedad en Belgrano).
@@ -105,7 +105,7 @@ export function RevisionFlujoWhatsapp({ comentarios, yo, enlace }: Props) {
         </div>
       </Seccion>
 
-      <Seccion id="seguimientos" titulo="Qué seguimiento sale y cuándo" intro="Menos mensajes y menos videos que en la versión 1. Las 24 horas se cuentan desde que empieza el turno de Paula siguiente a la solicitud. Los mensajes nunca salen entre las 21 y las 9 h, y cada uno queda registrado en el CRM para medir cuál funciona.">
+      <Seccion id="seguimientos" titulo="Qué seguimiento sale y cuándo" intro="Menos mensajes y menos videos que en la versión 1: el video va solo en la bienvenida y a las 24 h. Las 24 horas se cuentan desde que empieza el turno de Paula siguiente a la solicitud. Los mensajes nunca salen entre las 21 y las 9 h, y cada uno queda registrado en el CRM para medir cuál funciona.">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-left text-sm">
             <thead><tr className="border-b text-texto-suave"><th className="py-2 pr-3">Cuándo</th><th className="py-2 pr-3">Si pasa esto</th><th className="py-2">Qué mensaje sale</th></tr></thead>
