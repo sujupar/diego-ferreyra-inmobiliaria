@@ -20,3 +20,15 @@ acepta cualquier ítem y la ruta valida contra `ITEMS_COMENTABLES`.
 ningún botón ni lista con horario de visita, ningún texto que pre-agende o confirme, menú sin oferta ni
 herencia, máximo 2 preguntas, honorarios sin botones para seguir, recordatorio sin video, plantillas
 quitadas, bienvenida con su texto y respaldos de utilidad sin palabras de marketing.
+
+## Auditoría (2026-12-12)
+Revisión adversarial del commit e09b02b: técnica limpia (79/79, tsc, eslint, sonda, ningún id perdido).
+Hallazgos de peso corregidos: las 24 h caían el lunes en vez del martes 15; la franja de 14 a 16 h se
+prometía en el ejemplo aunque está en duda; los botones de la bienvenida ahora tienen propósito explicado;
+"Qué cambió" ya no dice que la F es texto de Diego; el mensaje de 24 h ya no inventa "miles de
+propietarios"; la caja `decidido` explica que ahí está la respuesta a las dudas de la versión 1.
+Menores corregidos: frase de transición antes de "Perfecto"; recordatorio de 2 h en lo decidido; los 3
+días cuadran entre plantilla, tabla y escenario (jueves 17) y sin botón que reabra la coordinación; el
+escenario de 24 h pide la dirección; BAJA con el mismo texto en escenario y plantillas; nota de la fecha
+en los respaldos; contraste del título tachado. Queda abierto (no bloquea la revisión): el video de
+Instagram no puede ir como encabezado sin subirlo, se resuelve al construir el asistente.

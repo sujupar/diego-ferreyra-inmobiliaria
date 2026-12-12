@@ -119,7 +119,7 @@ export function RevisionFlujoWhatsapp({ comentarios, yo, enlace }: Props) {
         {caja('seguimientos')}
       </Seccion>
 
-      <Seccion id="plantillas" titulo="Plantillas de marketing y su respaldo de utilidad" intro="WhatsApp limita cuántos mensajes de marketing recibe cada persona por día. Si el de marketing no llega, el sistema manda solo la versión de utilidad: la misma imagen, los mismos botones y casi las mismas palabras. Cambia solo la frase de venta, marcada en amarillo, porque palabras como ahorrar, gratis o sin compromiso hacen que Meta la pase a marketing.">
+      <Seccion id="plantillas" titulo="Plantillas de marketing y su respaldo de utilidad" intro="WhatsApp limita cuántos mensajes de marketing recibe cada persona por día. Si el de marketing no llega, el sistema manda solo la versión de utilidad: la misma imagen, los mismos botones y casi las mismas palabras. Cambia la frase de venta, marcada en amarillo, porque palabras como ahorrar, gratis o sin compromiso hacen que Meta la pase a marketing. A veces el respaldo agrega la fecha de la solicitud.">
         <div className="space-y-10">
           {PLANTILLAS.map((t) => (
             <article key={t.id}>
@@ -139,7 +139,7 @@ export function RevisionFlujoWhatsapp({ comentarios, yo, enlace }: Props) {
           {PLANTILLAS_QUITADAS.map((t) => (
             <article key={t.id} className="rounded-lg border border-dashed p-4">
               <span className="mb-2 inline-block rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">Se quitó en la versión 2</span>
-              <h3 className="text-base font-semibold text-texto-suave line-through">{t.titulo}</h3>
+              <h3 className="text-base font-semibold line-through">{t.titulo}</h3>
               <p className="mt-1 text-sm">{t.porque}</p>
               {caja(t.id)}
             </article>
@@ -166,7 +166,8 @@ export function RevisionFlujoWhatsapp({ comentarios, yo, enlace }: Props) {
 
       <Seccion id="decidido" titulo="Lo que ya decidimos">
         <ol className="list-decimal space-y-1 pl-5 text-sm">{DECIDIDO.map((d) => <li key={d}>{d}</li>)}</ol>
-        {caja('decidido', { etiqueta: 'Tu comentario' })}
+        <p className="mt-3 text-sm text-texto-suave">En la versión 1, acá preguntábamos si los textos te sonaban bien y si ofrecíamos sábados. Tu respuesta quedó en esta caja; las dudas nuevas están en la sección siguiente.</p>
+        {caja('decidido', { etiqueta: 'Tu respuesta o comentario' })}
       </Seccion>
 
       <Seccion id="pendientes" titulo="Lo que queda por confirmar" intro="Cinco dudas que salieron de tus comentarios. Con tus respuestas cerramos la propuesta.">
