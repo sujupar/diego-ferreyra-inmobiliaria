@@ -5,13 +5,14 @@ import { CajaComentario } from './CajaComentario'
 import { TelefonoWhatsapp } from './TelefonoWhatsapp'
 import { MAX_GENERAL, MAX_POR_ITEM, type Comentarios } from '@/lib/revisiones/comentarios'
 import {
-  DECIDIDO, ESCENARIOS, PASOS, PLANTILLAS, POR_CONFIRMAR, RECORRIDO, REGLAS, REVISION, SEGUIMIENTOS, SITUACIONES,
+  CAMBIOS, DECIDIDO, ESCENARIOS, PASOS, PLANTILLAS, PLANTILLAS_QUITADAS, POR_CONFIRMAR, RECORRIDO, REGLAS, REVISION,
+  SEGUIMIENTOS, SITUACIONES, VERSION,
 } from '@/lib/revisiones/flujo-whatsapp-tasaciones'
 
 const SECCIONES = [
-  ['conversacion', 'La conversación'], ['escenarios', 'Escenarios'], ['seguimientos', 'Seguimientos'],
+  ['cambios', 'Qué cambió'], ['conversacion', 'La conversación'], ['escenarios', 'Escenarios'], ['seguimientos', 'Seguimientos'],
   ['plantillas', 'Plantillas y respaldo'], ['situaciones', 'Según la situación'], ['reglas', 'Reglas'],
-  ['decidido', 'Lo decidido'], ['general', 'Comentario general'],
+  ['decidido', 'Lo decidido'], ['pendientes', 'Dudas'], ['general', 'Comentario general'],
 ] as const
 
 function Seccion({ id, titulo, intro, children }: { id: string; titulo: string; intro?: string; children: ReactNode }) {
@@ -39,13 +40,13 @@ export function RevisionFlujoWhatsapp({ comentarios, yo, enlace }: Props) {
   return (
     <div className="mx-auto max-w-5xl space-y-10 px-4 py-8">
       <header>
-        <p className="text-xs font-medium uppercase tracking-wide text-texto-suave">Propuesta para revisar</p>
+        <p className="text-xs font-medium uppercase tracking-wide text-texto-suave">Propuesta para revisar · Versión {VERSION.numero}, {VERSION.fecha}</p>
         <h1 className="mt-1 text-2xl font-bold">Flujo de WhatsApp para tasaciones</h1>
         <p className="mt-2 max-w-3xl text-sm text-texto-suave">
-          Cuando Paula no está, el asistente hace por WhatsApp lo mismo que el guion de su llamada: escucha, aporta valor según la situación y deja la visita pre-agendada. Paula la confirma con una llamada en su horario. Sale desde el WhatsApp de la plataforma, el mismo que hoy manda el video de bienvenida.
+          Cuando Paula no está, el asistente hace por WhatsApp lo mismo que el guion de su llamada: escucha, aporta valor según la situación y anota qué día le queda mejor a la persona y la dirección. No ofrece horarios ni confirma visitas: Paula llama y confirma con la agenda de Diego. Sale desde el WhatsApp de la plataforma, el mismo que hoy manda el video de bienvenida.
         </p>
         <p className="mt-2 max-w-3xl rounded-lg bg-brand-soft/50 px-3 py-2 text-sm">
-          Debajo de cada parte hay una caja para que dejes tu comentario. Lo que escribís se guarda solo, y al final hay un espacio para tu opinión general. Los ejemplos usan datos de muestra (Laura, propiedad en Belgrano).
+          Esta versión incorpora tus comentarios. Lo que escribiste en la versión 1 sigue en cada caja: podés dejarlo, cambiarlo o borrarlo. Lo que escribís se guarda solo, y antes del comentario general están las dudas que quedan. Los ejemplos usan datos de muestra (Laura, propiedad en Belgrano).
           {enlace && <> Tus comentarios quedan guardados a nombre de <b>{enlace.comoQuien}</b>.</>}
         </p>
         <ol className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -60,6 +61,19 @@ export function RevisionFlujoWhatsapp({ comentarios, yo, enlace }: Props) {
           {SECCIONES.map(([id, t]) => <a key={id} href={`#${id}`} className="rounded-full border px-3 py-1 hover:bg-muted">{t}</a>)}
         </nav>
       </header>
+
+      <Seccion id="cambios" titulo="Qué cambió con tus comentarios" intro="Lo principal de la versión 2. Tocá cada cambio para ir a la parte de la página donde se ve.">
+        <ol className="grid gap-3 sm:grid-cols-2">
+          {CAMBIOS.map((c, i) => (
+            <li key={c.titulo}>
+              <a href={`#${c.seccion}`} className="flex h-full gap-3 rounded-lg border bg-card p-3 hover:bg-muted">
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-bold">{i + 1}</span>
+                <span><b className="block text-sm leading-tight">{c.titulo}</b><span className="mt-1 block text-sm text-texto-suave">{c.detalle}</span></span>
+              </a>
+            </li>
+          ))}
+        </ol>
+      </Seccion>
 
       <Seccion id="conversacion" titulo="La conversación, paso a paso" intro="Viernes 11 de diciembre, 18:20 h. Laura pide una tasación desde el anuncio. Paula ya terminó su horario, así que se activa el flujo automático.">
         <div className="space-y-10">
@@ -91,7 +105,7 @@ export function RevisionFlujoWhatsapp({ comentarios, yo, enlace }: Props) {
         </div>
       </Seccion>
 
-      <Seccion id="seguimientos" titulo="Qué seguimiento sale y cuándo" intro="Las 24 horas se cuentan desde que empieza el turno de Paula siguiente a la solicitud, así nadie recibe un seguimiento un sábado. Los mensajes nunca salen entre las 21 y las 9 h.">
+      <Seccion id="seguimientos" titulo="Qué seguimiento sale y cuándo" intro="Menos mensajes y menos videos que en la versión 1. Las 24 horas se cuentan desde que empieza el turno de Paula siguiente a la solicitud. Los mensajes nunca salen entre las 21 y las 9 h, y cada uno queda registrado en el CRM para medir cuál funciona.">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-left text-sm">
             <thead><tr className="border-b text-texto-suave"><th className="py-2 pr-3">Cuándo</th><th className="py-2 pr-3">Si pasa esto</th><th className="py-2">Qué mensaje sale</th></tr></thead>
@@ -122,6 +136,14 @@ export function RevisionFlujoWhatsapp({ comentarios, yo, enlace }: Props) {
               {caja(t.id)}
             </article>
           ))}
+          {PLANTILLAS_QUITADAS.map((t) => (
+            <article key={t.id} className="rounded-lg border border-dashed p-4">
+              <span className="mb-2 inline-block rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">Se quitó en la versión 2</span>
+              <h3 className="text-base font-semibold text-texto-suave line-through">{t.titulo}</h3>
+              <p className="mt-1 text-sm">{t.porque}</p>
+              {caja(t.id)}
+            </article>
+          ))}
         </div>
       </Seccion>
 
@@ -144,9 +166,12 @@ export function RevisionFlujoWhatsapp({ comentarios, yo, enlace }: Props) {
 
       <Seccion id="decidido" titulo="Lo que ya decidimos">
         <ol className="list-decimal space-y-1 pl-5 text-sm">{DECIDIDO.map((d) => <li key={d}>{d}</li>)}</ol>
-        <h3 className="mt-5 text-base font-semibold">Lo que queda por confirmar</h3>
-        <ol className="mt-1 list-decimal space-y-1 pl-5 text-sm">{POR_CONFIRMAR.map((d) => <li key={d}>{d}</li>)}</ol>
-        {caja('decidido', { etiqueta: 'Tu respuesta o comentario' })}
+        {caja('decidido', { etiqueta: 'Tu comentario' })}
+      </Seccion>
+
+      <Seccion id="pendientes" titulo="Lo que queda por confirmar" intro="Cinco dudas que salieron de tus comentarios. Con tus respuestas cerramos la propuesta.">
+        <ol className="list-decimal space-y-2 pl-5 text-sm">{POR_CONFIRMAR.map((d) => <li key={d}>{d}</li>)}</ol>
+        {caja('pendientes', { etiqueta: 'Tus respuestas', ayuda: 'Podés responder con el número de cada duda, por ejemplo: 1. Con el enlace.' })}
       </Seccion>
 
       <Seccion id="general" titulo="Comentario general" intro="Tu opinión sobre todo el proceso, lo más detallada que puedas. Nos ayuda a mejorarlo antes de ponerlo en marcha.">

@@ -26,4 +26,6 @@ ok(alCliente.every((t) => !/no (pudo|ha podido) comunicarse|no (te )?llamó|toda
 ok(PLANTILLAS.every((t) => !/gratis|sin costo|sin compromiso|ahorr/i.test(t.utilidad)), 'los respaldos de utilidad no tienen palabras que Meta toma como marketing')
 ok(!/opacity:\s*0/.test(html), 'nada invisible')
 ok(!html.includes('Atención en vivo'), 'sin el pie de horario de atención')
+ok(html.includes('id="cambios"') && html.includes('id="pendientes"'), 'versión 2: qué cambió y dudas')
+ok(!/pre-agendada/i.test(html.replace(/Ya no existe la visita pre-agendada/, '')), 'sin visita pre-agendada')
 if (process.argv[2]) writeFileSync(process.argv[2], `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><script src="https://cdn.tailwindcss.com"></script></head><body>${html}</body></html>`)
